@@ -2,6 +2,18 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.2.0] — 2026-12-01 (Playwright 3-Layer Guard & Deterministic Engine)
+
+- **Terverifikasi pada akun `SVC_PURCHASING`:**
+  - `-- Semua Gudang --` didukung pada `Laporan Mutasi Item`, `Laporan Penjualan Per Item`, dan `Laporan Pesanan Pembelian`.
+  - Ekspor Stimulsoft **`Save → Data → Csv (Data only)`** menghasilkan CSV tabular bersih tanpa *merged cells* (`mutasi_item.csv`, `penjualan_per_item_30d.csv`, `pesanan_pembelian_open.csv`).
+  - Catatan keamanan: tombol `Disain`/`Baru`/`Hapus` dan menu sidebar masih dirender di DOM pada akun read-only (Ketoko menegakkan pembatasan di sisi server), sehingga *Layer 2 Network Guard* dan *Layer 3 UI Denylist* tetap wajib aktif.
+- **Ditambahkan:**
+  - `package.json` & `.env.example` (`playwright-core`, `exceljs`, `dotenv`; memanfaatkan browser Chromium eksisting di `~/.cache/ms-playwright`).
+  - `src/security-guard.mjs` & `src/test-security-guard.mjs` — 3 lapis pengaman read-only (Account + Network + Route/UI) beserta unit test.
+  - `src/fetch-reports.mjs` — Standalone Playwright script untuk penarikan laporan CSV resmi.
+  - `src/analyze-purchasing.mjs` — *Deterministic Purchasing Intelligence Engine* & generator Excel multi-sheet (`--target-days`, `--lead-time`, `--budget`).
+
 ## [0.1.0] — 2026-12-01 (Baseline Read-Only Audit)
 
 - **Ketoko Version Terverifikasi:** `Ketoko.co.id 2.3.1.3` (Angular 11.2.1 + DevExtreme + Stimulsoft Reports.JS).

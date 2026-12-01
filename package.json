@@ -1,0 +1,17 @@
+{
+  "name": "ketoko-purchasing-intelligence",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Strict read-only Ketoko report acquisition (Playwright 3-layer guard) and deterministic purchasing intelligence engine.",
+  "type": "module",
+  "scripts": {
+    "fetch": "node src/fetch-reports.mjs",
+    "analyze": "node src/analyze-purchasing.mjs",
+    "test:guard": "node src/test-security-guard.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
+    "playwright-core": "^1.65.1"
+  }
+}

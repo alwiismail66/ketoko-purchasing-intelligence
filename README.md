@@ -4,14 +4,26 @@ Repository dokumentasi, peta UI, dan basis pengetahuan untuk evaluasi serta peng
 
 ## Status Proyek Saat Ini
 
-- **Fase Aktif:** **Fase 0 — Audit Selesai & Prasyarat Tata Kelola** (Docs-only; belum ada kode, dependency, maupun script otomatisasi).
+- **Fase Aktif:** **Fase 1–2 Siap Pakai** — Environment Playwright (`playwright-core`), 3-Layer Read-Only Security Guard, dan *Deterministic Purchasing Intelligence Engine* (Excel Generator) sudah terpasang dan teruji.
 - **Baseline Versi Ketoko Terverifikasi:** `Ketoko.co.id 2.3.1.3` (Angular 11.2.1 + DevExtreme + Stimulsoft Reports.JS).
-- **Tanggal Audit Baseline:** 1 Desember 2026.
+- **Akun Read-Only Terverifikasi:** `SVC_PURCHASING`.
 
-### Prasyarat Sebelum Lanjut ke Implementasi
-1. Membuat role & akun khusus **Read-Only** di Ketoko (`Pengaturan → Data User → Kelompok Akses User` & `Daftar User`).
-2. Konfirmasi resmi ke pihak Ketoko mengenai kebijakan *browser automation* / ketersediaan API resmi.
-3. Validasi sampel manual opsi **`Export Data Only`** / **`Data → CSV`** pada 4 laporan inti (`Mutasi Item`, `Penjualan Per Item`, `Pesanan Pembelian`, `Pembelian Per Item`).
+## Cara Pakai Cepat
+
+```bash
+# 1. Uji 3 lapis pengaman read-only (Account + Network + Route/UI)
+npm run test:guard
+
+# 2. Tarik laporan CSV resmi dari Ketoko (aman, 3-layer guard)
+#    Opsi --manual-login agar tidak perlu menyimpan password di .env
+node src/fetch-reports.mjs --manual-login --days=30
+
+# 3. Jalankan analisa & buat Excel rencana pembelian di output/
+npm run analyze
+
+# Contoh simulasi dengan plafon budget Rp 25 juta & target stok 14 hari:
+node src/analyze-purchasing.mjs --target-days=14 --budget=25000000 --lead-time=5
+```
 
 ## Struktur Dokumen
 
