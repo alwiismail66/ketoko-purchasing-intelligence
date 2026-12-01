@@ -1,0 +1,43 @@
+# Sensitive credentials & browser session states
+.env
+.env.*
+!.env.example
+*cookies*
+*storageState*
+*storage-state*
+*.har
+*.pem
+*.key
+
+# Raw Ketoko business data & exported reports (NEVER commit production data)
+data/
+raw/
+exports/
+output/
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.pdf
+*.sqlite
+*.sqlite3
+*.db
+*.duckdb
+
+# Logs & temporary debug captures
+logs/
+screenshots/
+traces/
+*.log
+*.mp4
+*.png
+*.jpg
+
+# Local environments & dependencies (for future phases)
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
