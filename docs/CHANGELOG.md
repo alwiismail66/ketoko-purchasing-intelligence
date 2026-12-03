@@ -2,6 +2,12 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.2.1] — 2026-12-03 (Relokasi Proyek & Living Document Ide/Asumsi)
+
+- **Relokasi Proyek:** Dipindahkan dari `~/.gemini/antigravity/scratch/ketoko-purchasing-intelligence` ke `/home/alwi/alwi/Work/ketoko-purchasing-intelligence`.
+- **Ditambahkan:**
+  - `docs/04-ideas-and-assumptions.md` — *living document* untuk mencatat visi Companion App (Laravel + PHP terbaru dengan fondasi UI/UX seperti proyek HRD), ide *Excel Diff & Safety Validator*, *Multi-Supplier Split Order*, *Multi-Branch Rack Locator*, serta daftar asumsi `UNVERIFIED` yang harus diuji sebelum implementasi.
+
 ## [0.2.0] — 2026-12-01 (Playwright 3-Layer Guard & Deterministic Engine)
 
 - **Terverifikasi pada akun `SVC_PURCHASING`:**

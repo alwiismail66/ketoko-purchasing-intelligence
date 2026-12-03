@@ -31,6 +31,7 @@ node src/analyze-purchasing.mjs --target-days=14 --budget=25000000 --lead-time=5
 - [`docs/01-audit-report.md`](./docs/01-audit-report.md) — Laporan lengkap Audit Read-Only (Deliverables A–H + Validasi Akhir).
 - [`docs/02-ketoko-ui-map.md`](./docs/02-ketoko-ui-map.md) — Peta cepat UI Ketoko `2.3.1.3` (kode cabang, route, filter, kolom, engine ekspor, daftar tombol berbahaya, dan daftar item yang belum diverifikasi).
 - [`docs/03-data-gaps-and-parameters.md`](./docs/03-data-gaps-and-parameters.md) — Rancangan parameter lokal untuk menutup *data gap* sparepart (Lead Time, MOQ, substitusi/kompatibilitas SKU).
+- [`docs/04-ideas-and-assumptions.md`](./docs/04-ideas-and-assumptions.md) — *Living document* berisi ide visi aplikasi Laravel Companion App, *Excel Diff Validator*, *Multi-Branch Rack Locator*, dan daftar asumsi yang belum diverifikasi.
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — Catatan versi Ketoko dan pembaruan dokumen saat terjadi perubahan UI/UX.
 
 ## Panduan Pindah PC / Multi-Agent (Antigravity & Codex)
