@@ -4,11 +4,25 @@ Repository dokumentasi, peta UI, dan basis pengetahuan untuk evaluasi serta peng
 
 ## Status Proyek Saat Ini
 
-- **Fase Aktif:** **Fase 1–2 Siap Pakai** — Environment Playwright (`playwright-core`), 3-Layer Read-Only Security Guard, dan *Deterministic Purchasing Intelligence Engine* (Excel Generator) sudah terpasang dan teruji.
+- **Fase Aktif:** **MVP Companion App (Tahap 1–3) Selesai & Teruji** — Aplikasi web **Laravel 13 + PHP 8.3 + MySQL 8.0** berada di subfolder [`web/`](./web) (20/20 PHPUnit tests PASSED). Script Playwright 3-Layer Read-Only Security Guard tetap tersedia di root.
 - **Baseline Versi Ketoko Terverifikasi:** `Ketoko.co.id 2.3.1.3` (Angular 11.2.1 + DevExtreme + Stimulsoft Reports.JS).
 - **Akun Read-Only Terverifikasi:** `SVC_PURCHASING`.
 
-## Cara Pakai Cepat
+## Cara Menjalankan Companion App (`web/`)
+
+```bash
+# Pastikan container MySQL lokal aktif (jika memakai Podman)
+podman start mysql-tolerant
+
+# Jalankan aplikasi web lokal (Laravel 13)
+cd web && php artisan serve --host=127.0.0.1 --port=8010
+# Buka: http://127.0.0.1:8010
+
+# Jalankan seluruh PHPUnit test (oracle rumus, impor 2 lapis, master & export Excel)
+cd web && php artisan test
+```
+
+## Cara Pakai Cepat (Script Penarik Laporan Ketoko di Root)
 
 ```bash
 # 1. Uji 3 lapis pengaman read-only (Account + Network + Route/UI)
@@ -30,8 +44,11 @@ node src/analyze-purchasing.mjs --target-days=14 --budget=25000000 --lead-time=5
 - [`AGENTS.md`](./AGENTS.md) — Aturan wajib lintas AI agent (**Antigravity**, **Codex**, dll.): protokol *strict read-only* & larangan *full scan* ulang kecuali ada update/anomali UI.
 - [`docs/01-audit-report.md`](./docs/01-audit-report.md) — Laporan lengkap Audit Read-Only (Deliverables A–H + Validasi Akhir).
 - [`docs/02-ketoko-ui-map.md`](./docs/02-ketoko-ui-map.md) — Peta cepat UI Ketoko `2.3.1.3` (kode cabang, route, filter, kolom, engine ekspor, daftar tombol berbahaya, dan daftar item yang belum diverifikasi).
-- [`docs/03-data-gaps-and-parameters.md`](./docs/03-data-gaps-and-parameters.md) — Rancangan parameter lokal untuk menutup *data gap* sparepart (Lead Time, MOQ, substitusi/kompatibilitas SKU).
-- [`docs/04-ideas-and-assumptions.md`](./docs/04-ideas-and-assumptions.md) — *Living document* berisi ide visi aplikasi Laravel Companion App, *Excel Diff Validator*, *Multi-Branch Rack Locator*, dan daftar asumsi yang belum diverifikasi.
+- [`docs/03-data-gaps-and-parameters.md`](./docs/03-data-gaps-and-parameters.md) — Rancangan awal parameter lokal pada Fase 1 *(catatan: untuk desain aplikasi lanjutan, mengacu ke `docs/05-reference-governance.md`)*.
+- [`docs/04-ideas-and-assumptions.md`](./docs/04-ideas-and-assumptions.md) — *Living document* berisi ide visi aplikasi Laravel Companion App, *Excel Diff Validator*, *Multi-Branch Rack Locator*, dan daftar asumsi (`A1`–`A5`) yang belum diverifikasi.
+- [`docs/05-reference-governance.md`](./docs/05-reference-governance.md) — **Aturan wajib penggunaan & hierarki 3 dokumen referensi bisnis/UX** (tersimpan utuh di `docs/references/`), pemetaan `Confirmed` vs `Proposed`/`Open`, serta batas keras scope berhenti di **Cart / Daftar Rencana Pembelian**.
+- [`docs/06-mvp-blueprint.md`](./docs/06-mvp-blueprint.md) — **Blueprint Ringkas MVP** Laravel 13 (`web/` + MariaDB/MySQL): arsitektur database 2 lapis (*Mirror Ketoko* vs *Local Enrichment*), rumus terpadu *Group-first + Substitusi + Cart Aktif* beserta skenario oracle, peta 6 halaman, dan rencana *Vertical Slice*.
+- [`docs/design/01-hrd-ui-ux-benchmark-audit.md`](./docs/design/01-hrd-ui-ux-benchmark-audit.md) & [`docs/design/02-ui-foundation-contract.md`](./docs/design/02-ui-foundation-contract.md) — **Referensi & Kontrak Fondasi UI/UX Bersama** (hasil audit *read-only* proyek HRD + aturan anti full-scan HRD untuk seluruh AI agent ke depan).
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — Catatan versi Ketoko dan pembaruan dokumen saat terjadi perubahan UI/UX.
 
 ## Panduan Pindah PC / Multi-Agent (Antigravity & Codex)

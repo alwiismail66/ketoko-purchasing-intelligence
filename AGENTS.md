@@ -22,6 +22,11 @@ Sebelum membuka browser atau mengakses Ketoko:
 2. Baca **`docs/01-audit-report.md`** (hasil audit lengkap, *gap analysis*, arsitektur, dan *roadmap*).
 3. Baca **`docs/CHANGELOG.md`** (riwayat versi Ketoko & perubahan UI/UX terakhir).
 
+Sebelum merancang fitur, aturan bisnis, atau UI/UX aplikasi pendamping (Companion App):
+1. Baca **`docs/05-reference-governance.md`** (hierarki wajib 3 dokumen referensi di `docs/references/`, pemisahan keputusan `Confirmed` vs `Proposed`/`Open`, dan **batas keras scope berhenti di Rencana Pembelian / Cart — tanpa PO, Receiving, Transfer, atau Accounting**).
+2. Baca **`docs/design/02-ui-foundation-contract.md`** dan **`docs/design/01-hrd-ui-ux-benchmark-audit.md`** (Kontrak Fondasi UI/UX Bersama hasil penyelarasan proyek HRD: Dark Sidebar + Rail + `Ctrl+K` Topbar, `<x-ui.page-workspace>` Workspace/Canvas, `<x-ui.table>` Zebra + Dual-Mode Sticky + Expand + `per_page`, `<x-ui.filter-panel>` Draft + Filter Drawer + Combobox Multi-Chip, `<x-ui.icon>` SVG tanpa emoji, `data-ui-confirm`, `data-ui-dirty-guard`, dan `npm run audit:ui`). **JANGAN melakukan *full scan* ulang terhadap proyek HRD (`hrd.tolerant-smartphone`) di setiap sesi** — gunakan referensi lokal di `docs/design/` dan lakukan cek *targeted* ke HRD hanya bila ada kebutuhan pembanding visual baru.
+3. Jangan pernah menyelesaikan konflik spesifikasi atau *Open Question* secara sepihak, dan jangan membawa arsitektur/modul proyek asal (*Coreneus*) maupun kode legacy (Bootstrap/jQuery) dari proyek HRD.
+
 **Kapan agent BOLEH memeriksa ulang UI Ketoko secara terbatas (targeted check)?**
 Hanya jika salah satu kondisi berikut terjadi:
 - Versi Ketoko di footer berubah dari baseline tercatat (**`2.3.1.3`**).

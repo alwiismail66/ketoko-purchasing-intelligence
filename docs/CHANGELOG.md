@@ -2,6 +2,89 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.0] — 2026-12-04 (Perombakan Fondasi UI/UX Gelombang 1 & 2 — Selaras HRD, Nol Bootstrap/jQuery)
+
+- **Fondasi UI/UX Bersama (`web/` — Gelombang 1):**
+  - Stack frontend modern terpasang: **Tailwind CSS v4 + Alpine.js `3.17.6` + Tom Select `2.7.0` + SweetAlert2 `11.26.26`** (nol Bootstrap, nol jQuery).
+  - Paket komponen Blade resmi `<x-ui.*>`: `icon` (SVG terpusat tanpa emoji), `page-workspace` (`workspace` & `canvas` dengan gradient header `120deg` & tombol kembali `←`), `button`, `header-action`, `row-action`, `section-nav`, `metric-card`, `filter-panel` (disclosure + draft `Belum diterapkan`), `table` (Zebra + Dual-Mode Sticky + Pin Identitas), `table-expand` (Mode Fokus Layar Penuh persisten + Filter Drawer kanan / Bottom Sheet HP), dan `table-footer` (`Baris: 10 | 25 | 50 | 100` + pagination).
+  - App Shell baru di `layouts/app.blade.php`: **Dark Sidebar (`#0f1629`) + Collapse Rail `4.25rem` + Mobile Off-Canvas Drawer**, **Fixed Topbar `60px` + `Ctrl+K` Command Palette + Appearance Switcher (Light/Dark × Tolerant/Ocean)**, dan tombol *Kembali ke Atas*.
+  - Gerbang otomatis **`npm run audit:ui`** (`web/scripts/audit-ui-patterns.mjs`) untuk menjaga kepatuhan terhadap `docs/design/02-ui-foundation-contract.md`.
+- **Adopsi 3 Halaman Inti (Gelombang 2):**
+  - Merombak **Rencana Pembelian (`/planning`)**, **Detail Group → SKU (`/planning/groups/{group}`)**, dan **Daftar Rencana / Cart (`/planning/cart`)** penuh ke fondasi baru (termasuk `data-ui-confirm` via SweetAlert2 dan pagination `per_page` pada kedua tab `/planning`).
+  - Verifikasi: `npm run build` OK, `npm run audit:ui` PASSED, dan **24/24 PHPUnit tests PASSED (136 assertions)**.
+
+## [0.3.5] — 2026-12-04 (Audit Read-Only UI/UX HRD & Pencatatan Kontrak Fondasi UI Bersama)
+
+- **Ditambahkan:**
+  - `docs/design/01-hrd-ui-ux-benchmark-audit.md` — Ekstraksi terverifikasi pola UI/UX proyek HRD (`app-shell` dark sidebar + rail + `Ctrl+K`, Workspace/Canvas gradient header, Dual-Mode Sticky Table + Zebra + Expand + Filter Drawer + `per_page`, Draft Filter + Combobox Multi-Chip, Hierarchy by Scope, SVG Icons, `data-ui-confirm`, `data-ui-dirty-guard`) serta daftar legacy HRD yang wajib dihindari (Bootstrap/jQuery/DataTables/Select2 lama).
+  - `docs/design/02-ui-foundation-contract.md` — Kontrak mengikat Fondasi UI/UX Bersama untuk seluruh halaman `web/` dan gerbang `npm run audit:ui`.
+- **Diperbarui:** `AGENTS.md` dan `README.md` (menambahkan aturan anti *full-scan* ulang proyek HRD dan kewajiban mematuhi kontrak `docs/design/`).
+
+## [0.3.4] — 2026-12-04 (Penyelarasan Aplikasi `web/` ke Referensi v0.4 — Shared Master Brand BRD-01..10)
+
+- **Ditambahkan di `web/`:**
+  - Migrasi `2026_12_04_000001_create_shared_master_brand_tables.php` (`brands`, `brand_aliases`, `brand_category`, `device_models.brand_id`, `item_enrichments.brand_id` & `brand_state` [`named`/`unbranded`/`unknown`]).
+  - Halaman **Master Brand Bersama (`/brands`, `/brands/create`, `/brands/{brand}/edit`)** — mendukung konteks independen `Device Brand` & `Product Brand`, alias pencarian, deteksi kandidat duplikat tanpa *auto-merge* (`BRD-10`), tampilan terpisah **Kategori Eksplisit** vs **Penggunaan Aktual dari SKU** (`BRD-04`), dan penonaktifan yang menjaga histori relasi (`BRD-09`).
+  - Pembaruan **`/items` & `/items/{item}/edit`**: filter Brand Produk berbasis data aktual SKU (`BRD-05`), *soft filter* `Brand ↔ Category` pada form input (tanpa memblokir merek eligible lain), pembedaan tegas **Tanpa Merek (`unbranded`)** vs **Belum Diketahui (`unknown`)** (`BRD-06`), serta filter cepat `Device Brand` di panel Compatible tanpa menghapus model terpilih (`BRD-07`).
+  - Feature test `MasterBrandV04Test` — total **24/24 PHPUnit tests PASSED (136 assertions)**.
+
+## [0.3.3] — 2026-12-04 (Pembaruan Dokumen Referensi Utama ke v0.4 — Master Brand BRD-01..10)
+
+- **Diganti:** `docs/references/01-handoff-aturan-bisnis-produk-group-compatible-v0.3.md` → **`docs/references/01-handoff-aturan-bisnis-produk-group-compatible-v0.4.md`** (menambahkan 10 keputusan Confirmed `BRD-01` s/d `BRD-10` dan spesifikasi §4.1 mengenai *Shared Master Brand*, konteks independen `Device Brand`/`Product Brand`, relasi `Brand ↔ Category` Hybrid & *soft filter*, pembedaan *unbranded* vs *unknown*, alias pencarian, dan deteksi duplikat tanpa *auto-merge*).
+- **Diperbarui:** `docs/05-reference-governance.md` agar mengacu ke `v0.4` dan merangkum `BRD-01`–`10`.
+- **Catatan Penyelarasan Kode `web/`:** Implementasi Tahap 3 saat ini masih memakai `device_brands` terpisah dan teks bebas `product_brand` di `item_enrichments` (berdasarkan v0.3). Menunggu persetujuan pengguna untuk menaikkan skema & UI `web/` agar selaras dengan Master Brand `v0.4`.
+
+## [0.3.2] — 2026-12-04 (Implementasi Tahap 3 / Slice 3 — MVP Lengkap)
+
+- **Ditambahkan di `web/`:**
+  - **Ekspor Cart ke Excel (`.xlsx`)** via `phpoffice/phpspreadsheet` (`CartExcelExportService`, `/planning/cart/export`): menghasilkan workbook 2 sheet (*Sheet 1: Rencana Pembelian* dengan kolom kosong siap diisi manual untuk Supplier/Status Konfirmasi/Catatan; *Sheet 2: Rincian Per Cabang* sesuai kontribusi cabang).
+  - **Daftar Item & Compatible (`/items`, `/items/{item}/edit`)**: pencarian nama/SKU/alias, filter Kategori + Compatible independen dari Group, edit Lapis 2 (*Local Enrichment*) dengan saran kandidat Group tanpa *auto-assign*, serta manajemen relasi `item_compatibilities` (`verified`/`unverified`/`conditional`/`incompatible`).
+  - **Master Product Group & Substitusi Terarah (`/groups`, `/groups/create`, `/groups/{group}/edit`)**: kelola Group, *Required Compatible*, mode `Auto`/`Manual` + target Manual per cabang, override Lead Time/Safety Days, konfirmasi anggota SKU, dan persetujuan relasi substitusi terarah `Source → Target`.
+  - **Pengaturan Parameter & Master Referensi (`/settings`)**: konfigurasi default global `Lead Time`, `Safety Days`, preset `Periode Penjualan`, threshold `Movement` (`Cepat`/`Sedang`/`Lambat`), serta tambah cepat Kategori & Device Brand/Model.
+  - Feature test `MasterAndExportTest` — total **20/20 PHPUnit tests PASSED (110 assertions)**.
+
+## [0.3.1] — 2026-12-03 (Implementasi Tahap 2 / Slice 2 — Impor 1 Arah CSV Ketoko & Proteksi 2 Lapis)
+
+- **Ditambahkan di `web/`:**
+  - `KetokoCsvImportService` — parser & batch-upsert cepat untuk `mutasi_item.csv` (Stimulsoft `Text1..Text35` maupun header standar) dan `penjualan_per_item` per cabang (`Text20..Text35`). Menjaga Lapis 2 (*Group*, *Compatible*, *Substitusi*, *Cart*) tetap utuh saat re-import, menandai SKU yang hilang sebagai `missing_review` (tidak menghapus), serta memperbarui referensi `hpp_avg`.
+  - Halaman **Impor Data Ketoko (`/imports`)** — upload manual stok & penjualan per cabang, tombol cepat opsional impor dari folder lokal `data/raw/`, matriks kesegaran data penjualan per cabang, dan riwayat batch impor.
+  - Pembaruan `PlanningCalculatorService::loadSalesMap()` agar membaca batch penjualan terbaru **per cabang secara independen** (`LC-PUR-PLN-35`).
+  - Pagination (50 baris/halaman) pada tab **`Tanpa Group (Perlu Review)`** agar tetap ringan saat ribuan SKU Ketoko masuk.
+  - Feature test `KetokoCsvImportTest` (15/15 PHPUnit tests PASSED).
+
+## [0.3.0] — 2026-12-03 (Implementasi Tahap 1 / Slice 1 — Laravel 13 Companion App)
+
+- **Ditambahkan di `web/` (Laravel 13.45 + PHP 8.3 + MySQL 8.0 + Vite):**
+  - Migrasi database 2 lapis: *Layer Mirror Ketoko* (`branches`, `ketoko_import_batches`, `ketoko_items`, `ketoko_stock_snapshots`, `ketoko_sales_records`, `ketoko_price_references`) & *Layer Local Enrichment + Cart* (`categories`, `device_brands`, `device_models`, `product_groups`, `product_group_required_models`, `product_group_branch_configs`, `product_group_substitutions`, `item_enrichments`, `item_compatibilities`, `planning_cart_sessions`, `planning_cart_items`, `app_planning_settings`).
+  - `PlanningCalculatorService` — mesin hitung deterministik per cabang independen (`LC-PUR-PLN-35`), *Auto (`CEIL`)* / *Manual (`Largest Remainder`)*, *Group-first* + komposisi timpang, substitusi terarah surplus fisik cabang sama, atribusi Cart lintas Group eksklusif, dan harga `UNKNOWN` ≠ `0`.
+  - Seeder simulasi (`SimulationDataSeeder`) dan suite PHPUnit (7 Unit Oracle Tests + 3 Feature Workflow Tests).
+  - UI Workspace mengadopsi palette Tolerant + Light/Dark mode dari proyek HRD: halaman **Rencana Pembelian (`/planning`, 8 kolom ringkas + tab `Tanpa Group`)**, **Detail Group → SKU (`/planning/groups/{group}` + revalidasi stale & modal duplikat Cart)**, dan **Daftar Rencana / Cart (`/planning/cart`)**.
+
+## [0.2.4] — 2026-12-03 (Blueprint Ringkas MVP Laravel 13)
+
+- **Ditambahkan:** `docs/06-mvp-blueprint.md` — Blueprint ringkas MVP untuk subfolder `web/` (Laravel 13 + PHP 8.3 + MariaDB/MySQL, mengadopsi fondasi UI/UX proyek HRD), mencakup skema database 2 lapis (*Mirror Ketoko* vs *Local Enrichment*), rumus terpadu *Group-first + Substitusi + Cart Aktif* dengan 4 skenario oracle PHPUnit, adaptasi 8 kolom tabel Group MVP (`R`), peta 6 halaman Workspace, dan rencana implementasi 3 *Vertical Slice*.
+- **Diperbarui:** `README.md`.
+
+## [0.2.3] — 2026-12-03 (Keputusan Scope MVP Batch 1–4, Verifikasi A4 & Audit CSV Lokal)
+
+- **Keputusan Eksplisit Pengguna (Batch 1–4):**
+  - Scope MVP terkunci pada **Master Produk/Group/Compatible + Rencana Pembelian → Cart** (sinkronisasi 1 arah *Ketoko → Companion App* via upload manual CSV/Excel + opsi folder lokal nanti). Fitur pasca-Cart (*Multi-Supplier Split*, *Transfer Rebalancing*) dan `A1`/`A2`/`A5` diarsipkan/ditangguhkan dari MVP.
+  - `Q-PDM-GRP-13`, `14`, dan `15` resmi **Confirmed** untuk proyek ini.
+  - Disepakati: seluruh 6 Dept./Gudang fleksibel di Scope Cabang; lifecycle Cart manual (`Aktif` → `Selesai Dieksekusi`/`Dibatalkan`); produk *Non-Group* di tab/filter `"Tanpa Group (Perlu Review)"`; `Lead Time` & `Safety Days` default global + override per Group; periode & threshold *Movement* configurable; detail Group → SKU berupa halaman terpisah dengan breadcrumb.
+- **Verifikasi Read-Only:**
+  - **Asumsi `A4` (`VERIFIED`):** Proyek HRD (`hrd.tolerant-smartphone`) terverifikasi memakai **Laravel 13 (`^13.0`), PHP `^8.3`, Blade + Vite 8 / Node 24, Spatie Permission, Maatwebsite Excel, DomPDF, SweetAlert2, Select2**, serta fondasi UI/UX modern matang (`docs/design/`).
+  - **Audit CSV Lokal (`data/raw/2026-12-01/`):** Terverifikasi `mutasi_item.csv` memuat `Dept.` per gudang, namun `penjualan_per_item_30d.csv` (`-- Semua Gudang --`) **tidak** memuat kolom `Dept./Gudang`, dan `pesanan_pembelian_open.csv` (`37` baris) tidak memuat `Gudang`, `Qty Terima/Sisa`, maupun status konfirmasi supplier.
+- **Diperbarui:** `docs/04-ideas-and-assumptions.md` dan `docs/05-reference-governance.md`.
+
+## [0.2.2] — 2026-12-03 (Pencatatan 3 Dokumen Referensi Bisnis/UX & Tata Kelola Scope)
+
+- **Ditambahkan:**
+  - `docs/references/01-handoff-aturan-bisnis-produk-group-compatible-v0.3.md` — Acuan utama #1 aturan bisnis Produk Fisik, Group, Compatible, Group-first & Substitusi (`Q-PDM-GRP-01..12` Confirmed; `13..15` Proposed).
+  - `docs/references/02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.0.md` — Acuan utama #2 workflow & UI/UX Rencana Pembelian sampai Cart.
+  - `docs/references/03-coreneus-purchasing-planning-living-reconciliation-v0.3.md` — Referensi pendukung #3 untuk konteks, alasan keputusan, dan skenario (`LC-PUR-PLN-01..55`).
+  - `docs/05-reference-governance.md` — Aturan mengikat hierarki sumber, pemisahan tegas `Confirmed` vs `Proposed/Rekomendasi` vs `Open`, larangan membawa arsitektur proyek asal, serta batas keras scope berhenti di Cart (tanpa PO, Receiving, Transfer, Accounting).
+- **Diperbarui:** `AGENTS.md`, `README.md`, dan `docs/04-ideas-and-assumptions.md` agar tertaut ke tata kelola referensi baru.
+
 ## [0.2.1] — 2026-12-03 (Relokasi Proyek & Living Document Ide/Asumsi)
 
 - **Relokasi Proyek:** Dipindahkan dari `~/.gemini/antigravity/scratch/ketoko-purchasing-intelligence` ke `/home/alwi/alwi/Work/ketoko-purchasing-intelligence`.

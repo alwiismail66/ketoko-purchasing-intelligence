@@ -2,6 +2,7 @@
 
 - **Tanggal Dicatat:** 3 Desember 2026
 - **Status Dokumen:** **DRAFT — LIVING DOCUMENT** *(Seluruh isi di sini merupakan kumpulan ide awal dan asumsi pengguna yang akan terus diuji, diverifikasi, dan diperbarui seiring waktu sebelum masuk ke desain final / implementasi).*
+- **PENTING — Acuan Aturan Bisnis & Batas Scope:** Sejak penambahan dokumen referensi pada `docs/05-reference-governance.md`, seluruh aturan bisnis Produk Fisik, Group, Compatible, dan UI/UX Rencana Pembelian tunduk pada hierarki di **`docs/05-reference-governance.md`**. Scope Rencana Pembelian **berhenti pada analisis kebutuhan, pemilihan SKU, penentuan Qty, dan Cart / Daftar Rencana** (tanpa PO, Receiving, Transfer, atau Accounting kecuali diminta eksplisit). Ide awal di bawah ini yang melampaui Cart (seperti *Multi-Supplier Split PO* atau *Transfer Rebalancing*) berstatus ditangguhkan/menunggu rekonsiliasi dengan pengguna.
 
 ---
 
@@ -55,18 +56,22 @@ Karena data master Ketoko saat ini belum rapi dan sering perlu diedit massal lew
 
 ---
 
-## 4. Daftar Asumsi yang HARUS Diverifikasi (Belum Dianggap Fakta)
+## 4. Daftar Asumsi & Status Verifikasi (Diperbarui Setelah Diskusi Batch 1–4)
 
-| No | Asumsi Pengguna | Status Verifikasi | Apa yang Harus Dicek / Dibuktikan |
+| No | Asumsi Pengguna | Status Verifikasi | Hasil Verifikasi / Keputusan Eksplisit (2026-12-03) |
 |---|---|---|---|
-| **A1** | Kolom `Rak` di Ketoko bersifat global (sama untuk semua cabang, tidak bisa per cabang) sehingga tidak relevan untuk lokasi rak fisik multi-cabang. | **`UNVERIFIED`** | Cek secara read-only pada 1 item yang ada di 2 gudang berbeda di Ketoko (`/listitem` filter `TSGD` vs `UTM`): apakah kolom `Rak` menampilkan nilai yang selalu identik atau bisa berbeda per gudang. |
-| **A2** | File Excel hasil ekspor dari aplikasi kita dapat diimpor balik ke Ketoko melalui menu `Pengaturan → Import Data` untuk memperbarui master item secara aman. | **`UNVERIFIED`** | Periksa struktur resmi template `Import Data Item` di Ketoko (kolom wajib, perilaku *update vs overwrite* — apakah kolom kosong akan menimpa data lama, apakah stok/harga terpengaruh). **Jangan diuji di produksi tanpa verifikasi ketat.** |
-| **A3** | Metode *overwrite* data lewat impor berkala dari Ketoko cukup untuk menjaga kesamaan data dengan Ketoko tanpa mengganggu kolom tambahan lokal. | **`NEEDS DESIGN`** | Benar **hanya jika** skema database memisahkan tabel `ketoko_mirror` (ditimpa tiap impor) dengan tabel `local_enrichment` (terikat ke `kode_item` permanen, tidak pernah ditimpa saat re-import) + ada mekanisme deteksi jika `kode_item` berubah/dihapus di Ketoko. |
-| **A4** | Arsitektur & fondasi UI/UX proyek HRD (`hrd.tolerant-smartphone`) dapat dijadikan acuan untuk aplikasi Laravel ini. | **`PENDING REVIEW`** | Perlu inspeksi read-only `hrd.tolerant-smartphone/docs/project-context.md` dan struktur UI-nya saat mulai masuk tahap desain arsitektur Laravel. |
-| **A5** | Proses pembenahan data Ketoko secara bertahap (menggunakan `Rak` sementara sebagai grup di Ketoko, lalu dipisah menjadi `Grup` + `Rak Per Cabang` di app kita) tidak bentrok di operasional. | **`NEEDS WORKFLOW`** | Perlu aturan transisi yang jelas mana *Source of Truth* untuk `Grup Kompatibilitas` (Ketoko `Rak` vs tabel lokal app) agar tidak terjadi konflik edit dua arah. |
+| **A1** | Kolom `Rak` di Ketoko bersifat global (sama untuk semua cabang, tidak bisa per cabang). | **`DEFERRED (MVP 1 Arah)`** | Ditangguhkan sementara karena MVP fokus **1 arah** (*Ketoko → Companion App*) dan fokus inti **Rencana Pembelian → Cart + Master Produk/Group/Compatible**. Akan diverifikasi jika nanti masuk fase *Rack Locator* / impor balik. |
+| **A2** | File Excel hasil ekspor dari aplikasi kita dapat diimpor balik ke Ketoko melalui menu `Pengaturan → Import Data`. | **`DEFERRED (MVP 1 Arah)`** | Ditangguhkan sementara sesuai keputusan **Batch 1D** (MVP fokus 1 arah dulu). |
+| **A3** | Metode *overwrite* data lewat impor berkala dari Ketoko cukup untuk menjaga kesamaan data dengan Ketoko tanpa mengganggu kolom tambahan lokal. | **`CONFIRMED DESIGN`** | Disepakati (**Batch 2A**): MVP memakai **upload manual CSV/Excel hasil ekspor Ketoko lewat UI web** (plus opsi baca folder lokal nanti), dengan pemisahan skema **Layer Mirror Ketoko** (di-refresh tiap impor) vs **Layer Local Enrichment** (Group, Compatible, Min Stock, Substitusi, Cart — tidak pernah ditimpa saat re-import). |
+| **A4** | Arsitektur & fondasi UI/UX proyek HRD (`hrd.tolerant-smartphone`) dapat dijadikan acuan untuk aplikasi Laravel ini. | **`VERIFIED`** | Diverifikasi secara *read-only* (**Batch 4A**): proyek HRD menggunakan **Laravel 13 (`^13.0`), PHP `^8.3`, Blade + Vite 8 / Node 24, `spatie/laravel-permission`, `maatwebsite/excel`, `dompdf`, SweetAlert2, Select2**, dengan sistem desain modern matang (`docs/design/`: shell Topbar/Sidebar, light/dark, palette Tolerant, pola *Workspace* + breadcrumb, `data-ui-confirm`, `data-ui-dirty-guard`, kontrak tabel/filter/badge). Sangat layak dijadikan acuan fondasi UI/UX & stack Laravel (tanpa menyalin modul domain HRD). |
+| **A5** | Proses pembenahan data Ketoko secara bertahap (menggunakan `Rak` sementara sebagai grup di Ketoko, lalu dipisah di app kita) tidak bentrok di operasional. | **`DEFERRED (MVP 1 Arah)`** | Tidak lagi relevan untuk MVP 1 arah karena *Source of Truth* untuk **Group Produk** & **Compatible** berada 100% di **Layer Local Enrichment** Companion App. |
 
 ---
 
-## 5. Catatan & Diskusi Lanjutan
+## 5. Ringkasan Keputusan Scope MVP & Temuan Data Lokal (Batch 1–4 — 2026-12-03)
 
-- *(Ruang ini disiapkan untuk menambahkan catatan lanjutan dari pengguna pada sesi diskusi berikutnya di workspace `/home/alwi/alwi/Work/ketoko-purchasing-intelligence`.)*
+- **Scope MVP Terkunci (Batch 1A–1B):** Fokus penuh pada **Master Produk/Group/Compatible + Rencana Pembelian sampai Daftar Rencana / Cart**. Fitur di luar Cart (*Multi-Supplier Split PO*, *Transfer Rebalancing*) serta fitur sekunder (*Multi-Branch Rack Locator*, *Excel Diff Validator*, *Dashboard Eksekutif*) diarsipkan/ditangguhkan dari MVP.
+- **Temuan Fakta CSV Lokal (`data/raw/2026-12-01/` — Batch 4B):**
+  - `mutasi_item.csv` (`11.505` baris data): sudah memuat kolom `Dept.` per gudang + stok akhir + nilai akhir.
+  - `penjualan_per_item_30d.csv` (`2.296` baris data): bila ditarik dengan `-- Semua Gudang --`, **tidak memiliki kolom `Dept./Gudang`**. Agar patuh `LC-PUR-PLN-35` (hitung per cabang independen), penarikan laporan penjualan untuk Companion App perlu dilakukan **per Gudang/Cabang** (atau memakai template yang memuat kolom Gudang).
+  - `pesanan_pembelian_open.csv` (`37` baris data): membuktikan menu PO di Ketoko terisi data detail per-SKU, **namun** ekspor CSV ini tidak memuat kolom `Gudang`, tidak memuat `Jumlah Terima / Sisa` (`LC-PUR-PLN-38`), dan tidak membedakan status konfirmasi supplier (`LC-PUR-PLN-47:A`). Data `Item Transfer` belum ada di `data/raw/`. Perlu konfirmasi operasional pengguna apakah 37 baris PO tersebut aktif/akurat atau masih ada PO lama yang belum ditutup.

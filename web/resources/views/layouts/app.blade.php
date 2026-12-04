@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id" data-app-mode="light" data-app-palette="tolerant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Rencana Pembelian') — Ketoko Companion</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <script>
+        (function () {
+            const mode = localStorage.getItem('ketoko_app_mode');
+            if (mode === 'dark' || mode === 'light') document.documentElement.setAttribute('data-app-mode', mode);
+            const palette = localStorage.getItem('ketoko_app_palette');
+            if (palette === 'ocean' || palette === 'tolerant') document.documentElement.setAttribute('data-app-palette', palette);
+        })();
+    </script>
+</head>
+<body class="app-shell">
+    {{-- Dark Sidebar (HRD Style: #0f1629 + Collapse Rail + Mobile Off-Canvas) --}}
+    <aside class="app-shell-sidebar" aria-label="Navigasi utama">
+        <div class="app-shell-sidebar-brand-row">
+            <div class="app-brand-mark">KC</div>
+            <div class="app-brand-text">
+                <div class="app-brand-name">Ketoko Companion</div>
+                <div class="app-brand-sub">Purchasing Intelligence</div>
+            </div>
+        </div>
+
+        <nav>
+            <div class="app-nav-section">Perencanaan</div>
+            <ul class="app-shell-navigation">
+                <li>
+                    <a href="{{ route('planning.index') }}"
+                       @if(request()->routeIs('planning.index', 'planning.groups.show')) aria-current="page" @endif
+                       title="Rencana Pembelian">
+                        <x-ui.icon name="chart" />
+                        <span class="app-nav-label">Rencana Pembelian</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('planning.cart.index') }}"
+                       @if(request()->routeIs('planning.cart.*')) aria-current="page" @endif
+                       title="Daftar Rencana (Cart)">
+                        <x-ui.icon name="cart" />
+                        <span class="app-nav-label">Daftar Rencana (Cart)</span>
+                        @if(($activeCartCount ?? 0) > 0)
+                            <span class="app-nav-badge">{{ $activeCartCount }}</span>
+                        @endif
+                    </a>
+                </li>
+            </ul>
+
+            <div class="app-nav-section">Sinkronisasi &amp; Master</div>
+            <ul class="app-shell-navigation">
+                <li>
+                    <a href="{{ route('imports.index') }}"
+                       @if(request()->routeIs('imports.*')) aria-current="page" @endif
+                       title="Impor Ketoko">
+                        <x-ui.icon name="upload" />
+                        <span class="app-nav-label">Impor Ketoko</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('items.index') }}"
+                       @if(request()->routeIs('items.*')) aria-current="page" @endif
+                       title="Daftar Item">
+                        <x-ui.icon name="box" />
+                        <span class="app-nav-label">Daftar Item</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('groups.index') }}"
+                       @if(request()->routeIs('groups.*')) aria-current="page" @endif
+                       title="Master Group">
+                        <x-ui.icon name="layers" />
+                        <span class="app-nav-label">Master Group</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('brands.index') }}"
+                       @if(request()->routeIs('brands.*')) aria-current="page" @endif
+                       title="Master Brand">
+                        <x-ui.icon name="tag" />
+                        <span class="app-nav-label">Master Brand</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('settings.index') }}"
+                       @if(request()->routeIs('settings.*')) aria-current="page" @endif
+                       title="Pengaturan">
+                        <x-ui.icon name="settings" />
+                        <span class="app-nav-label">Pengaturan</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+
+        <div class="app-shell-sidebar-footer">
+            Scope berhenti di <strong>Cart</strong>.<br>
+            Ketoko tetap System of Record.
+        </div>
+    </aside>
+
+    <div class="app-shell-backdrop" data-shell-backdrop></div>
+
+    {{-- Fixed Topbar (Toggle Rail, Ctrl+K Search, Appearance Switcher, Cart Badge) --}}
+    <header class="app-shell-header">
+        <div class="app-shell-header-start">
+            <button type="button" class="app-shell-icon-btn" data-shell-toggle aria-label="Buka/ciutkan menu samping" title="Toggle Sidebar / Rail">
+                <x-ui.icon name="menu" />
+            </button>
+
+            <button type="button" class="app-shell-search-trigger" data-open-cmd title="Pencarian cepat navigasi (Ctrl+K)">
+                <x-ui.icon name="search" class="w-4 h-4 shrink-0" />
+                <span class="app-shell-search-text">Cari menu cepat...</span>
+                <kbd class="app-shell-search-kbd">Ctrl+K</kbd>
+            </button>
+        </div>
+
+        <div class="app-shell-header-actions">
+            @if(isset($analysis['freshness']['stock_imported_at']) && $analysis['freshness']['stock_imported_at'])
+                <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border border-[var(--ui-border)] bg-[var(--ui-subtle)] text-[var(--ui-muted)]"
+                      title="Waktu snapshot stok terakhir dari Ketoko">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>Stok: {{ $analysis['freshness']['stock_imported_at']->format('d M H:i') }}</span>
+                </span>
+            @endif
+
+            {{-- Appearance Switcher (Light/Dark + Tolerant/Ocean) --}}
+            <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                <button type="button" class="app-shell-icon-btn" @click="open = !open" title="Tampilan &amp; Palette Warna">
+                    <x-ui.icon name="palette" />
+                    <span class="hidden lg:inline text-xs">Tampilan</span>
+                </button>
+                <div x-show="open" x-transition
+                     class="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 shadow-xl z-50"
+                     style="display:none;">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)] mb-2">Mode Warna</div>
+                    <div class="grid grid-cols-2 gap-1.5 mb-3">
+                        <button type="button" data-set-mode="light" @click="open = false" class="ui-btn" data-ui-action="outline" data-ui-tone="neutral" data-ui-size="compact">
+                            <x-ui.icon name="sun" /> Terang
+                        </button>
+                        <button type="button" data-set-mode="dark" @click="open = false" class="ui-btn" data-ui-action="outline" data-ui-tone="neutral" data-ui-size="compact">
+                            <x-ui.icon name="moon" /> Gelap
+                        </button>
+                    </div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)] mb-2">Palette Merek</div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" data-set-palette="tolerant" @click="open = false" class="ui-btn" data-ui-action="soft" data-ui-tone="primary" data-ui-size="compact">
+                            Tolerant
+                        </button>
+                        <button type="button" data-set-palette="ocean" @click="open = false" class="ui-btn" data-ui-action="outline" data-ui-tone="neutral" data-ui-size="compact">
+                            Ocean
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <x-ui.button :href="route('planning.cart.index')" variant="solid" tone="primary" size="compact" icon="cart">
+                Cart ({{ $activeCartCount ?? 0 }} · {{ $activeCartQty ?? 0 }} pcs)
+            </x-ui.button>
+        </div>
+    </header>
+
+    {{-- Main Workspace Body --}}
+    <div class="app-shell-body">
+        <main class="app-shell-content">
+            @if(session('success'))
+                <div class="ui-notice ui-notice--success mb-4">
+                    <x-ui.icon name="check" class="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{{ session('success') }}</span>
+                </div>
+            @endif
+            @if($errors->any())
+                <div class="ui-notice ui-notice--warn mb-4">
+                    <x-ui.icon name="alert" class="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{{ $errors->first() }}</span>
+                </div>
+            @endif
+
+            @hasSection('page_title')
+                <h1 class="text-xl font-bold mb-4 text-[var(--ui-text)]">@yield('page_title')</h1>
+            @endif
+
+            @yield('content')
+        </main>
+    </div>
+
+    {{-- Floating Back-to-Top Button --}}
+    <button type="button" class="app-shell-back-top" data-shell-back-top hidden aria-label="Kembali ke atas" title="Kembali ke atas">
+        <x-ui.icon name="arrow-up" class="w-4 h-4" />
+    </button>
+
+    {{-- Global Filter Drawer (Desktop Right / Mobile Bottom Sheet) --}}
+    <div id="ui-filter-drawer-backdrop" class="ui-drawer-backdrop"></div>
+    <aside id="ui-filter-drawer" class="ui-filter-drawer" aria-label="Panel Filter">
+        <div class="ui-filter-drawer-head">
+            <span class="inline-flex items-center gap-2"><x-ui.icon name="sliders" class="w-4 h-4" /> Filter Data</span>
+            <button type="button" class="app-shell-icon-btn" data-ui-close-filter-drawer aria-label="Tutup Filter">
+                <x-ui.icon name="close" />
+            </button>
+        </div>
+        <div id="ui-filter-drawer-body" class="ui-filter-drawer-body"></div>
+    </aside>
+
+    {{-- Global Command Palette (Ctrl+K) --}}
+    <div id="cmd-palette-modal" class="fixed inset-0 z-[1060] hidden items-start justify-center bg-slate-950/55 pt-20 p-4" data-close-cmd>
+        <div class="w-full max-w-lg rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] shadow-2xl overflow-hidden" @click.stop>
+            <div class="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--ui-border)]">
+                <x-ui.icon name="search" class="w-4 h-4 text-[var(--ui-muted)]" />
+                <input type="text" id="cmd-palette-input" class="w-full bg-transparent text-sm text-[var(--ui-text)] focus:outline-none"
+                       placeholder="Ketik nama menu (mis. Rencana, Cart, Impor, Brand, Group)...">
+                <kbd class="app-shell-search-kbd">Esc</kbd>
+            </div>
+            <div class="p-2 max-h-80 overflow-y-auto grid gap-1">
+                <a href="{{ route('planning.index') }}" data-cmd-item="rencana pembelian planning group" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="chart" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Rencana Pembelian</span>
+                </a>
+                <a href="{{ route('planning.cart.index') }}" data-cmd-item="daftar rencana cart keranjang excel" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="cart" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Daftar Rencana (Cart)</span>
+                </a>
+                <a href="{{ route('imports.index') }}" data-cmd-item="impor ketoko upload csv mutasi stok penjualan" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="upload" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Impor Data Ketoko</span>
+                </a>
+                <a href="{{ route('items.index') }}" data-cmd-item="daftar item sku produk compatible" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="box" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Daftar Item &amp; Compatible</span>
+                </a>
+                <a href="{{ route('groups.index') }}" data-cmd-item="master group substitusi min stock" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="layers" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Product Group</span>
+                </a>
+                <a href="{{ route('brands.index') }}" data-cmd-item="master brand merek device product" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Brand Bersama</span>
+                </a>
+                <a href="{{ route('settings.index') }}" data-cmd-item="pengaturan settings lead time safety days movement" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="settings" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Pengaturan Parameter</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @stack('scripts')
+</body>
+</html>

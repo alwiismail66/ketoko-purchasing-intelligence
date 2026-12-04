@@ -1,0 +1,506 @@
+<?php
+
+namespace App\Services\Import;
+
+use App\Models\Branch;
+use App\Models\KetokoImportBatch;
+use App\Models\KetokoItem;
+use App\Models\KetokoPriceReference;
+use App\Models\KetokoSalesRecord;
+use App\Models\KetokoStockSnapshot;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+class KetokoCsvImportService
+{
+    /**
+     * Import Ketoko "Laporan Mutasi Item" CSV (Stimulsoft Data-Only or human headers).
+     * Updates Layer 1 (ketoko_*) ONLY — never overwrites Layer 2 (Local Enrichment / Group / Cart).
+     *
+     * @return array<string, mixed>
+     */
+    public function importMutasiStock(string $filePath, string $originalFilename, ?string $notes = null): array
+    {
+        [$headers, $rows] = $this->readCsvFile($filePath);
+        $colMap = $this->resolveMutasiColumns($headers);
+
+        $branchesByCode = Branch::query()->pluck('id', 'code')->all();
+        $now = Carbon::now();
+
+        return DB::transaction(function () use ($rows, $colMap, $branchesByCode, $originalFilename, $notes, $now) {
+            $batch = KetokoImportBatch::query()->create([
+                'import_type' => 'mutasi_stock',
+                'original_filename' => $originalFilename,
+                'row_count' => 0,
+                'status' => 'processing',
+                'notes' => $notes,
+                'imported_at' => $now,
+            ]);
+
+            $uniqueItems = [];
+            $stockRowsByKey = []; // item_code|branch_id => aggregated row
+            $skippedRows = 0;
+
+            foreach ($rows as $row) {
+                $code = trim((string) ($row[$colMap['code']] ?? ''));
+                $deptCode = strtoupper(trim((string) ($row[$colMap['dept']] ?? '')));
+
+                if ($code === '' || $deptCode === '') {
+                    $skippedRows++;
+
+                    continue;
+                }
+
+                // Auto-register branch if Ketoko introduces a new dept code (non-hardcoded)
+                if (! isset($branchesByCode[$deptCode])) {
+                    $newBranch = Branch::query()->create([
+                        'code' => $deptCode,
+                        'name' => $deptCode,
+                        'role_type' => 'branch',
+                        'is_active' => true,
+                        'sort_order' => count($branchesByCode) + 1,
+                    ]);
+                    $branchesByCode[$deptCode] = $newBranch->id;
+                }
+
+                $name = trim((string) ($row[$colMap['name']] ?? $code));
+                $unit = trim((string) ($row[$colMap['unit']] ?? 'PCS')) ?: 'PCS';
+                $stockQty = (int) round($this->parseNumber($row[$colMap['stock_qty']] ?? '0'));
+                $stockVal = $this->parseNumber($row[$colMap['stock_val']] ?? '0');
+
+                $uniqueItems[$code] = [
+                    'ketoko_code' => $code,
+                    'name' => mb_substr($name, 0, 255),
+                    'unit' => mb_substr($unit, 0, 30),
+                    'last_seen_batch_id' => $batch->id,
+                    'sync_status' => 'active',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
+                $bId = $branchesByCode[$deptCode];
+                $key = $code.'|'.$bId;
+                if (! isset($stockRowsByKey[$key])) {
+                    $stockRowsByKey[$key] = [
+                        'code' => $code,
+                        'branch_id' => $bId,
+                        'stock_qty' => 0,
+                        'stock_value' => 0.0,
+                    ];
+                }
+                $stockRowsByKey[$key]['stock_qty'] += $stockQty;
+                $stockRowsByKey[$key]['stock_value'] += $stockVal;
+            }
+
+            if (count($uniqueItems) === 0) {
+                throw new RuntimeException('File CSV Mutasi Item tidak memiliki baris data valid.');
+            }
+
+            // Track how many items existed before this import
+            $existingCodes = KetokoItem::query()->pluck('ketoko_code')->flip()->all();
+            $newItemCount = 0;
+            foreach (array_keys($uniqueItems) as $c) {
+                if (! isset($existingCodes[$c])) {
+                    $newItemCount++;
+                }
+            }
+
+            // Upsert ketoko_items in chunks (Layer 1 only)
+            foreach (array_chunk(array_values($uniqueItems), 500) as $chunk) {
+                KetokoItem::query()->upsert(
+                    $chunk,
+                    ['ketoko_code'],
+                    ['name', 'unit', 'last_seen_batch_id', 'sync_status', 'updated_at']
+                );
+            }
+
+            // Flag previously active items missing from this full stock snapshot as missing_review (NEVER delete!)
+            $missingReviewCount = KetokoItem::query()
+                ->where('sync_status', 'active')
+                ->where(function ($q) use ($batch) {
+                    $q->whereNull('last_seen_batch_id')
+                        ->orWhere('last_seen_batch_id', '!=', $batch->id);
+                })
+                ->update(['sync_status' => 'missing_review', 'updated_at' => $now]);
+
+            // Resolve item_id map
+            $itemIdByCode = KetokoItem::query()
+                ->whereIn('ketoko_code', array_keys($uniqueItems))
+                ->pluck('id', 'ketoko_code')
+                ->all();
+
+            // Insert stock snapshots in chunks & collect HPP AVG price references
+            $snapshotInserts = [];
+            $hppAggByItem = []; // item_id => ['qty' => ..., 'val' => ...]
+
+            foreach ($stockRowsByKey as $sr) {
+                $itemId = $itemIdByCode[$sr['code']] ?? null;
+                if (! $itemId) {
+                    continue;
+                }
+
+                $avgCost = ($sr['stock_qty'] > 0 && $sr['stock_value'] > 0)
+                    ? round($sr['stock_value'] / $sr['stock_qty'], 2)
+                    : null;
+
+                $snapshotInserts[] = [
+                    'item_id' => $itemId,
+                    'branch_id' => $sr['branch_id'],
+                    'stock_qty' => $sr['stock_qty'],
+                    'stock_value' => round($sr['stock_value'], 2),
+                    'avg_cost' => $avgCost,
+                    'batch_id' => $batch->id,
+                    'snapshot_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
+                if ($sr['stock_qty'] > 0 && $sr['stock_value'] > 0) {
+                    if (! isset($hppAggByItem[$itemId])) {
+                        $hppAggByItem[$itemId] = ['qty' => 0, 'val' => 0.0];
+                    }
+                    $hppAggByItem[$itemId]['qty'] += $sr['stock_qty'];
+                    $hppAggByItem[$itemId]['val'] += $sr['stock_value'];
+                }
+            }
+
+            foreach (array_chunk($snapshotInserts, 1000) as $chunk) {
+                KetokoStockSnapshot::query()->insert($chunk);
+            }
+
+            // Refresh hpp_avg price references for items with positive stock value (keep supplier_price/last_purchase intact)
+            if (count($hppAggByItem) > 0) {
+                $hppItemIds = array_keys($hppAggByItem);
+                foreach (array_chunk($hppItemIds, 1000) as $idChunk) {
+                    KetokoPriceReference::query()
+                        ->where('source_type', 'hpp_avg')
+                        ->whereIn('item_id', $idChunk)
+                        ->delete();
+                }
+
+                $priceInserts = [];
+                foreach ($hppAggByItem as $itemId => $agg) {
+                    $priceInserts[] = [
+                        'item_id' => $itemId,
+                        'source_type' => 'hpp_avg',
+                        'unit_price' => round($agg['val'] / $agg['qty'], 2),
+                        'effective_date' => $now->toDateString(),
+                        'batch_id' => $batch->id,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+
+                foreach (array_chunk($priceInserts, 1000) as $chunk) {
+                    KetokoPriceReference::query()->insert($chunk);
+                }
+            }
+
+            $batch->update([
+                'row_count' => count($snapshotInserts),
+                'status' => 'completed',
+                'notes' => trim(($notes ? $notes.' · ' : '').sprintf(
+                    '%d SKU aktif (%d baru), %d baris stok, %d item ditandai missing_review',
+                    count($uniqueItems),
+                    $newItemCount,
+                    count($snapshotInserts),
+                    $missingReviewCount
+                )),
+            ]);
+
+            return [
+                'batch' => $batch->fresh(),
+                'unique_items' => count($uniqueItems),
+                'new_items' => $newItemCount,
+                'snapshot_rows' => count($snapshotInserts),
+                'missing_review_count' => $missingReviewCount,
+                'skipped_rows' => $skippedRows,
+            ];
+        });
+    }
+
+    /**
+     * Import Ketoko "Laporan Penjualan Per Item" CSV for a SPECIFIC branch (LC-PUR-PLN-35).
+     *
+     * @return array<string, mixed>
+     */
+    public function importBranchSales(
+        string $filePath,
+        string $originalFilename,
+        Branch $branch,
+        string $periodStart,
+        string $periodEnd,
+        ?string $notes = null
+    ): array {
+        [$headers, $rows] = $this->readCsvFile($filePath);
+        $colMap = $this->resolveSalesColumns($headers);
+
+        $start = Carbon::parse($periodStart)->startOfDay();
+        $end = Carbon::parse($periodEnd)->startOfDay();
+        if ($end->lt($start)) {
+            throw new RuntimeException('Tanggal akhir periode tidak boleh lebih awal dari tanggal mulai.');
+        }
+        $calendarDays = max(1, (int) $start->diffInDays($end) + 1);
+        $now = Carbon::now();
+
+        return DB::transaction(function () use (
+            $rows,
+            $colMap,
+            $branch,
+            $originalFilename,
+            $start,
+            $end,
+            $calendarDays,
+            $notes,
+            $now
+        ) {
+            $batch = KetokoImportBatch::query()->create([
+                'import_type' => 'sales_branch',
+                'branch_id' => $branch->id,
+                'period_start' => $start->toDateString(),
+                'period_end' => $end->toDateString(),
+                'calendar_days' => $calendarDays,
+                'original_filename' => $originalFilename,
+                'row_count' => 0,
+                'status' => 'processing',
+                'notes' => $notes,
+                'imported_at' => $now,
+            ]);
+
+            $itemsToUpsert = [];
+            $salesAggByCode = [];
+            $skippedRows = 0;
+
+            foreach ($rows as $row) {
+                $code = trim((string) ($row[$colMap['code']] ?? ''));
+                if ($code === '') {
+                    $skippedRows++;
+
+                    continue;
+                }
+
+                $name = trim((string) ($row[$colMap['name']] ?? $code));
+                $category = $colMap['category'] !== null ? trim((string) ($row[$colMap['category']] ?? '')) : null;
+                $brand = $colMap['brand'] !== null ? trim((string) ($row[$colMap['brand']] ?? '')) : null;
+                $unit = $colMap['unit'] !== null ? (trim((string) ($row[$colMap['unit']] ?? 'PCS')) ?: 'PCS') : 'PCS';
+                $soldQty = (int) round($this->parseNumber($row[$colMap['sold_qty']] ?? '0'));
+                $soldRev = $colMap['sold_rev'] !== null ? $this->parseNumber($row[$colMap['sold_rev']] ?? '0') : 0.0;
+
+                $itemsToUpsert[$code] = [
+                    'ketoko_code' => $code,
+                    'name' => mb_substr($name, 0, 255),
+                    'unit' => mb_substr($unit, 0, 30),
+                    'ketoko_category' => $category !== '' ? mb_substr((string) $category, 0, 120) : null,
+                    'ketoko_brand' => $brand !== '' ? mb_substr((string) $brand, 0, 120) : null,
+                    'sync_status' => 'active',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
+                if (! isset($salesAggByCode[$code])) {
+                    $salesAggByCode[$code] = ['qty' => 0, 'rev' => 0.0];
+                }
+                $salesAggByCode[$code]['qty'] += $soldQty;
+                $salesAggByCode[$code]['rev'] += $soldRev;
+            }
+
+            if (count($salesAggByCode) === 0) {
+                throw new RuntimeException('File CSV Penjualan tidak memiliki baris data valid.');
+            }
+
+            // Upsert ketoko_items metadata without altering enrichment
+            foreach (array_chunk(array_values($itemsToUpsert), 500) as $chunk) {
+                KetokoItem::query()->upsert(
+                    $chunk,
+                    ['ketoko_code'],
+                    ['name', 'unit', 'ketoko_category', 'ketoko_brand', 'updated_at']
+                );
+            }
+
+            $itemIdByCode = KetokoItem::query()
+                ->whereIn('ketoko_code', array_keys($salesAggByCode))
+                ->pluck('id', 'ketoko_code')
+                ->all();
+
+            $salesInserts = [];
+            foreach ($salesAggByCode as $code => $agg) {
+                $itemId = $itemIdByCode[$code] ?? null;
+                if (! $itemId) {
+                    continue;
+                }
+                $salesInserts[] = [
+                    'item_id' => $itemId,
+                    'branch_id' => $branch->id,
+                    'period_start' => $start->toDateString(),
+                    'period_end' => $end->toDateString(),
+                    'calendar_days' => $calendarDays,
+                    'sold_qty' => $agg['qty'],
+                    'sold_revenue' => round($agg['rev'], 2),
+                    'batch_id' => $batch->id,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($salesInserts, 1000) as $chunk) {
+                KetokoSalesRecord::query()->insert($chunk);
+            }
+
+            $batch->update([
+                'row_count' => count($salesInserts),
+                'status' => 'completed',
+                'notes' => trim(($notes ? $notes.' · ' : '').sprintf(
+                    'Cabang %s · %d SKU terjual (%d hari kalender)',
+                    $branch->code,
+                    count($salesInserts),
+                    $calendarDays
+                )),
+            ]);
+
+            return [
+                'batch' => $batch->fresh(),
+                'branch_code' => $branch->code,
+                'sales_rows' => count($salesInserts),
+                'calendar_days' => $calendarDays,
+                'skipped_rows' => $skippedRows,
+            ];
+        });
+    }
+
+    /**
+     * @return array{0: array<int, string>, 1: array<int, array<int, string>>}
+     */
+    protected function readCsvFile(string $filePath): array
+    {
+        if (! is_readable($filePath)) {
+            throw new RuntimeException('File CSV tidak dapat dibaca.');
+        }
+
+        $handle = fopen($filePath, 'r');
+        if ($handle === false) {
+            throw new RuntimeException('Gagal membuka file CSV.');
+        }
+
+        $headers = null;
+        $rows = [];
+        while (($line = fgetcsv($handle)) !== false) {
+            if ($headers === null) {
+                // Strip UTF-8 BOM on first cell
+                if (isset($line[0])) {
+                    $line[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $line[0]);
+                }
+                $headers = array_map(fn ($h) => trim((string) $h), $line);
+
+                continue;
+            }
+
+            if (count($line) === 1 && trim((string) $line[0]) === '') {
+                continue;
+            }
+            $rows[] = $line;
+        }
+        fclose($handle);
+
+        if (! $headers || count($headers) < 3) {
+            throw new RuntimeException('Header CSV tidak valid atau file kosong.');
+        }
+
+        return [$headers, $rows];
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @return array<string, int>
+     */
+    protected function resolveMutasiColumns(array $headers): array
+    {
+        $index = array_flip($headers);
+        $lower = array_flip(array_map('mb_strtolower', $headers));
+
+        // Stimulsoft Data-Only format (verified on Ketoko 2.3.1.3)
+        if (isset($index['Text1'], $index['Text10'], $index['Text32'])) {
+            return [
+                'code' => $index['Text1'],
+                'name' => $index['Text2'] ?? $index['Text1'],
+                'dept' => $index['Text10'],
+                'unit' => $index['Text11'] ?? $index['Text1'],
+                'stock_qty' => $index['Text32'],
+                'stock_val' => $index['Text35'] ?? $index['Text32'],
+            ];
+        }
+
+        // Human-readable header fallback
+        $codeIdx = $lower['kode item'] ?? $lower['kode_item'] ?? null;
+        $deptIdx = $lower['dept.'] ?? $lower['dept'] ?? $lower['gudang'] ?? null;
+        $qtyIdx = $lower['akhir'] ?? $lower['stok akhir'] ?? $lower['stok'] ?? null;
+
+        if ($codeIdx === null || $deptIdx === null || $qtyIdx === null) {
+            throw new RuntimeException(
+                'Format kolom CSV Mutasi Item tidak dikenali. Gunakan ekspor Stimulsoft "Csv (Data only)" (Text1, Text2, Text10, Text11, Text32, Text35) atau kolom standar (Kode Item, Nama Item, Dept., Satuan, Akhir, Nilai Akhir).'
+            );
+        }
+
+        return [
+            'code' => $codeIdx,
+            'name' => $lower['nama item'] ?? $lower['nama_item'] ?? $codeIdx,
+            'dept' => $deptIdx,
+            'unit' => $lower['satuan'] ?? $codeIdx,
+            'stock_qty' => $qtyIdx,
+            'stock_val' => $lower['nilai akhir'] ?? $lower['nilai'] ?? $qtyIdx,
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @return array<string, int|null>
+     */
+    protected function resolveSalesColumns(array $headers): array
+    {
+        $index = array_flip($headers);
+        $lower = array_flip(array_map('mb_strtolower', $headers));
+
+        // Stimulsoft Data-Only format (verified on Ketoko 2.3.1.3)
+        if (isset($index['Text20'], $index['Text10'])) {
+            return [
+                'code' => $index['Text20'],
+                'name' => $index['Text31'] ?? $index['Text20'],
+                'category' => $index['Text24'] ?? null,
+                'brand' => $index['Text6'] ?? null,
+                'sold_qty' => $index['Text10'],
+                'unit' => $index['Text29'] ?? null,
+                'sold_rev' => $index['Text35'] ?? null,
+            ];
+        }
+
+        // Human-readable header fallback
+        $codeIdx = $lower['kode item'] ?? $lower['kode_item'] ?? null;
+        $qtyIdx = $lower['jumlah'] ?? $lower['qty'] ?? $lower['terjual'] ?? null;
+
+        if ($codeIdx === null || $qtyIdx === null) {
+            throw new RuntimeException(
+                'Format kolom CSV Penjualan tidak dikenali. Gunakan ekspor Stimulsoft "Csv (Data only)" (Text20, Text31, Text24, Text6, Text10, Text29, Text35) atau kolom standar (Kode Item, Nama Item, Jumlah).'
+            );
+        }
+
+        return [
+            'code' => $codeIdx,
+            'name' => $lower['nama item'] ?? $lower['nama_item'] ?? $codeIdx,
+            'category' => $lower['jenis'] ?? $lower['kategori'] ?? null,
+            'brand' => $lower['merek'] ?? $lower['brand'] ?? null,
+            'sold_qty' => $qtyIdx,
+            'unit' => $lower['satuan'] ?? null,
+            'sold_rev' => $lower['total harga'] ?? $lower['total'] ?? null,
+        ];
+    }
+
+    protected function parseNumber(mixed $val): float
+    {
+        if ($val === null) {
+            return 0.0;
+        }
+        $clean = str_replace([',', ' '], '', trim((string) $val));
+
+        return is_numeric($clean) ? (float) $clean : 0.0;
+    }
+}
