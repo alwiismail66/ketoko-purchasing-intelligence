@@ -89,8 +89,8 @@
             :href="route('planning.cart.index')" />
     </div>
 
-        {{-- Collapsible Filter Panel with Draft Lifecycle & Combobox Multi-Chip (HRD Contract) --}}
-        <x-ui.filter-panel :summary="$filterSummary">
+        {{-- Collapsible Filter Panel (Default Collapsed agar tabel utama langsung tampil above-the-fold) --}}
+        <x-ui.filter-panel :summary="$filterSummary" startClosed>
             <form method="GET" action="{{ route('planning.index') }}" id="planning-filter-form" class="space-y-4">
                 <input type="hidden" name="tab" value="{{ $tab }}">
                 <input type="hidden" name="per_page" value="{{ $groupPagination['per_page'] }}">
@@ -119,16 +119,20 @@
                     </x-ui.button>
                 </div>
 
-                {{-- Filter Grid (Auto-fit min 220px, gap 16px) --}}
+                {{-- Filter Grid (Seragam 38px semua field, otomatis 1 kolom di Filter Drawer 440px) --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
-                    <div class="sm:col-span-2">
+                    <div>
                         @php
-                            $branchChipOptions = $allBranches
+                            $branchOptions = $allBranches
                                 ->mapWithKeys(fn($b) => [$b->code => $b->code . ' — ' . $b->name])
                                 ->all();
+                            $branchShortLabels = $allBranches
+                                ->mapWithKeys(fn($b) => [$b->code => $b->code])
+                                ->all();
                         @endphp
-                        <x-ui.chip-select id="f-branches" name="branches[]" label="Scope Cabang (Multi-Pilih)"
-                            :options="$branchChipOptions" :selected="$selectedBranches" placeholder="Cari & pilih cabang..."
+                        <x-ui.filter-multi-select id="f-branches" name="branches[]" label="Scope Cabang"
+                            :options="$branchOptions" :shortLabels="$branchShortLabels" :selected="$selectedBranches"
+                            placeholder="Pilih cabang..." searchPlaceholder="Cari kode / nama cabang..."
                             helpTitle="Scope Cabang"
                             helpDescription="Pilih satu atau beberapa cabang untuk analisis kebutuhan. Perhitungan tetap per cabang secara terpisah (tanpa netting lintas cabang)." />
                     </div>
@@ -181,7 +185,7 @@
                         </select>
                     </div>
 
-                    <div class="flex flex-wrap gap-3 pt-1">
+                    <div class="sm:col-span-2 flex flex-wrap items-center gap-4 min-h-[38px]">
                         <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                             <input type="checkbox" name="belum_diproses" value="1" @checked($filters['belum_diproses'])
                                 class="rounded accent-[var(--ui-primary)]">
@@ -249,7 +253,7 @@
                             <th class="ui-col-center">Prioritas</th>
                             <th data-table-column="identity">Product Group</th>
                             <th class="ui-col-num">Penjualan</th>
-                            <th class="ui-col-num">Stok</th>
+                            <th class="ui-col-num">Stok Fisik</th>
                             <th class="ui-col-num">Min</th>
                             <th class="ui-col-num">Cart</th>
                             @if ($filters['show_est_stock'])
@@ -282,20 +286,36 @@
                                     <span class="ui-badge {{ $badgeClass }}">{{ $row['priority'] }}</span>
                                 </td>
                                 <td data-table-column="identity">
-                                    <a href="{{ $detailUrl }}"
-                                        class="font-semibold text-[var(--ui-primary)] hover:underline">
-                                        {{ $row['name'] }}
-                                    </a>
-                                    <span class="ui-sub-meta">
-                                        {{ $row['category_name'] }} · {{ count($row['skus']) }} SKU ·
-                                        {{ strtoupper($row['min_stock_mode']) }}
-                                    </span>
-                                    @if ($row['has_composition_imbalance'])
-                                        <span class="ui-badge ui-badge--warn mt-1">Komposisi Timpang</span>
-                                    @endif
-                                    @if ($row['manual_no_history'])
-                                        <span class="ui-badge ui-badge--neutral mt-1">Manual tanpa histori</span>
-                                    @endif
+                                    <div class="ui-cell-stack">
+                                        <div class="ui-cell-title-row">
+                                            <a href="{{ $detailUrl }}"
+                                                class="font-semibold text-[var(--ui-primary)] hover:underline">
+                                                {{ $row['name'] }}
+                                            </a>
+                                            @if ($row['has_composition_imbalance'])
+                                                <x-ui.info-help
+                                                    :id="'help-imbalance-' . $row['group_id']"
+                                                    title="Komposisi Stok Timpang — {{ $row['name'] }}"
+                                                    description="Ada cabang/SKU di dalam group ini yang stoknya 0 atau timpang dibanding anggota lain, meskipun total stok group terlihat mencukupi. Klik Detail untuk meninjau per cabang & SKU."
+                                                    triggerText="Timpang"
+                                                    triggerTone="warn"
+                                                    triggerIcon="alert" />
+                                            @endif
+                                            @if ($row['manual_no_history'])
+                                                <x-ui.info-help
+                                                    :id="'help-manual-' . $row['group_id']"
+                                                    title="Target Manual Tanpa Histori — {{ $row['name'] }}"
+                                                    description="Group ini memakai target stok minimum Manual dan belum memiliki histori penjualan pada periode yang dipilih."
+                                                    triggerText="Manual"
+                                                    triggerTone="neutral"
+                                                    triggerIcon="info" />
+                                            @endif
+                                        </div>
+                                        <span class="ui-sub-meta">
+                                            {{ $row['category_name'] }} · {{ count($row['skus']) }} SKU ·
+                                            {{ strtoupper($row['min_stock_mode']) }}
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="ui-col-num">
                                     <strong>{{ $row['sold_qty'] }}</strong>
@@ -303,7 +323,6 @@
                                 </td>
                                 <td class="ui-col-num">
                                     <strong @class(['text-[var(--ui-danger)]' => $row['stock_qty'] === 0])>{{ $row['stock_qty'] }}</strong>
-                                    <span class="ui-sub-meta">Fisik</span>
                                 </td>
                                 <td class="ui-col-num"><strong>{{ $row['min_stock'] }}</strong></td>
                                 <td class="ui-col-num"><strong>{{ $row['cart_qty'] }}</strong></td>
@@ -314,17 +333,26 @@
                                     </td>
                                 @endif
                                 <td class="ui-col-num">
-                                    <strong
-                                        class="text-sm {{ $row['masih_kurang'] > 0 ? 'text-[var(--ui-danger)]' : '' }}">
-                                        {{ $row['masih_kurang'] }}
-                                    </strong>
-                                    @if ($row['substitution_coverage'] > 0)
-                                        @foreach ($row['substitution_sources'] as $src)
-                                            <span class="ui-badge ui-badge--sub mt-1">
-                                                {{ $src['qty'] }} pcs substitusi dari {{ $src['source_group_name'] }}
-                                            </span>
-                                        @endforeach
-                                    @endif
+                                    <div class="ui-cell-stack ui-cell-stack--end">
+                                        <strong
+                                            class="text-sm {{ $row['masih_kurang'] > 0 ? 'text-[var(--ui-danger)]' : '' }}">
+                                            {{ $row['masih_kurang'] }}
+                                        </strong>
+                                        @if ($row['substitution_coverage'] > 0)
+                                            @php
+                                                $subSummaryLines = collect($row['substitution_sources'])
+                                                    ->map(fn($src) => $src['qty'] . ' pcs surplus dari ' . $src['source_group_name'])
+                                                    ->implode('; ');
+                                            @endphp
+                                            <x-ui.info-help
+                                                :id="'help-sub-' . $row['group_id']"
+                                                :title="'Cakupan Substitusi — ' . $row['name']"
+                                                :description="'Kekurangan sudah terbantu oleh substitusi terarah (surplus fisik cabang yang sama): ' . $subSummaryLines . '.'"
+                                                :triggerText="'+' . $row['substitution_coverage'] . ' sub'"
+                                                triggerTone="sub"
+                                                triggerIcon="swap" />
+                                        @endif
+                                    </div>
                                 </td>
                                 @if ($filters['show_est_spend'])
                                     <td class="ui-col-num">

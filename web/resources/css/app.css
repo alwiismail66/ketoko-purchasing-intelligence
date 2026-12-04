@@ -215,6 +215,7 @@ body.app-shell.is-shell-collapsed { --shell-sidebar-width: 4.25rem; }
     flex-direction: column;
     background: var(--palette-raven-900);
     color: var(--palette-raven-100);
+    border-right: 1px solid var(--palette-raven-700);
     transition: width var(--ui-motion-normal) var(--ui-motion-easing), transform var(--ui-motion-normal) var(--ui-motion-easing);
     overflow: hidden;
 }
@@ -1178,6 +1179,165 @@ html[data-app-mode="dark"] select.ui-control {
 .ui-chip-option input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 .ui-chip-no-match { margin: 4px 8px; font-size: 12.5px; color: var(--ui-muted); }
 
+/* Compact Filter Multi-Select (<x-ui.filter-multi-select> — 38px uniform height for Filter Bars & Drawers) */
+.ui-fms { position: relative; display: block; min-width: 0; }
+.ui-fms.is-open { z-index: 65; }
+.ui-fms-trigger {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: var(--ui-control-height);
+    padding: 6px 34px 6px 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 8px;
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 13.5px;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 150ms, box-shadow 150ms;
+}
+.ui-fms-trigger::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: 13px;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    margin-top: -5px;
+    border-inline-end: 1.7px solid var(--ui-muted);
+    border-bottom: 1.7px solid var(--ui-muted);
+    transform: rotate(45deg);
+    transition: transform 150ms ease;
+    pointer-events: none;
+}
+.ui-fms.is-open .ui-fms-trigger::after { margin-top: -1px; transform: rotate(225deg); }
+.ui-fms-trigger:hover { border-color: var(--ui-border-strong); }
+.ui-fms-trigger:focus-visible,
+.ui-fms.is-open .ui-fms-trigger {
+    outline: none;
+    border-color: var(--ui-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 22%, transparent);
+}
+.ui-fms-summary {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-fms-summary.is-placeholder { color: var(--ui-muted); }
+.ui-fms-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ui-selected);
+    border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
+    color: var(--ui-primary);
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.ui-fms-popover {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    min-width: min(300px, 100%);
+    z-index: 65;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--ui-primary) 42%, var(--ui-border-strong));
+    border-radius: 10px;
+    background: var(--ui-surface);
+    isolation: isolate;
+    box-shadow: 0 10px 28px rgb(2 6 19 / 28%);
+    display: grid;
+    gap: 6px;
+}
+.ui-fms-popover[hidden] { display: none; }
+.ui-fms-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ui-border);
+}
+.ui-fms-search {
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
+    background: var(--ui-subtle);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 12.5px;
+}
+.ui-fms-search:focus { outline: none; border-color: var(--ui-primary); }
+.ui-fms-quick { display: flex; align-items: center; gap: 10px; font-size: 11.5px; }
+.ui-fms-quick button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--ui-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ui-fms-quick button:hover { text-decoration: underline; }
+.ui-fms-list { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+.ui-fms-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--ui-text);
+    cursor: pointer;
+    margin: 0;
+}
+.ui-fms-option:hover { background: var(--ui-selected); }
+.ui-fms-option[hidden] { display: none; }
+.ui-fms-option input[type="checkbox"] { accent-color: var(--ui-primary); width: 15px; height: 15px; flex-shrink: 0; }
+.ui-fms-empty { margin: 4px 8px; font-size: 12px; color: var(--ui-muted); }
+
+/* Table Cell Vertical Stack & Clickable Micro-Indicator Pill (Max 2-Line Table Contract) */
+.ui-cell-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ui-cell-stack--end { align-items: flex-end; }
+.ui-cell-title-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.ui-micro-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: filter var(--ui-motion-fast), border-color var(--ui-motion-fast);
+}
+.ui-micro-pill-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
+.ui-micro-pill-btn:hover,
+.ui-micro-pill-btn:focus-visible { border-color: currentColor; filter: brightness(1.08); outline: none; }
+.ui-micro-pill-btn--sub { background: var(--ui-status-info-bg); color: var(--ui-status-info-fg); }
+.ui-micro-pill-btn--warn { background: var(--ui-status-warning-bg); color: var(--ui-status-warning-fg); }
+.ui-micro-pill-btn--neutral { background: var(--ui-subtle); color: var(--ui-muted); border-color: var(--ui-border-strong); }
+
 /* ==========================================================================
    6. DATA TABLES — ZEBRA, DUAL-MODE STICKY, EXPAND MODE & FILTER DRAWER
    ========================================================================== */
@@ -1473,6 +1633,19 @@ html[data-app-mode="dark"] .ui-data-scroll {
     font-weight: 700;
 }
 .ui-filter-drawer-body { flex: 1; overflow-y: auto; padding: 16px 18px; }
+/* REG-UI-010: Force single-column clean vertical stack inside Filter Drawer (440px) regardless of desktop lg:grid-cols-* */
+.ui-filter-drawer-body .grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+}
+.ui-filter-drawer-body .grid > * {
+    grid-column: auto !important;
+    min-width: 0;
+}
+.ui-filter-drawer-body .ui-fms-popover {
+    min-width: 0;
+    width: 100%;
+}
 
 @media (max-width: 767.98px) {
     .ui-filter-drawer {

@@ -159,8 +159,10 @@
                 </div>
             </div>
 
-            <x-ui.button :href="route('planning.cart.index')" variant="solid" tone="primary" size="compact" icon="cart">
-                Cart ({{ $activeCartCount ?? 0 }} · {{ $activeCartQty ?? 0 }} pcs)
+            <x-ui.button :href="route('planning.cart.index')" variant="outline" tone="neutral" size="compact" icon="cart"
+                         title="Buka Daftar Rencana / Cart">
+                <span>Cart</span>
+                <span class="ui-fms-count">{{ $activeCartCount ?? 0 }} · {{ $activeCartQty ?? 0 }} pcs</span>
             </x-ui.button>
         </div>
     </header>

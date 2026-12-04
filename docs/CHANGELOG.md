@@ -2,6 +2,18 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.2] — 2026-12-04 (Audit UI/UX Menyeluruh: Filter Drawer 1-Kolom, Compact Filter Multi-Select, Tabel Maks. 2 Baris & Sidebar Border)
+
+- **Fondasi UI/UX (`web/`):**
+  - Menambahkan komponen **`<x-ui.filter-multi-select>`** (tinggi seragam `38px` + count badge + popover checklist/search opaque) khusus untuk multi-pilih di Filter Bar & Filter Drawer, sementara `<x-ui.chip-select>` tetap dipertahankan untuk Form Master (`/groups/create`, `/brands/create`).
+  - Memperbaiki **Filter Drawer (`440px`)** agar seluruh grid form otomatis tersusun 1 kolom rapi tanpa overlap/clipping (`REG-UI-010`).
+  - Menambahkan **`border-right: 1px solid var(--palette-raven-700)`** pada `.app-shell-sidebar` (`REG-UI-011`) dan mengubah shortcut `Cart` di Topbar menjadi pill outline netral agar tidak bertumpuk 2 tombol cyan `solid primary` dengan Header halaman (`REG-UI-012`).
+  - Memperluas **`<x-ui.info-help>`** agar mendukung `triggerText`/`triggerTone`/`triggerIcon` sebagai micro-pill clickable di dalam sel tabel.
+- **Halaman Rencana Pembelian (`/planning`):**
+  - Menyetel `<x-ui.filter-panel startClosed>` agar baris tabel utama langsung terlihat *above-the-fold* (`REG-UI-013`).
+  - Menyeragamkan isi sel tabel **maksimal 2 baris**: mengganti badge 3-baris `Komposisi Timpang` & badge panjang substitusi yang mepet angka `Masih Kurang` menjadi micro-pill clickable (`Timpang`, `+1 sub`) yang membuka dialog penjelasan lengkap, serta meringkas kolom `Stok` → `Stok Fisik` tanpa pengulangan teks `"Fisik"` di tiap baris (`REG-UI-014`).
+- **Pengujian & Dokumentasi:** Menambahkan 5 kasus regresi baru (`REG-UI-010` s/d `REG-UI-014`) di `docs/design/03-ui-testing-and-regressions.md`, memperbarui `docs/design/02-ui-foundation-contract.md`, dan mengunci seluruhnya di Playwright `tests/e2e/ui-foundation.spec.mjs`.
+
 ## [0.4.1] — 2026-12-04 (Piramida Pengujian UI/UX 4 Lapis, Playwright Chromium Nyata & Penyelarasan Hover Card Feature)
 
 - **Tata Kelola Pengujian UI/UX & Log Regresi (*Closed-Loop* `Fix → Test → Catat`):**

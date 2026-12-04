@@ -213,39 +213,53 @@ test.describe('Lapis 3 UI/UX: Metric Card Computed-Style, Border & Hover (Light 
 });
 
 test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
-    test('Ctrl+K Command Palette, Filter Panel, Chip-Select opaque dropdown, Tom Select, dan Table Expand berfungsi', async ({ page }) => {
+    test('Sidebar right border, Topbar tanpa duplikasi solid CTA, Filter default collapsed, Ctrl+K, Table Expand & Micro-Pill Info Dialog berfungsi', async ({ page }) => {
         await page.goto('/planning', { waitUntil: 'networkidle' });
 
-        // 1. Ctrl+K Command Palette
+        // 1. REG-UI-011: Sidebar wajib memiliki border kanan tegas (>= 1px, non-transparan)
+        const sidebarBorder = await page.locator('.app-shell-sidebar').evaluate((el) => {
+            const cs = getComputedStyle(el);
+            return { width: parseFloat(cs.borderRightWidth), color: cs.borderRightColor };
+        });
+        expect(sidebarBorder.width, 'Sidebar wajib punya border-right >= 1px').toBeGreaterThanOrEqual(1);
+        expect(parseCssColor(sidebarBorder.color).a, 'Sidebar border-right tidak boleh transparan').toBeGreaterThan(0.5);
+
+        // 2. REG-UI-012: Topbar tidak boleh memuat tombol solid primary kembar dengan header halaman
+        await expect(page.locator('.app-shell-header [data-ui-action="solid"]')).toHaveCount(0);
+
+        // 3. REG-UI-013: Filter Panel /planning default collapsed sehingga baris tabel langsung tampil above-the-fold
+        const filterPanel = page.locator('[data-ui-filter-panel]').first();
+        const isInitiallyOpen = await filterPanel.evaluate((el) => el.hasAttribute('open'));
+        expect(isInitiallyOpen, 'Filter Panel /planning harus default collapsed agar tabel terlihat above-the-fold').toBe(false);
+        const firstRowBox = await page.locator('.ui-data-table tbody tr').first().boundingBox();
+        expect(firstRowBox?.y || 9999, 'Baris pertama tabel harus terlihat above-the-fold pada viewport 900px').toBeLessThan(860);
+
+        // 4. REG-UI-014: Klik micro-pill penjelas (+sub / Timpang) membuka dialog <x-ui.info-help> & tidak mepet horizontal dengan angka
+        const subCell = page.locator('.ui-data-table td.ui-col-num:has(.ui-micro-pill-btn)').first();
+        if (await subCell.count()) {
+            const numBox = await subCell.locator('strong').first().boundingBox();
+            const pill = subCell.locator('.ui-micro-pill-btn').first();
+            const pillBox = await pill.boundingBox();
+            expect(
+                pillBox.y,
+                'Pill substitusi harus berada di baris ke-2 di bawah angka, tidak mepet horizontal (REG-UI-014)'
+            ).toBeGreaterThanOrEqual(numBox.y + numBox.height - 2);
+
+            await pill.click();
+            const openDialog = page.locator('dialog.ui-help-dialog[open]');
+            await expect(openDialog).toBeVisible();
+            await openDialog.locator('[data-ui-help-close]').click();
+            await expect(openDialog).toHaveCount(0);
+        }
+
+        // 5. Ctrl+K Command Palette
         await page.keyboard.press('Control+k');
         const cmdDialog = page.locator('#cmd-palette-modal');
         await expect(cmdDialog).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(cmdDialog).toBeHidden();
 
-        // 2. Filter panel open & Chip-Select dropdown background solid/opaque (tidak tembus)
-        const filterPanel = page.locator('[data-ui-filter-panel]').first();
-        const isOpen = await filterPanel.evaluate((el) => el.hasAttribute('open'));
-        if (!isOpen) {
-            await filterPanel.locator('summary').click();
-        }
-        const chipPicker = page.locator('[data-ui-chip-picker]').first();
-        await chipPicker.locator('.ui-chip-input').click();
-        const chipDropdown = chipPicker.locator('.ui-chip-dropdown');
-        await expect(chipDropdown).toBeVisible();
-        const dropdownBg = await chipDropdown.evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(parseCssColor(dropdownBg).a, 'Dropdown chip-select wajib opaque (alpha = 1)').toBe(1);
-        await page.keyboard.press('Escape');
-
-        // 3. Tom Select single searchable dropdown terinisialisasi & punya kotak search popup
-        const tsWrapper = page.locator('.ts-wrapper.ui-tom-select').first();
-        if (await tsWrapper.count()) {
-            await tsWrapper.locator('.ts-control').click();
-            await expect(tsWrapper.locator('.ts-dropdown .dropdown-input')).toBeVisible();
-            await page.keyboard.press('Escape');
-        }
-
-        // 4. Table Expand Mode toggle
+        // 6. Table Expand Mode toggle
         const expandBtn = page.locator('[data-ui-table-expand]').first();
         await expandBtn.click();
         await expect(page.locator('body')).toHaveClass(/is-ui-table-expanded/);
@@ -253,7 +267,70 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
         await expect(page.locator('body')).not.toHaveClass(/is-ui-table-expanded/);
     });
 
-    test('Row Action Menu 3-titik (⋮) membuka popover tidak terpotong & bisa ditutup', async ({ page }) => {
+    test('REG-UI-010: Filter Drawer 440px merender form 1 kolom rapi tanpa overlap/clipping & Filter Multi-Select 38px berfungsi', async ({ page }) => {
+        await page.goto('/planning', { waitUntil: 'networkidle' });
+
+        // Buka Filter Drawer dari tombol toolbar tabel
+        await page.locator('[data-ui-open-filter-drawer]').first().click();
+        const drawer = page.locator('#ui-filter-drawer.open');
+        await expect(drawer).toBeVisible();
+        await page.waitForTimeout(240);
+
+        const drawerBox = await drawer.boundingBox();
+        expect(drawerBox?.width || 0).toBeGreaterThan(320);
+
+        // Semua field kontrol di dalam grid drawer wajib 1 kolom vertikal (tidak saling tabrak & tidak keluar batas drawer)
+        const controlLocators = drawer.locator('#planning-filter-form .grid [data-ui-fms-trigger], #planning-filter-form .grid .ui-control');
+        const count = await controlLocators.count();
+        expect(count).toBeGreaterThanOrEqual(5);
+
+        let prevBottom = -1;
+        for (let i = 0; i < count; i++) {
+            const box = await controlLocators.nth(i).boundingBox();
+            expect(box, `Kontrol filter #${i} harus terlihat di drawer`).not.toBeNull();
+            expect(box.x, `Kontrol #${i} tidak boleh melewati sisi kiri drawer`).toBeGreaterThanOrEqual(drawerBox.x);
+            expect(
+                box.x + box.width,
+                `Kontrol #${i} tidak boleh terpotong di sisi kanan drawer`
+            ).toBeLessThanOrEqual(drawerBox.x + drawerBox.width + 1);
+            expect(box.height, `Kontrol #${i} tinggi minimal seragam 36-42px`).toBeGreaterThanOrEqual(36);
+            if (prevBottom >= 0) {
+                expect(
+                    box.y,
+                    `Kontrol #${i} di Filter Drawer harus bertumpuk 1 kolom tanpa overlap vertikal (y=${box.y}, prevBottom=${prevBottom})`
+                ).toBeGreaterThanOrEqual(prevBottom - 1);
+            }
+            prevBottom = box.y + box.height;
+        }
+
+        // Buka Filter Multi-Select (Scope Cabang) di dalam drawer -> popover harus opaque & muat di dalam drawer
+        const fms = drawer.locator('[data-ui-fms]').first();
+        await fms.locator('[data-ui-fms-trigger]').click();
+        const fmsPopover = fms.locator('[data-ui-fms-popover]');
+        await expect(fmsPopover).toBeVisible();
+        const popBg = await fmsPopover.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(parseCssColor(popBg).a, 'Popover filter-multi-select wajib opaque (alpha = 1)').toBe(1);
+        const popBox = await fmsPopover.boundingBox();
+        expect(popBox.x + popBox.width).toBeLessThanOrEqual(drawerBox.x + drawerBox.width + 1);
+
+        // Tutup drawer
+        await drawer.locator('[data-ui-close-filter-drawer]').click();
+        await expect(page.locator('#ui-filter-drawer.open')).toHaveCount(0);
+    });
+
+    test('Chip-Select form (/groups/create) dropdown opaque & Row Action Menu 3-titik (/items) membuka popover tidak terpotong', async ({ page }) => {
+        // 1. Multi-Chip Combobox di Form Master tetap utuh & opaque
+        await page.goto('/groups/create', { waitUntil: 'networkidle' });
+        const chipPicker = page.locator('[data-ui-chip-picker]').first();
+        await expect(chipPicker).toBeVisible();
+        await chipPicker.locator('.ui-chip-input').click();
+        const chipDropdown = chipPicker.locator('.ui-chip-dropdown');
+        await expect(chipDropdown).toBeVisible();
+        const dropdownBg = await chipDropdown.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(parseCssColor(dropdownBg).a, 'Dropdown chip-select form wajib opaque (alpha = 1)').toBe(1);
+        await page.keyboard.press('Escape');
+
+        // 2. Row Action Menu 3-titik (⋮) di tabel
         await page.goto('/items', { waitUntil: 'networkidle' });
         const actionMenu = page.locator('[data-ui-actions]').first();
         if (await actionMenu.count()) {

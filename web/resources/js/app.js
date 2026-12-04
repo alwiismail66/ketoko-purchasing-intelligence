@@ -328,6 +328,7 @@ function initFiltersAndSelects() {
                 form.reset();
                 form.querySelectorAll('select[data-tom-select]').forEach((s) => s.tomselect?.sync());
                 form.querySelectorAll('[data-ui-chip-picker]').forEach((p) => p.dispatchEvent(new CustomEvent('ui-chip-sync')));
+                form.querySelectorAll('[data-ui-fms]').forEach((p) => p.dispatchEvent(new CustomEvent('ui-fms-sync')));
                 if (draftBadge) draftBadge.hidden = true;
                 panel.removeAttribute('open');
             });
@@ -546,6 +547,118 @@ function initInfoHelp() {
     });
 }
 
+/* ==========================================================================
+   8. AppFilterMultiSelect — Compact 38px Multi-Select Dropdown for Filters
+   ========================================================================== */
+function initFilterMultiSelects() {
+    document.querySelectorAll('[data-ui-fms]').forEach((root) => {
+        const trigger = root.querySelector('[data-ui-fms-trigger]');
+        const summaryEl = root.querySelector('[data-ui-fms-summary]');
+        const countEl = root.querySelector('[data-ui-fms-count]');
+        const popover = root.querySelector('[data-ui-fms-popover]');
+        const search = root.querySelector('[data-ui-fms-search]');
+        const emptyMsg = root.querySelector('[data-ui-fms-empty]');
+        const selectAllBtn = root.querySelector('[data-ui-fms-select-all]');
+        const clearBtn = root.querySelector('[data-ui-fms-clear]');
+        const items = [...root.querySelectorAll('[data-ui-fms-item]')];
+        const placeholder = root.getAttribute('data-placeholder') || 'Semua opsi...';
+        if (!trigger || !popover) return;
+
+        const syncSummary = () => {
+            const labels = [];
+            items.forEach((item) => {
+                const cb = item.querySelector('input[type="checkbox"]');
+                if (cb?.checked) labels.push(cb.getAttribute('data-short-label') || cb.value);
+            });
+            const n = labels.length;
+            if (summaryEl) {
+                if (n === 0) {
+                    summaryEl.textContent = placeholder;
+                    summaryEl.classList.add('is-placeholder');
+                } else {
+                    summaryEl.textContent = n <= 3
+                        ? labels.join(', ')
+                        : `${labels.slice(0, 2).join(', ')} +${n - 2}`;
+                    summaryEl.classList.remove('is-placeholder');
+                }
+            }
+            if (countEl) {
+                countEl.textContent = String(n);
+                countEl.hidden = n === 0;
+            }
+        };
+
+        const filterOptions = () => {
+            const q = (search?.value || '').trim().toLowerCase();
+            let visible = 0;
+            items.forEach((item) => {
+                const hay = (item.getAttribute('data-label') || '').toLowerCase();
+                const show = !q || hay.includes(q);
+                item.hidden = !show;
+                if (show) visible++;
+            });
+            if (emptyMsg) emptyMsg.hidden = visible > 0;
+        };
+
+        const open = () => {
+            root.classList.add('is-open');
+            popover.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+            filterOptions();
+            search?.focus({ preventScroll: true });
+        };
+
+        const close = () => {
+            root.classList.remove('is-open');
+            popover.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+        };
+
+        trigger.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (root.classList.contains('is-open')) close();
+            else open();
+        });
+
+        search?.addEventListener('input', filterOptions);
+        search?.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); close(); trigger.focus(); }
+        });
+
+        items.forEach((item) => {
+            item.querySelector('input[type="checkbox"]')?.addEventListener('change', syncSummary);
+        });
+
+        selectAllBtn?.addEventListener('click', () => {
+            items.forEach((item) => {
+                const cb = item.querySelector('input[type="checkbox"]');
+                if (cb && !item.hidden) cb.checked = true;
+            });
+            syncSummary();
+            root.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        clearBtn?.addEventListener('click', () => {
+            items.forEach((item) => {
+                const cb = item.querySelector('input[type="checkbox"]');
+                if (cb) cb.checked = false;
+            });
+            syncSummary();
+            root.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        document.addEventListener('pointerdown', (e) => {
+            if (root.classList.contains('is-open') && !root.contains(e.target)) close();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && root.classList.contains('is-open')) close();
+        });
+
+        root.addEventListener('ui-fms-sync', () => setTimeout(syncSummary, 0));
+        syncSummary();
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     window.AppDialogs.initConfirmForms();
     window.AppDialogs.initDirtyGuard();
@@ -553,6 +666,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initDataTables();
     initFiltersAndSelects();
     initChipPickers();
+    initFilterMultiSelects();
     initRowActions();
     initInfoHelp();
     Alpine.start();
