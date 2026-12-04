@@ -24,7 +24,7 @@ Sebelum membuka browser atau mengakses Ketoko:
 
 Sebelum merancang fitur, aturan bisnis, atau UI/UX aplikasi pendamping (Companion App):
 1. Baca **`docs/05-reference-governance.md`** (hierarki wajib 3 dokumen referensi di `docs/references/`, pemisahan keputusan `Confirmed` vs `Proposed`/`Open`, dan **batas keras scope berhenti di Rencana Pembelian / Cart — tanpa PO, Receiving, Transfer, atau Accounting**).
-2. Baca **`docs/design/02-ui-foundation-contract.md`** dan **`docs/design/01-hrd-ui-ux-benchmark-audit.md`** (Kontrak Fondasi UI/UX Bersama hasil penyelarasan proyek HRD: Dark Sidebar + Rail + `Ctrl+K` Topbar, `<x-ui.page-workspace>` Workspace/Canvas, `<x-ui.table>` Zebra + Dual-Mode Sticky + Expand + `per_page`, `<x-ui.filter-panel>` Draft + Filter Drawer + Combobox Multi-Chip, `<x-ui.icon>` SVG tanpa emoji, `data-ui-confirm`, `data-ui-dirty-guard`, dan `npm run audit:ui`). **JANGAN melakukan *full scan* ulang terhadap proyek HRD (`hrd.tolerant-smartphone`) di setiap sesi** — gunakan referensi lokal di `docs/design/` dan lakukan cek *targeted* ke HRD hanya bila ada kebutuhan pembanding visual baru.
+2. Baca **`docs/design/02-ui-foundation-contract.md`**, **`docs/design/03-ui-testing-and-regressions.md`**, dan **`docs/design/01-hrd-ui-ux-benchmark-audit.md`** (Kontrak Fondasi UI/UX Bersama, Playbook Pengujian 4 Lapis & Katalog Regresi `REG-UI-*`, serta benchmark HRD). **JANGAN melakukan *full scan* ulang terhadap proyek HRD (`hrd.tolerant-smartphone`) di setiap sesi** — gunakan referensi lokal di `docs/design/` dan lakukan cek *targeted* ke HRD hanya bila ada kebutuhan pembanding visual baru.
 3. Jangan pernah menyelesaikan konflik spesifikasi atau *Open Question* secara sepihak, dan jangan membawa arsitektur/modul proyek asal (*Coreneus*) maupun kode legacy (Bootstrap/jQuery) dari proyek HRD.
 
 **Kapan agent BOLEH memeriksa ulang UI Ketoko secara terbatas (targeted check)?**
@@ -58,3 +58,14 @@ Jika terjadi perubahan UI/UX atau versi baru yang terverifikasi, **wajib perbaru
 
 - Cek status fase di `README.md` sebelum menulis kode, memasang dependency, atau membuat script otomatisasi.
 - Perubahan dari fase dokumentasi ke implementasi (Fase 1 / Fase 2) selalu memerlukan **persetujuan eksplisit pengguna** serta pemenuhan prasyarat keamanan (terutama pembuatan akun *read-only* di Ketoko).
+
+---
+
+## 6. Aturan Pengujian UI/UX & Log Regresi Wajib (*Closed-Loop*)
+
+Berlaku untuk seluruh perubahan UI/UX di `web/`:
+1. **Wajib Siklus `Fix → Test → Catat`:** Setiap kali bug UI/UX berhasil dipecahkan atau pola baru ditambahkan, agent **wajib**: (a) memperbaiki di level fondasi (`app.css`, `app.js`, `<x-ui.*>`), (b) menambah penjaga otomatis di lapis yang tepat (`audit-ui-patterns.mjs`, `UiContractAndRoutesTest.php`, atau `tests/e2e/ui-foundation.spec.mjs`), dan (c) mencatat 1 entri ringkas `REG-UI-XXX` di **`docs/design/03-ui-testing-and-regressions.md`** (serta memperbarui `docs/design/02-ui-foundation-contract.md` bila mengubah standar desain).
+2. **Wajib Lulus Gerbang Verifikasi Nyata:** Agent **dilarang** menyatakan perubahan UI selesai sebelum menjalankan dan meluluskan:
+   - `cd web && npm run verify:ui` (`vite build` + `audit:ui` + **Playwright Chromium nyata**), dan
+   - `cd web && php artisan test`.
+3. **Dilarang Mengasumsikan Playwright Lulus:** Jika Playwright gagal atau terkendala environment/selector/bug browser, wajib diperbaiki sampai benar-benar jalan dan hijau sebelum selesai.

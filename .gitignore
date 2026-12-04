@@ -28,6 +28,9 @@ output/
 logs/
 screenshots/
 traces/
+test-results/
+playwright-report/
+blob-report/
 *.log
 *.mp4
 *.png

@@ -60,15 +60,15 @@
      - *Kasus ke-2 (Validasi):* Tiru susunan Kasus ke-1 agar konsisten; jangan buru-buru membuat abstraksi generik rumit.
      - *Kasus ke-3 (Promosi):* Jika pola sudah terbukti dipakai di 3 tempat, ekstrak menjadi komponen `<x-ui.*>` resmi dan catat di kontrak ini.
    - **Domain** (nama kolom, urutan filter, aturan bisnis) bebas mengikuti kebutuhan proses kerja masing-masing modul.
-10. **Checklist Wajib Saat Fitur Berubah:**
-    - Perubahan pada komponen fondasi wajib dicek minimal pada 2–3 halaman konsumen (Light/Dark & Desktop/Mobile) dan dicatat di kontrak ini bila ada aturan baru.
-    - Seluruh halaman aplikasi otomatis dipindai oleh `npm run audit:ui`.
+10. **Checklist Wajib Saat Fitur Berubah & Siklus Regresi:**
+    - Perubahan pada komponen fondasi wajib dicek pada konsumen (Light/Dark & Desktop/Mobile) dan mengikuti playbook pengujian 4 lapis di [`03-ui-testing-and-regressions.md`](./03-ui-testing-and-regressions.md).
+    - Setiap bug UI/UX yang berhasil dipecahkan **wajib** melalui siklus `Fix → Test → Catat` (`REG-UI-XXX` di `03-ui-testing-and-regressions.md` + penjaga otomatis di `audit-ui-patterns.mjs` / `UiContractAndRoutesTest.php` / Playwright `ui-foundation.spec.mjs`).
     - Perubahan bisnis/alur material dicatat ringkas di `docs/CHANGELOG.md`.
-    - Gerbang wajib sebelum selesai: `npm run build` + `npm run audit:ui` + `php artisan test` lulus hijau.
+    - Gerbang wajib sebelum selesai: `npm run verify:ui` (`vite build` + `audit:ui` + Playwright real Chromium) + `php artisan test` lulus hijau.
 
 11. **Katalog 4 Style Card Resmi (`<x-ui.metric-card variant="...">`):**
-    - **Style A (`feature`):** Gradient pekat 3-stop (maks. 1 kartu spotlight per halaman, mis. *Estimasi Belanja*).
+    - **Style A (`feature`):** Gradient pekat 3-stop (maks. 1 kartu spotlight per halaman, mis. *Estimasi Belanja*). Jika bersifat interaktif (`href`), wajib mengikuti **Kontrak Affordance setara** dengan kartu KPI lain di Light & Dark Mode: border tegas harmonis, terangkat `translateY(-2px)` saat hover, border menguat/lebih terang saat hover, serta shadow (Light) / ambient glow (Dark) yang meningkat.
     - **Style B (`soft-glow` — DEFAULT):** Gaya `/menu/attendance-v2/dashboard` (`12% → surface 60% → 7%`, border tinted `24%`, *hover glow* berwarna). Dipakai sebagai standar utama kartu KPI non-feature.
     - **Style C (`corner-tint`):** Gaya Monitoring/Leaderboard (blok warna sudut kanan-bawah lebih tegas untuk grid status operasional padat).
     - **Style D (`plain`):** Permukaan `--ui-surface` polos khusus angka sekunder/pelengkap.
-    - **Elevasi Light vs Dark Mode:** Di Light Mode, kartu memakai border halus (`24%` tint + `--ui-border`) + drop shadow lembut; di Dark Mode, kartu memakai border lebih terang seragam (skala `*-300` `32%` + `--ui-border-strong`), *top-edge highlight* (`rgb(255 255 255 / 12%)`), dan *ambient colored glow* (pengganti drop shadow hitam) yang menguat saat hover pada kartu interaktif.
+    - **Elevasi Light vs Dark Mode:** Di Light Mode, kartu memakai border halus (`24%` tint + `--ui-border`) + drop shadow lembut; di Dark Mode, kartu memakai border lebih terang seragam (skala `*-300` `28–34%` + `--ui-border-strong`), *top-edge highlight* (`rgb(255 255 255 / 14–18%)`), dan *ambient colored glow* yang **wajib menguat** (`62–68%` border + `20–22px` glow, dilarang redup) saat hover pada kartu interaktif.

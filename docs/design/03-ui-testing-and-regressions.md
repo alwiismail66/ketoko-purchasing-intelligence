@@ -1,0 +1,78 @@
+# Playbook Pengujian UI/UX & Katalog Regresi — Ketoko Companion App
+
+- **Status:** **ATURAN WAJIB LINTAS-AGENT** (Antigravity, Codex, & sesi lanjutan).
+- **Tujuan:** Menjaga konsistensi UI/UX secara objektif lewat pengujian berlapis (*Static + Laravel + Playwright Real Chromium*) dan memastikan setiap bug yang pernah dipecahkan **tidak pernah terulang diam-diam**.
+- **Pasangan Dokumen:** [`02-ui-foundation-contract.md`](./02-ui-foundation-contract.md) *(aturan desain aktif)* & [`01-hrd-ui-ux-benchmark-audit.md`](./01-hrd-ui-ux-benchmark-audit.md) *(referensi HRD)*.
+
+---
+
+## 1. Piramida Pengujian UI/UX 4 Lapis & Perintah Gerbang
+
+Jalankan seluruh perintah dari folder `web/` (dengan `PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"`):
+
+| Lapis | Perintah | Waktu | Apa yang Diverifikasi? |
+| :--- | :--- | :--- | :--- |
+| **Lapis 1 — Static Contract & Token Audit** | `npm run audit:ui` | `< 1 dtk` | Auto-scan semua Blade view & `<x-ui.*>`: larangan `confirm()`/`alert()`/raw `<table>`/emoji/inline hex, validasi **prop `@props` komponen `<x-ui.*>`**, validasi **nama ikon `<x-ui.icon>`**, validasi **seluruh token CSS `var(--*)`** di `app.css`, serta guard urutan selector Dark Mode & hover. |
+| **Lapis 2 — Laravel Render & HTML Contract** | `php artisan test` | `5–10 dtk` | Seluruh 12+ route render HTTP 200 saat **DB kosong & DB terisi (`SimulationDataSeeder`)**, nol undefined key, kontrak `data-ui-page`, `data-ui-table`, `data-ui-dirty-guard`, `aria-current`, dan jumlah focal point per halaman. |
+| **Lapis 3 — Browser Nyata (Playwright Chromium)** | `npm run test:ui` | `~20 dtk` | Render browser nyata Desktop (`1440×900`) & Mobile (`390×844`): **0 console error**, **0 page error**, **0 asset gagal**, **0 overflow horizontal**, verifikasi **`getComputedStyle()` Light & Dark Mode** (termasuk lift `translateY`, brightness border saat hover, shadow/glow pada seluruh 4 KPI card), serta interaksi `Ctrl+K`, Filter Panel, `<x-ui.chip-select>` opaque, Tom Select, Table Expand, dan `<x-ui.action-menu>` (`⋮`). |
+| **Lapis 4 — Spot-Check Visual Manusia** | Cek manual singkat | `~1 mnt` | Harmoni estetika, keterbacaan kontras, dan proporsi di Light/Dark & Desktop/Mobile untuk perubahan desain signifikan. |
+
+**Perintah Gerbang Tunggal (Wajib Lulus Sebelum Lapor Selesai):**
+```bash
+export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+cd web && npm run verify:ui && php artisan test
+```
+*(Catatan: `npm run verify:ui` menjalankan `npm run build && npm run audit:ui && npm run test:ui`. Playwright memakai `webServer.reuseExistingServer: true` pada `http://127.0.0.1:8010`, sehingga otomatis memakai server yang sedang berjalan atau menyalakan `php artisan serve` sementara bila belum aktif. **Dilarang berasumsi Playwright lulus tanpa benar-benar menjalankannya**; jika ada kendala di Playwright, wajib diperbaiki sampai hijau.)*
+
+---
+
+## 2. Siklus Wajib *Closed-Loop* (`Fix → Test → Catat`)
+
+Setiap kali AI agent memecahkan bug UI/UX atau menambah pola interaksi baru, tugas **belum selesai** sebelum 3 langkah ini tuntas:
+1. **Perbaiki di Sumber Fondasi:** Utamakan perbaikan di `web/resources/css/app.css`, `web/resources/js/app.js`, atau `web/resources/views/components/ui/*` agar seluruh halaman konsumen ikut terlindungi.
+2. **Tambahkan Penjaga Otomatis:** Tambah/perluas assertion di lapis yang tepat:
+   - Bug markup / prop / ikon / token CSS → `web/scripts/audit-ui-patterns.mjs` (Lapis 1).
+   - Bug render PHP/Blade / atribut HTML / data kosong → `web/tests/Feature/UiContractAndRoutesTest.php` (Lapis 2).
+   - Bug CSS computed-style / Dark Mode / hover / popover / JS / mobile overflow → `web/tests/e2e/ui-foundation.spec.mjs` (Lapis 3).
+3. **Catat di Katalog Regresi (§5 di bawah):** Tambahkan 1 baris ringkas ber-ID `REG-UI-XXX`.
+
+**Aturan Anti-Bengkak (*Anti-Bloat*):**
+- Setiap entri `REG-UI-XXX` wajib ringkas (1 baris tabel, tanpa narasi panjang).
+- Jika ditemukan **≥ 3 kasus** dengan akar masalah yang sama, rangkum menjadi 1 aturan permanen di [`02-ui-foundation-contract.md`](./02-ui-foundation-contract.md) dan jadikan rule permanen di `audit-ui-patterns.mjs` / Playwright.
+
+---
+
+## 3. Matriks Trigger Pengujian (Kapan Harus Menjalankan Apa)
+
+| Jenis Perubahan | Lapis 1 (`audit:ui`) | Lapis 2 (`php artisan test`) | Lapis 3 (`test:ui` Playwright) | Lapis 4 (Visual Manual) |
+| :--- | :---: | :---: | :---: | :---: |
+| Ubah CSS (`app.css`), token, Light/Dark, hover, layout | Wajib | Wajib | **Wajib** | Disarankan |
+| Ubah JS (`app.js`), popover, dropdown, filter, dialog | Wajib | Wajib | **Wajib** | Jika ada pola baru |
+| Ubah komponen fondasi `<x-ui.*>` | Wajib | **Wajib** | **Wajib** | Disarankan |
+| Tambah / ubah halaman Blade atau route baru | Wajib | **Wajib** (+ daftarkan route di test) | **Wajib** (+ daftarkan route di spec) | Disarankan |
+| Hanya ubah logika bisnis backend (tanpa ubah UI/route) | Opsional | **Wajib** | Opsional | Tidak perlu |
+
+---
+
+## 4. Checklist Spot-Check Visual Manual (Lapis 4 — 1 Menit)
+
+Saat ada perubahan tampilan besar, periksa cepat di browser:
+- [ ] **Light Mode & Dark Mode:** kontras teks, border card seragam, tidak ada dropdown tembus/transparan.
+- [ ] **Hover / Focus / Active:** seluruh elemen interaktif punya respons setara (terangkat, border menguat, shadow/glow rapi); elemen non-interaktif tidak berpura-pura bisa diklik.
+- [ ] **Desktop & Mobile (`390px`):** tabel tetap bisa di-scroll di dalam panelnya tanpa memecah lebar halaman, tombol aksi tidak bertumpuk.
+
+---
+
+## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-009`)
+
+| ID & Tanggal | Gejala & Akar Masalah | Aturan Pencegahan | Penjaga Otomatis |
+| :--- | :--- | :--- | :--- |
+| **`REG-UI-001`** *(2026-12-04)* | Border card / warna status hilang transparan diam-diam karena `var(--palette-crimson-300)` & `var(--palette-aquamarine-900)` dipakai di CSS padahal belum didefinisikan di `:root`. | Setiap custom property `--palette-*`/`--ui-*`/`--brand-*`/`--metric-*` wajib terdefinisi di `:root` sebelum dipakai di `var()`/`color-mix()`. | `audit-ui-patterns.mjs` (`[UNDEFINED_CSS_TOKEN]`) & Playwright (`border alpha > 0.15`) |
+| **`REG-UI-002`** *(2026-12-04)* | Salah nama prop pada komponen Blade (`panelId`/`filterFormSelector` di `<x-ui.table-expand>`, serta `layout="canvas"` yang jatuh ke atribut HTML mentah di `<x-ui.page-workspace>`). | Semua prop `<x-ui.*>` harus cocok dengan `@props([...])` komponen; alias resmi seperti `layout="canvas"` wajib dideklarasikan di `@props`. | `audit-ui-patterns.mjs` (`[UNKNOWN_UI_PROP]`, `[MISSING_REQUIRED_PROP]`) & `UiContractAndRoutesTest` |
+| **`REG-UI-003`** *(2026-12-04)* | Nama ikon `"filter"` & `"planning"` tidak ada di `<x-ui.icon>` sehingga merender lingkaran fallback default. | Seluruh ikon statis wajib terdaftar di `@switch` `components/ui/icon.blade.php`. | `audit-ui-patterns.mjs` (`[UNKNOWN_ICON_NAME]`) |
+| **`REG-UI-004`** *(2026-12-04)* | Rule Dark Mode `.ui-metric-card` menimpa background gradient `.ui-metric-card--feature` sehingga card spotlight menjadi gelap polos. | Rule dasar Dark Mode `.ui-metric-card` wajib memakai `:not(.ui-metric-card--feature):not(.ui-metric-card--plain)`. | `audit-ui-patterns.mjs` (`[CSS_CARD_GUARD]`) |
+| **`REG-UI-005`** *(2026-12-04)* | Card KPI `Monitor` langsung memiliki border tebal aktif (`aria-current="true"`) saat `/planning` dibuka tanpa filter. | `aria-current="true"` pada KPI card hanya boleh aktif ketika filter status terkait benar-benar sedang dipilih. | `UiContractAndRoutesTest` & Playwright (`aria-current` count === 0 on default load) |
+| **`REG-UI-006`** *(2026-12-04)* | Di Dark Mode, saat card KPI di-hover border justru redup karena selector base `html[data-app-mode="dark"] .ui-metric-card` kalahkan spesifisitas `:hover`. | Rule `:hover` Dark Mode wajib memiliki spesifisitas ≥ base Dark Mode, ditempatkan setelahnya, dan menaikkan luminance border + ambient glow. | `audit-ui-patterns.mjs` (`[CSS_CARD_GUARD]`) & Playwright (`hoverLum > restLum + 8`) |
+| **`REG-UI-007`** *(2026-12-04)* | Card inti sebelah kanan (`.ui-metric-card--feature`) perilaku border, shadow, dan lift saat hover tidak konsisten dengan 3 card lainnya di Light & Dark Mode. | `.ui-metric-card--feature.ui-metric-card--interactive:hover` wajib punya rule eksplisit di Light & Dark Mode dengan lift `translateY(-2px)`, border lebih terang, dan shadow/glow seimbang. | `audit-ui-patterns.mjs` (`[CSS_CARD_GUARD]`) & Playwright (loop verifikasi seluruh 4 KPI cards Light & Dark) |
+| **`REG-UI-008`** *(2026-12-04)* | Undefined array key Blade (`$row['group_name']` vs `$row['name']`) baru muncul saat halaman dirender dengan data terisi. | Setiap route wajib diuji render HTTP 200 dalam 2 kondisi: database kosong dan database terisi (`SimulationDataSeeder`). | `UiContractAndRoutesTest` (empty + seeded 12-view matrix) |
+| **`REG-UI-009`** *(2026-12-04)* | Popover `<x-ui.action-menu>` (`⋮`) tidak muncul di Chromium desktop karena `showPopover()` dipanggil saat elemen panel masih berada di dalam `<details>` yang tertutup (`e.preventDefault()`). | Saat membuka popover desktop di `initRowActions()`, pindahkan `panel` ke `document.body` sebelum `showPopover()` dan kembalikan ke parent aslinya di `finish()`. | Playwright (`Row Action Menu 3-titik` test — `:popover-open` visible + boundingBox check) |

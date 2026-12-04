@@ -5,9 +5,12 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "audit:ui": "node scripts/audit-ui-patterns.mjs"
+        "audit:ui": "node scripts/audit-ui-patterns.mjs",
+        "test:ui": "playwright test",
+        "verify:ui": "npm run build && npm run audit:ui && npm run test:ui"
     },
     "devDependencies": {
+        "@playwright/test": "^1.65.2",
         "@tailwindcss/vite": "^4.0.0",
         "concurrently": "^10.0.3",
         "laravel-vite-plugin": "^3.1",

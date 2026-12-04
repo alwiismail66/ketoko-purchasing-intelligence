@@ -496,6 +496,7 @@ function initRowActions() {
                 dialog.addEventListener('click', (ev) => { if (ev.target === dialog) close(true); });
                 dialog.addEventListener('cancel', (ev) => { ev.preventDefault(); close(true); });
             } else {
+                document.body.appendChild(panel);
                 panel.setAttribute('popover', 'manual');
                 panel.showPopover();
                 panel.style.position = 'fixed';

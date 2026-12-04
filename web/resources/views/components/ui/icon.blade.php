@@ -8,12 +8,14 @@
         @case('chevron-down')<path d="m6 9 6 6 6-6"/>@break
         @case('chevron-right')<path d="m9 6 6 6-6 6"/>@break
         @case('sliders')<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="9" cy="18" r="2" fill="currentColor"/>@break
+        @case('filter')<path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z"/>@break
         @case('expand')<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>@break
         @case('close')<path d="M18 6 6 18M6 6l12 12"/>@break
         @case('sun')<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>@break
         @case('moon')<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>@break
         @case('palette')<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="8" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><path d="M15.5 15a2.5 2.5 0 0 1-2.5 2.5H12a2 2 0 0 0 0 4"/>@break
-        @case('chart')<path d="M3 3v18h18"/><path d="M7 15v-4m5 4V7m5 8v-6"/>@break
+        @case('chart')
+        @case('planning')<path d="M3 3v18h18"/><path d="M7 15v-4m5 4V7m5 8v-6"/>@break
         @case('cart')<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.2 11.2a1.5 1.5 0 0 0 1.5 1.2h9.6a1.5 1.5 0 0 0 1.4-1.1L21 7H6"/>@break
         @case('upload')<path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>@break
         @case('download')<path d="M12 4v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>@break

@@ -6,10 +6,14 @@
     'backLabel' => 'Kembali',
     'backLeaveGuard' => false,
     'canvas' => false,
+    'layout' => null, // workspace | canvas (alias untuk :canvas="true")
     'bodyClass' => '',
 ])
+@php
+    $isCanvas = (bool) $canvas || $layout === 'canvas';
+@endphp
 <div {{ $attributes->class(['app-ui', 'ui-page']) }} data-ui-page>
-    <section @class(['ui-page-workspace' => !$canvas, 'ui-page-canvas' => $canvas])>
+    <section @class(['ui-page-workspace' => !$isCanvas, 'ui-page-canvas' => $isCanvas])>
         <header class="ui-workspace-header">
             <div class="ui-workspace-identity">
                 @if($backUrl)
@@ -37,7 +41,7 @@
         @isset($navigation)
             {{ $navigation }}
         @endisset
-        <div @class(['ui-workspace-body' => !$canvas, 'ui-canvas-body' => $canvas, $bodyClass])>
+        <div @class(['ui-workspace-body' => !$isCanvas, 'ui-canvas-body' => $isCanvas, $bodyClass])>
             {{ $slot }}
         </div>
     </section>

@@ -2,6 +2,19 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.1] — 2026-12-04 (Piramida Pengujian UI/UX 4 Lapis, Playwright Chromium Nyata & Penyelarasan Hover Card Feature)
+
+- **Tata Kelola Pengujian UI/UX & Log Regresi (*Closed-Loop* `Fix → Test → Catat`):**
+  - Menambahkan **`docs/design/03-ui-testing-and-regressions.md`** berisi Piramida Pengujian 4 Lapis, Matriks Trigger Tes, Checklist Visual, dan Katalog Regresi `REG-UI-001` s/d `REG-UI-009`.
+  - Memperbarui **`AGENTS.md`** (§2 & §6) dan **`docs/design/02-ui-foundation-contract.md`** (§10 & §11) agar setiap AI agent wajib menjalankan `npm run verify:ui` + `php artisan test` serta memperbarui log regresi & tes setiap kali bug UI/UX terpecahkan.
+- **Pengujian Otomatis 3 Lapisan:**
+  - **Lapis 1 (`web/scripts/audit-ui-patterns.mjs`):** Diperluas dengan validator **undefined CSS tokens** (`120 tokens / 508 var() refs`), **prop `@props` komponen `<x-ui.*>`**, **nama ikon `<x-ui.icon>`**, dan guard spesifisitas Dark Mode card hover.
+  - **Lapis 2 (`web/tests/Feature/UiContractAndRoutesTest.php`):** Menambahkan matriks render HTTP 200 seluruh 12+ halaman dalam kondisi DB kosong & terisi (`SimulationDataSeeder`) serta kontrak HTML (`aria-current`, `data-ui-dirty-guard`, `data-ui-table`).
+  - **Lapis 3 (`web/playwright.config.mjs` & `web/tests/e2e/ui-foundation.spec.mjs`):** Memasang `@playwright/test` dengan Chromium nyata (`npm run test:ui` / `npm run verify:ui`) untuk memverifikasi 0 console/page error, 0 overflow Desktop (`1440px`) & Mobile (`390px`), computed-style hover Light & Dark Mode seluruh 4 KPI card, serta interaksi nyata (`Ctrl+K`, Filter Panel, Chip-Select opaque, Tom Select, Table Expand, dan Row Action Menu `⋮`).
+- **Perbaikan Bug Nyata yang Langsung Tertangkap Pengujian:**
+  - Menyelaraskan perilaku default & hover `.ui-metric-card--feature` (card inti sebelah kanan) di Light & Dark Mode agar setara terangkat (`translateY(-2px)`), border menguat, dan shadow/glow meningkat (`REG-UI-006`, `REG-UI-007`).
+  - Menambahkan `--palette-aquamarine-900` yang sebelumnya hilang (`REG-UI-001`), mendukung prop `layout="canvas"` di `<x-ui.page-workspace>` (`REG-UI-002`), menambahkan ikon `filter` & `planning` di `<x-ui.icon>` (`REG-UI-003`), serta memperbaiki popover `<x-ui.action-menu>` desktop agar dipindah ke `document.body` sebelum `showPopover()` sehingga tampil normal di Chromium (`REG-UI-009`).
+
 ## [0.4.0] — 2026-12-04 (Perombakan Fondasi UI/UX Gelombang 1 & 2 — Selaras HRD, Nol Bootstrap/jQuery)
 
 - **Fondasi UI/UX Bersama (`web/` — Gelombang 1):**
