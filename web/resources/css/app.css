@@ -547,6 +547,7 @@ body.is-ui-table-expanded .app-shell-back-top { display: none !important; }
    4. HIERARCHY BY SCOPE BUTTONS (<x-ui.button>)
    ========================================================================== */
 .ui-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -562,16 +563,38 @@ body.is-ui-table-expanded .app-shell-back-top { display: none !important; }
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
-    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast), color var(--ui-motion-fast);
+    user-select: none;
+    transition:
+        background var(--ui-motion-fast),
+        border-color var(--ui-motion-fast),
+        color var(--ui-motion-fast),
+        transform 110ms ease,
+        box-shadow 150ms ease;
 }
-.ui-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.ui-btn:not(:disabled):active {
+    transform: translateY(1px) scale(0.985);
+}
+.ui-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 26%, transparent);
+}
+.ui-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.ui-btn svg { width: 16px; height: 16px; stroke-width: 2; flex-shrink: 0; }
 .ui-btn[data-ui-size="compact"] { min-height: var(--ui-table-action-height); padding: 4px 10px; font-size: 12.5px; }
+.ui-btn[data-ui-size="compact"] svg { width: 15px; height: 15px; }
 .ui-btn[data-ui-size="field"] { min-height: var(--ui-control-height); padding: 6px 13px; }
 
 .ui-btn[data-ui-action="solid"][data-ui-tone="primary"] {
     background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-on-primary);
 }
-.ui-btn[data-ui-action="solid"][data-ui-tone="primary"]:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
+.ui-btn[data-ui-action="solid"][data-ui-tone="primary"]:hover {
+    background: var(--ui-primary-hover);
+    border-color: var(--ui-primary-hover);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-primary) 28%, transparent);
+}
+.ui-btn[data-ui-action="solid"][data-ui-tone="primary"]:active {
+    box-shadow: inset 0 2px 5px rgb(2 6 19 / 22%);
+}
 
 .ui-btn[data-ui-action="soft"][data-ui-tone="primary"],
 .ui-btn[data-ui-action="soft"][data-ui-tone="tertiary"] {
@@ -612,24 +635,56 @@ body.is-ui-table-expanded .app-shell-back-top { display: none !important; }
     color: var(--ui-success);
 }
 
-/* Hero CTA Gradient Button (HRD app-ui-actions.css — max 1 spotlight action per dashboard/monitoring page) */
+/* Hero CTA Gradient Button (HRD + Basalt smooth sweep — max 1 spotlight action per page) */
 .ui-btn[data-ui-action="gradient"] {
     background-color: var(--palette-turquoise-blue-800);
-    background-image: linear-gradient(120deg, var(--palette-turquoise-blue-700), var(--palette-lavender-700));
-    background-size: 160% 100%;
+    background-image: linear-gradient(120deg, var(--palette-turquoise-blue-700) 0%, var(--palette-lavender-700) 50%, var(--palette-turquoise-blue-700) 100%);
+    background-size: 200% 100%;
     background-position: 0 50%;
     border-color: transparent;
     color: #fff;
-    transition: background-position 200ms ease, box-shadow 160ms ease;
+    transition: background-position 420ms ease, transform 110ms ease, box-shadow 160ms ease;
 }
 .ui-btn[data-ui-action="gradient"]:hover {
     background-position: 100% 50%;
     color: #fff;
-    box-shadow: 0 4px 14px rgb(15 22 41 / 18%);
+    box-shadow: 0 6px 18px rgb(15 22 41 / 22%);
+}
+.ui-btn[data-ui-action="gradient"]:active {
+    box-shadow: inset 0 2px 6px rgb(2 6 19 / 28%);
 }
 html[data-app-palette="ocean"] .ui-btn[data-ui-action="gradient"] {
     background-color: var(--palette-persian-blue-800);
-    background-image: linear-gradient(120deg, var(--palette-persian-blue-800), var(--palette-aquamarine-800));
+    background-image: linear-gradient(120deg, var(--palette-persian-blue-800) 0%, var(--palette-aquamarine-800) 50%, var(--palette-persian-blue-800) 100%);
+}
+
+/* Button Loading / Feedback Morph (Adapted from Basalt — stable width, anti double-click) */
+@keyframes uiBtnSpin { to { transform: rotate(360deg); } }
+@keyframes uiBtnPop { 0% { transform: scale(0.95); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
+@keyframes uiBtnShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+.ui-btn.is-loading {
+    pointer-events: none;
+    cursor: progress;
+}
+.ui-btn.is-loading > * { opacity: 0; }
+.ui-btn.is-loading::after {
+    content: '';
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+    border-top-color: currentColor;
+    animation: uiBtnSpin 650ms linear infinite;
+}
+.ui-btn.is-success-pop { animation: uiBtnPop 280ms ease; }
+.ui-btn.is-error-shake { animation: uiBtnShake 320ms ease; }
+@media (prefers-reduced-motion: reduce) {
+    .ui-btn:not(:disabled):active { transform: none; }
+    .ui-btn.is-loading::after,
+    .ui-btn.is-success-pop,
+    .ui-btn.is-error-shake { animation: none; }
 }
 
 /* ==========================================================================
@@ -1032,8 +1087,9 @@ html[data-app-mode="dark"] .ui-help-dialog {
     line-height: 1.4;
 }
 .ui-dialog-close {
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 32px;
     height: 32px;
     padding: 0;
@@ -1041,12 +1097,11 @@ html[data-app-mode="dark"] .ui-help-dialog {
     border-radius: 8px;
     background: transparent;
     color: var(--ui-muted);
-    font-size: 20px;
-    line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
     transition: background var(--ui-motion-fast), color var(--ui-motion-fast), border-color var(--ui-motion-fast);
 }
+.ui-dialog-close svg { width: 16px; height: 16px; stroke-width: 2; display: block; }
 .ui-dialog-close:hover,
 .ui-dialog-close:focus-visible {
     background: var(--ui-subtle);
@@ -1168,13 +1223,16 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-popup {
 }
 .swal2-html-container.ui-swal-html strong { color: var(--ui-text); }
 .swal2-close.ui-swal-close {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
     width: 32px;
     height: 32px;
     border-radius: 8px;
     color: var(--ui-muted);
-    font-size: 20px;
     transition: background var(--ui-motion-fast), color var(--ui-motion-fast);
 }
+.swal2-close.ui-swal-close svg { width: 16px; height: 16px; stroke-width: 2; display: block; }
 .swal2-close.ui-swal-close:hover {
     background: var(--ui-subtle);
     color: var(--ui-text);
@@ -1258,8 +1316,54 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
 .swal2-popup.ui-swal-toast.ui-swal-toast--warning .swal2-timer-progress-bar { background: var(--ui-warning); }
 .swal2-popup.ui-swal-toast.ui-swal-toast--error .swal2-timer-progress-bar { background: var(--ui-danger); }
 
-/* Tom Select Skin — Exact HRD Cabang / Lokasi Penempatan Single Searchable Dropdown */
+/* Custom 18px Checkbox (.ui-checkbox — clear, touch-friendly, WCAG Light & Dark contrast) */
+.ui-checkbox,
+.ui-fms-option input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border-radius: 5px;
+    border: 1.5px solid var(--ui-field-border);
+    background: var(--ui-surface);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast), box-shadow var(--ui-motion-fast);
+}
+.ui-checkbox:hover,
+.ui-fms-option:hover input[type="checkbox"] {
+    border-color: var(--ui-primary);
+    background: var(--ui-selected);
+}
+.ui-checkbox:focus-visible,
+.ui-fms-option input[type="checkbox"]:focus-visible {
+    outline: none;
+    border-color: var(--ui-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 24%, transparent);
+}
+.ui-checkbox:checked,
+.ui-fms-option input[type="checkbox"]:checked {
+    background: var(--ui-primary);
+    border-color: var(--ui-primary);
+}
+.ui-checkbox:checked::after,
+.ui-fms-option input[type="checkbox"]:checked::after {
+    content: '';
+    width: 5px;
+    height: 9px;
+    border-right: 2px solid var(--ui-on-primary);
+    border-bottom: 2px solid var(--ui-on-primary);
+    transform: rotate(42deg) translate(-0.5px, -1px);
+}
+
+/* Tom Select Skin — Exact HRD Single Searchable & Compact Non-Searchable Dropdown */
 .ts-wrapper.ui-tom-select { position: relative; }
+.ts-wrapper.ui-tom-select.is-compact .ts-control { user-select: none; }
+.ts-wrapper.ui-tom-select.is-compact .ts-control > input { display: none !important; }
 .ts-wrapper.ui-tom-select .ts-control {
     position: relative;
     min-height: var(--ui-control-height);
@@ -1622,7 +1726,6 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
 }
 .ui-fms-option:hover { background: var(--ui-selected); }
 .ui-fms-option[hidden] { display: none; }
-.ui-fms-option input[type="checkbox"] { accent-color: var(--ui-primary); width: 15px; height: 15px; flex-shrink: 0; }
 .ui-fms-empty { margin: 4px 8px; font-size: 12px; color: var(--ui-muted); }
 
 /* Table Cell Vertical Stack & Clickable Micro-Indicator Pill (Max 2-Line Table Contract) */
@@ -1861,8 +1964,9 @@ html[data-app-mode="dark"] .ui-data-scroll {
 }
 .ui-action-heading strong { overflow-wrap: anywhere; color: var(--ui-text); }
 .ui-action-heading button {
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 32px;
     min-height: 32px;
     padding: 0;
@@ -1870,10 +1974,9 @@ html[data-app-mode="dark"] .ui-data-scroll {
     border-radius: 6px;
     background: transparent;
     color: var(--ui-muted);
-    font-size: 20px;
-    line-height: 1;
     cursor: pointer;
 }
+.ui-action-heading button svg { width: 16px; height: 16px; stroke-width: 2; display: block; }
 .ui-action-heading button:hover { background: var(--ui-subtle); color: var(--ui-text); }
 .ui-action-popover ul { list-style: none; padding: 0; margin: 0; }
 .ui-action-popover .ui-action-separated { border-top: 1px solid var(--ui-border-strong); margin-top: 6px; padding-top: 6px; }

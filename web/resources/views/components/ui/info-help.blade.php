@@ -52,7 +52,9 @@
                 @endif
             </div>
         </div>
-        <button type="button" class="ui-dialog-close" data-ui-help-close aria-label="Tutup dialog">&times;</button>
+        <button type="button" class="ui-dialog-close" data-ui-help-close aria-label="Tutup dialog">
+            <x-ui.icon name="close" />
+        </button>
     </div>
 
     <div class="ui-help-dialog-content">

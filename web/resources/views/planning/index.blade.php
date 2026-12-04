@@ -139,7 +139,7 @@
 
                     <div>
                         <label for="f-period" class="ui-field-label">Periode Penjualan</label>
-                        <select id="f-period" name="period" class="ui-control">
+                        <select id="f-period" name="period" data-tom-select="compact">
                             @foreach ($analysis['settings']['period_presets'] as $preset)
                                 <option value="{{ $preset }}" @selected($periodDays === $preset)>{{ $preset }} Hari
                                     Terakhir</option>
@@ -155,7 +155,7 @@
 
                     <div>
                         <label for="f-stock" class="ui-field-label">Kondisi Stok</label>
-                        <select id="f-stock" name="stock_condition" class="ui-control">
+                        <select id="f-stock" name="stock_condition" data-tom-select="compact">
                             <option value="all" @selected($filters['stock_condition'] === 'all')>Semua Kondisi Stok</option>
                             <option value="zero" @selected($filters['stock_condition'] === 'zero')>Stok 0 (Kosong Fisik)</option>
                             <option value="below_min" @selected($filters['stock_condition'] === 'below_min')>Stok Tipis (&gt; 0 &amp; &lt; Min)
@@ -166,7 +166,7 @@
 
                     <div>
                         <label for="f-movement" class="ui-field-label">Movement</label>
-                        <select id="f-movement" name="movement" class="ui-control">
+                        <select id="f-movement" name="movement" data-tom-select="compact">
                             <option value="all" @selected($filters['movement'] === 'all')>Semua Movement</option>
                             <option value="Cepat" @selected($filters['movement'] === 'Cepat')>Cepat</option>
                             <option value="Sedang" @selected($filters['movement'] === 'Sedang')>Sedang</option>
@@ -177,7 +177,7 @@
 
                     <div>
                         <label for="f-sort" class="ui-field-label">Urutan Tabel</label>
-                        <select id="f-sort" name="sort" class="ui-control">
+                        <select id="f-sort" name="sort" data-tom-select="compact">
                             <option value="priority" @selected($filters['sort'] === 'priority')>Prioritas → Penjualan</option>
                             <option value="sales_desc" @selected($filters['sort'] === 'sales_desc')>Penjualan Tertinggi</option>
                             <option value="masih_kurang_desc" @selected($filters['sort'] === 'masih_kurang_desc')>Masih Kurang Terbanyak</option>
@@ -188,12 +188,12 @@
                     <div class="sm:col-span-2 flex flex-wrap items-center gap-4 min-h-[38px]">
                         <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                             <input type="checkbox" name="belum_diproses" value="1" @checked($filters['belum_diproses'])
-                                class="rounded accent-[var(--ui-primary)]">
+                                class="ui-checkbox">
                             <span>Belum Diproses</span>
                         </label>
                         <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                             <input type="checkbox" name="masih_kurang" value="1" @checked($filters['masih_kurang'])
-                                class="rounded accent-[var(--ui-primary)]">
+                                class="ui-checkbox">
                             <span>Masih Kurang</span>
                         </label>
                     </div>
@@ -203,14 +203,14 @@
                 <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--ui-border)]">
                     <div class="flex flex-wrap items-center gap-3 text-xs">
                         <span class="font-bold text-[var(--ui-muted)]">Kolom Opsional:</span>
-                        <label class="inline-flex items-center gap-1.5 font-medium cursor-pointer">
+                        <label class="inline-flex items-center gap-2 font-medium cursor-pointer">
                             <input type="checkbox" name="show_est_stock" value="1" @checked($filters['show_est_stock'])
-                                class="accent-[var(--ui-primary)]">
+                                class="ui-checkbox">
                             <span>Estimasi Stok</span>
                         </label>
-                        <label class="inline-flex items-center gap-1.5 font-medium cursor-pointer">
+                        <label class="inline-flex items-center gap-2 font-medium cursor-pointer">
                             <input type="checkbox" name="show_est_spend" value="1" @checked($filters['show_est_spend'])
-                                class="accent-[var(--ui-primary)]">
+                                class="ui-checkbox">
                             <span>Estimasi Belanja</span>
                         </label>
                     </div>

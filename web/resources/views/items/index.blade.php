@@ -64,7 +64,7 @@
 
                 <div>
                     <label for="i-group" class="ui-field-label">Status Group</label>
-                    <select id="i-group" name="group_filter" class="ui-control">
+                    <select id="i-group" name="group_filter" data-tom-select="compact">
                         <option value="all" @selected($filters['group_filter'] === 'all')>Semua Status Group</option>
                         <option value="grouped" @selected($filters['group_filter'] === 'grouped')>Sudah Punya Group</option>
                         <option value="ungrouped" @selected($filters['group_filter'] === 'ungrouped')>Tanpa Group</option>
@@ -73,7 +73,7 @@
 
                 <div>
                     <label for="i-sync" class="ui-field-label">Status Sync</label>
-                    <select id="i-sync" name="sync_status" class="ui-control">
+                    <select id="i-sync" name="sync_status" data-tom-select="compact">
                         <option value="active" @selected($filters['sync_status'] === 'active')>Sync: Aktif</option>
                         <option value="missing_review" @selected($filters['sync_status'] === 'missing_review')>Sync: Missing Review</option>
                         <option value="all" @selected($filters['sync_status'] === 'all')>Semua Status Sync</option>

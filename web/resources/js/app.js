@@ -8,6 +8,8 @@ window.Swal = Swal;
 /* ==========================================================================
    1. AppDialogs — Unified Light/Dark SweetAlert2, Toast Progress Bar, Confirm & Dirty Guard
    ========================================================================== */
+const CLOSE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
 function buildSwalBase(tone = 'primary') {
     const confirmClass = tone === 'danger'
         ? 'ui-swal-btn ui-swal-btn--danger'
@@ -16,6 +18,7 @@ function buildSwalBase(tone = 'primary') {
     return {
         buttonsStyling: false,
         showCloseButton: true,
+        closeButtonHtml: CLOSE_SVG,
         reverseButtons: true,
         customClass: {
             popup: 'ui-swal-popup',
@@ -80,6 +83,7 @@ window.AppDialogs = {
             ...(text ? { text } : {}),
             showConfirmButton: false,
             showCloseButton: true,
+            closeButtonHtml: CLOSE_SVG,
             timer,
             timerProgressBar: true,
             customClass: {
@@ -155,6 +159,53 @@ window.AppDialogs = {
                     }
                 });
             });
+        });
+    },
+};
+
+/* ==========================================================================
+   1B. AppButtons — Loading State Morph & Tactile Feedback (Adapted from Basalt)
+   ========================================================================== */
+window.AppButtons = {
+    setLoading(btn, loading = true) {
+        if (!(btn instanceof HTMLElement)) return;
+        if (loading) {
+            btn.classList.add('is-loading');
+            btn.setAttribute('aria-busy', 'true');
+            if ('disabled' in btn) btn.disabled = true;
+        } else {
+            btn.classList.remove('is-loading');
+            btn.removeAttribute('aria-busy');
+            if ('disabled' in btn) btn.disabled = false;
+        }
+    },
+    flashSuccess(btn) {
+        if (!(btn instanceof HTMLElement)) return;
+        this.setLoading(btn, false);
+        btn.classList.remove('is-success-pop');
+        void btn.offsetWidth;
+        btn.classList.add('is-success-pop');
+        setTimeout(() => btn.classList.remove('is-success-pop'), 320);
+    },
+    flashError(btn) {
+        if (!(btn instanceof HTMLElement)) return;
+        this.setLoading(btn, false);
+        btn.classList.remove('is-error-shake');
+        void btn.offsetWidth;
+        btn.classList.add('is-error-shake');
+        setTimeout(() => btn.classList.remove('is-error-shake'), 360);
+    },
+    initSubmitLoading() {
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement) || e.defaultPrevented) return;
+            if (form.hasAttribute('data-ui-confirm') && form.dataset.uiConfirmBypass !== '1') return;
+            const submitter = e.submitter instanceof HTMLElement
+                ? e.submitter
+                : form.querySelector('.ui-btn[type="submit"]');
+            if (submitter?.classList.contains('ui-btn') && !submitter.hasAttribute('data-no-loading')) {
+                this.setLoading(submitter, true);
+            }
         });
     },
 };
@@ -372,15 +423,18 @@ function initDataTables() {
    4. AppFilters & Tom Select Combobox Multi-Chip (Draft Lifecycle)
    ========================================================================== */
 function initFiltersAndSelects() {
-    // Initialize Tom Select on all [data-tom-select] (Single Searchable ala HRD Cabang / Lokasi)
+    // Initialize Tom Select on all [data-tom-select] (Searchable & Compact Non-Searchable)
     document.querySelectorAll('select[data-tom-select]').forEach((select) => {
         if (select.tomselect) return;
-        const isMulti = select.hasAttribute('multiple');
+        const mode = select.getAttribute('data-tom-select');
+        const isCompact = mode === 'compact';
+        const isMulti = !isCompact && select.hasAttribute('multiple');
         new TomSelect(select, {
-            plugins: isMulti ? ['remove_button'] : ['dropdown_input'],
+            plugins: isCompact ? [] : (isMulti ? ['remove_button'] : ['dropdown_input']),
+            controlInput: isCompact ? null : undefined,
             create: false,
             allowEmptyOption: !isMulti,
-            wrapperClass: 'ts-wrapper ui-tom-select' + (isMulti ? ' multi' : ' single'),
+            wrapperClass: 'ts-wrapper ui-tom-select' + (isCompact ? ' single is-compact' : (isMulti ? ' multi' : ' single')),
             placeholder: select.getAttribute('data-placeholder') || 'Pilih...',
             onChange: () => select.dispatchEvent(new Event('change', { bubbles: true })),
         });
@@ -741,6 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.AppDialogs.initConfirmForms();
     window.AppDialogs.initDirtyGuard();
     window.AppDialogs.initFlashToasts();
+    window.AppButtons.initSubmitLoading();
     initAppShell();
     initDataTables();
     initFiltersAndSelects();

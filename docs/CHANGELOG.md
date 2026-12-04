@@ -2,6 +2,14 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.4] — 2026-12-04 (Presisi Close SVG, Custom Compact Dropdown 180°, Checkbox 18px & Button Micro-Interactions ala Basalt)
+
+- **Presisi Kontrol & Interaksi (`web/`):**
+  - Mengganti entitas teks `&times;` pada tombol close (`<x-ui.info-help>`, `<x-ui.action-menu>`, dan `AppDialogs` SweetAlert2) menjadi ikon SVG `close` rata tengah presisi (`REG-UI-018`).
+  - Menambahkan mode **`data-tom-select="compact"`** (non-searchable) pada filter dropdown (`/planning`, `/items`, `/brands`) sehingga chevron `v → ^` berputar `180°` saat dibuka dan warna hover 100% selaras tema Dark/Light tanpa highlight biru bawaan OS (`REG-UI-019`).
+  - Menambahkan **`.ui-checkbox` (`18×18px`, radius `5px`)** pada seluruh checkbox filter & form, menaikkan ketegasan ikon tombol (`stroke-width: 2`), serta mengadaptasi *best practice* micro-interaction dari Basalt: *tactile `:active` press*, smooth gradient sweep (`420ms`), dan **`window.AppButtons`** loading state morph anti double-click dengan lebar stabil (`REG-UI-020`).
+- **Pengujian & Dokumentasi:** Menambahkan `REG-UI-018` s/d `REG-UI-020` di `docs/design/03-ui-testing-and-regressions.md`, memperbarui `docs/design/02-ui-foundation-contract.md`, dan mengunci verifikasi nyata di Playwright `ui-foundation.spec.mjs`.
+
 ## [0.4.3] — 2026-12-04 (Sistem Modal, Dialog Penjelas 4-Tier, SweetAlert2 Dark/Light Terpadu & Toast Progress Bar)
 
 - **Fondasi Modal, Dialog & Notifikasi (`web/`):**

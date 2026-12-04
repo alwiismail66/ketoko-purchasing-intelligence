@@ -269,6 +269,16 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
             await expect(openDialog.locator('.ui-dialog-list li').first()).toBeVisible();
             await expect(openDialog.locator('.ui-dialog-note')).toBeVisible();
 
+            // REG-UI-018: Tombol close X memakai SVG presisi tepat di tengah kotak 32x32
+            const closeBtn = openDialog.locator('.ui-dialog-close');
+            const closeBox = await closeBtn.boundingBox();
+            const closeSvgBox = await closeBtn.locator('svg').boundingBox();
+            expect(closeSvgBox, 'Tombol close modal wajib memakai ikon SVG (bukan &times;)').not.toBeNull();
+            const dx = Math.abs((closeBox.x + closeBox.width / 2) - (closeSvgBox.x + closeSvgBox.width / 2));
+            const dy = Math.abs((closeBox.y + closeBox.height / 2) - (closeSvgBox.y + closeSvgBox.height / 2));
+            expect(dx, `Ikon X close harus rata tengah horizontal (dx=${dx})`).toBeLessThanOrEqual(1.5);
+            expect(dy, `Ikon X close harus rata tengah vertikal (dy=${dy})`).toBeLessThanOrEqual(1.5);
+
             await openDialog.locator('[data-ui-help-close]').first().click();
             await expect(openDialog).toHaveCount(0);
         }
@@ -301,7 +311,7 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
         expect(drawerBox?.width || 0).toBeGreaterThan(320);
 
         // Semua field kontrol di dalam grid drawer wajib 1 kolom vertikal (tidak saling tabrak & tidak keluar batas drawer)
-        const controlLocators = drawer.locator('#planning-filter-form .grid [data-ui-fms-trigger], #planning-filter-form .grid .ui-control');
+        const controlLocators = drawer.locator('#planning-filter-form .grid [data-ui-fms-trigger], #planning-filter-form .grid .ui-control, #planning-filter-form .grid .ts-wrapper.ui-tom-select .ts-control');
         const count = await controlLocators.count();
         expect(count).toBeGreaterThanOrEqual(5);
 
@@ -407,5 +417,41 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
         await expect(progressBar).toBeVisible();
         const barBox = await progressBar.boundingBox();
         expect(barBox?.height || 0, 'Toast wajib menampilkan timer progress bar terlihat').toBeGreaterThanOrEqual(2);
+    });
+
+    test('REG-UI-019 & REG-UI-020: Compact Custom Dropdown chevron berbalik 180° & tema Dark, Checkbox 18px, Ikon Button stroke 2 & Loading width stabil', async ({ page }) => {
+        await setAppearance(page, 'dark', 'tolerant');
+        await page.goto('/planning', { waitUntil: 'networkidle' });
+
+        // Buka Filter Panel inline
+        await page.locator('[data-ui-filter-panel] summary').first().click();
+
+        // REG-UI-019: Custom compact Tom Select di filter membuka dropdown bertema gelap + memutar chevron (.dropdown-active)
+        const compactTs = page.locator('.ts-wrapper.ui-tom-select.is-compact').first();
+        await expect(compactTs).toBeVisible();
+        await compactTs.locator('.ts-control').click();
+        await expect(compactTs).toHaveClass(/dropdown-active/);
+        const tsDropdown = compactTs.locator('.ts-dropdown');
+        await expect(tsDropdown).toBeVisible();
+        const ddBg = await tsDropdown.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(relativeLuminance(parseCssColor(ddBg)), 'Dropdown filter Dark Mode harus bertema gelap, bukan OS native').toBeLessThan(45);
+        await page.keyboard.press('Escape');
+
+        // REG-UI-020a: Checkbox .ui-checkbox ukuran 18x18px (bukan 13px native)
+        const cbBox = await page.locator('#planning-filter-form input.ui-checkbox').first().boundingBox();
+        expect(cbBox?.width || 0, 'Checkbox .ui-checkbox minimal 18px').toBeGreaterThanOrEqual(17);
+        expect(cbBox?.height || 0, 'Checkbox .ui-checkbox minimal 18px').toBeGreaterThanOrEqual(17);
+
+        // REG-UI-020b: Ikon di dalam .ui-btn stroke-width = 2 & AppButtons.setLoading menjaga lebar tombol
+        const applyBtn = page.locator('#planning-filter-form button[type="submit"].ui-btn');
+        const iconStroke = await applyBtn.locator('svg').evaluate((el) => getComputedStyle(el).strokeWidth);
+        expect(parseFloat(iconStroke), 'Ikon button harus tegas (stroke-width >= 2)').toBeGreaterThanOrEqual(2);
+
+        const beforeBox = await applyBtn.boundingBox();
+        await applyBtn.evaluate((el) => window.AppButtons.setLoading(el, true));
+        await expect(applyBtn).toHaveClass(/is-loading/);
+        const duringBox = await applyBtn.boundingBox();
+        expect(Math.abs(beforeBox.width - duringBox.width), 'Lebar tombol tidak boleh bergeser saat loading').toBeLessThanOrEqual(1);
+        await applyBtn.evaluate((el) => window.AppButtons.setLoading(el, false));
     });
 });

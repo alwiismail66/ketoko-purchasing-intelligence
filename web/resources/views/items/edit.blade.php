@@ -135,7 +135,7 @@
 
                     <div class="sm:col-span-2">
                         <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-subtle)] text-xs font-semibold cursor-pointer">
-                            <input type="checkbox" name="is_purchasable" value="1" @checked(old('is_purchasable', $e?->is_purchasable ?? true))>
+                            <input type="checkbox" name="is_purchasable" value="1" class="ui-checkbox" @checked(old('is_purchasable', $e?->is_purchasable ?? true))>
                             <span>Dapat Dibeli (Eligible masuk rekomendasi pembelian)</span>
                         </label>
                     </div>

@@ -40,7 +40,7 @@
                         Sistem tidak melakukan <em>auto-merge</em> (BRD-10). Jika ini benar-benar merek berbeda, centang konfirmasi di bawah:
                     </div>
                     <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                        <input type="checkbox" name="confirm_duplicate_distinct" value="1" class="rounded">
+                        <input type="checkbox" name="confirm_duplicate_distinct" value="1" class="ui-checkbox">
                         <span>Saya konfirmasi ini merek berbeda dan tetap ingin menyimpan</span>
                     </label>
                 </div>
@@ -54,15 +54,15 @@
             </div>
             <div class="flex flex-wrap gap-3 mt-1">
                 <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-subtle)] text-xs font-semibold cursor-pointer">
-                    <input type="checkbox" name="is_device_brand" value="1" @checked(old('is_device_brand', $brand->is_device_brand))>
+                    <input type="checkbox" name="is_device_brand" value="1" class="ui-checkbox" @checked(old('is_device_brand', $brand->is_device_brand))>
                     <span>Device Brand (Merek Perangkat / HP)</span>
                 </label>
                 <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-subtle)] text-xs font-semibold cursor-pointer">
-                    <input type="checkbox" name="is_product_brand" value="1" @checked(old('is_product_brand', $brand->is_product_brand))>
+                    <input type="checkbox" name="is_product_brand" value="1" class="ui-checkbox" @checked(old('is_product_brand', $brand->is_product_brand))>
                     <span>Product Brand (Merek Sparepart / Barang Fisik)</span>
                 </label>
                 <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-subtle)] text-xs font-semibold cursor-pointer">
-                    <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $brand->is_active ?? true))>
+                    <input type="checkbox" name="is_active" value="1" class="ui-checkbox" @checked(old('is_active', $brand->is_active ?? true))>
                     <span>Status Aktif (Tersedia untuk pemilihan baru)</span>
                 </label>
             </div>

@@ -23,7 +23,7 @@
                 </div>
                 <div>
                     <label for="b-context" class="ui-field-label">Konteks Peran</label>
-                    <select id="b-context" name="context" class="ui-control">
+                    <select id="b-context" name="context" data-tom-select="compact">
                         <option value="all" @selected($filters['context'] === 'all')>Semua Konteks</option>
                         <option value="device" @selected($filters['context'] === 'device')>Device Brand</option>
                         <option value="product" @selected($filters['context'] === 'product')>Product Brand</option>
@@ -32,7 +32,7 @@
                 </div>
                 <div>
                     <label for="b-status" class="ui-field-label">Status</label>
-                    <select id="b-status" name="status" class="ui-control">
+                    <select id="b-status" name="status" data-tom-select="compact">
                         <option value="active" @selected($filters['status'] === 'active')>Status: Aktif</option>
                         <option value="inactive" @selected($filters['status'] === 'inactive')>Status: Nonaktif</option>
                         <option value="all" @selected($filters['status'] === 'all')>Semua Status</option>

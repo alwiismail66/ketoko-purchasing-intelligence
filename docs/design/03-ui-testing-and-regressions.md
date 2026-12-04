@@ -63,7 +63,7 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 
 ---
 
-## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-017`)
+## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-020`)
 
 | ID & Tanggal | Gejala & Akar Masalah | Aturan Pencegahan | Penjaga Otomatis |
 | :--- | :--- | :--- | :--- |
@@ -84,3 +84,6 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 | **`REG-UI-015`** *(2026-12-04)* | `<dialog class="ui-help-dialog">` yang dirender di dalam `<td class="ui-col-num">` mewarisi `white-space: nowrap; text-align: right;` sehingga muncul scrollbar horizontal di dalam modal. | `.ui-help-dialog` wajib mereset `white-space: normal; text-align: left; overflow-wrap: anywhere;` dan memakai 4-tier content hierarchy (icon badge + subtitle + list + italic note + footer). | Playwright (`REG-UI-015` — `whiteSpace === 'normal'`, `textAlign === 'left'`, `scrollWidth <= clientWidth`) |
 | **`REG-UI-016`** *(2026-12-04)* | `Swal.fire()` mentah menampilkan popup putih menyilaukan di Dark Mode, memakai hex tombol hardcoded, dan belum memiliki toast auto-dismiss dengan timer progress bar. | Seluruh alert/konfirmasi/toast wajib lewat `window.AppDialogs` (`dialog`/`confirm`/`info`/`error`/`toast`) yang memakai CSS token Light/Dark + backdrop blur + `timerProgressBar: true` (*pause on hover*). | Playwright (`REG-UI-016` — luminance popup/toast Dark Mode < 45 & `.swal2-timer-progress-bar` visible) |
 | **`REG-UI-017`** *(2026-12-04)* | Tombol `+ Cart` di tab `Tanpa Group` & `Detail Group` memakai `variant="solid"` cyan menyala di setiap baris tabel (melanggar *Hierarchy by Scope*). | Seluruh tombol aksi baris tabel `<x-ui.row-action>` wajib `variant="soft"` / `outline` (dilarang `solid` berulang per baris). | Playwright (`REG-UI-017` — `.ui-data-table tbody [data-ui-action="solid"]` count === 0) |
+| **`REG-UI-018`** *(2026-12-04)* | Tombol close `×` di modal tampak agak turun dari titik tengah kotak `32×32px` karena memakai karakter teks `&times;`. | Semua tombol close `×` (modal info, popover aksi, SweetAlert2) wajib memakai SVG `<x-ui.icon name="close" />` di dalam `inline-flex` rata tengah. | Playwright (`REG-UI-018` — delta tengah horizontal & vertikal SVG ≤ `1.5px`) |
+| **`REG-UI-019`** *(2026-12-04)* | Dropdown filter native `<select>` menampilkan warna hover biru bawaan OS di Dark Mode dan tanda chevron `v` tidak berbalik saat dibuka. | Gunakan `data-tom-select="compact"` (non-searchable) pada filter dropdown agar chevron berputar `180°` (`.dropdown-active`) dan warna hover 100% mengikuti tema Dark/Light. | Playwright (`REG-UI-019` — `.dropdown-active` + luminance dropdown Dark Mode < 45) |
+| **`REG-UI-020`** *(2026-12-04)* | Checkbox bawaan browser terlalu kecil (`13px`), stroke ikon button sedikit tipis (`1.75`), dan tombol submit/async belum punya *tactile press* & *loading state*. | Gunakan `.ui-checkbox` (`18×18px`), `.ui-btn svg { stroke-width: 2 }`, tactile `:active` press, dan `window.AppButtons` loading spinner tanpa menggeser lebar tombol. | Playwright (`REG-UI-020` — checkbox ≥ `17px`, icon stroke ≥ `2`, lebar loading stabil ≤ `1px`) |

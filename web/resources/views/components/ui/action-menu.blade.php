@@ -15,7 +15,9 @@
     <div class="ui-action-popover" data-ui-action-menu hidden>
         <div class="ui-action-heading">
             <strong>{{ $heading ?? $label }}</strong>
-            <button type="button" data-close-row-actions aria-label="{{ $closeLabel }}">&times;</button>
+            <button type="button" data-close-row-actions aria-label="{{ $closeLabel }}">
+                <x-ui.icon name="close" />
+            </button>
         </div>
         <ul>{{ $slot }}</ul>
     </div>

@@ -151,7 +151,8 @@
                                                  itemName: @js($sku['name']),
                                                  needGroupId: {{ $groupData['group_id'] }},
                                                  expectedAutoQty: {{ $sku['auto_qty'] }},
-                                                 isCrossGroup: false
+                                                 isCrossGroup: false,
+                                                 buttonEl: this
                                              })">
                                 Cart
                             </x-ui.row-action>
@@ -204,7 +205,8 @@
                                                  needGroupId: {{ $groupData['group_id'] }},
                                                  expectedAutoQty: {{ $groupData['masih_kurang'] }},
                                                  isCrossGroup: true,
-                                                 inputId: 'qty-input-cross-{{ $cand->id }}'
+                                                 inputId: 'qty-input-cross-{{ $cand->id }}',
+                                                 buttonEl: this
                                              })">
                                 Add Lintas Group
                             </x-ui.row-action>
@@ -255,7 +257,9 @@
     async function submitAddToCart(opts, extra = {}) {
         const inputId = opts.inputId || ('qty-input-' + opts.itemId);
         const qty = parseInt(document.getElementById(inputId)?.value || '0', 10) || 0;
+        const triggerBtn = opts.buttonEl || null;
         if (qty <= 0) {
+            window.AppButtons.flashError(triggerBtn);
             window.AppDialogs.info({
                 title: 'Qty Belum Diisi',
                 text: 'Masukkan Qty minimal 1 sebelum menambahkan SKU ke Cart.',
@@ -263,31 +267,42 @@
             return;
         }
 
-        const res = await fetch(PLANNING_CONTEXT.storeUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': PLANNING_CONTEXT.csrf,
-            },
-            body: JSON.stringify({
-                fulfilling_item_id: opts.itemId,
-                need_group_id: opts.needGroupId,
-                qty: qty,
-                branches: PLANNING_CONTEXT.branches,
-                period_days: PLANNING_CONTEXT.periodDays,
-                expected_auto_qty: opts.expectedAutoQty,
-                expected_stock_batch_id: PLANNING_CONTEXT.stockBatchId,
-                is_cross_group: opts.isCrossGroup,
-                ...extra,
-            }),
-        });
+        window.AppButtons.setLoading(triggerBtn, true);
+        let res;
+        let data;
+        try {
+            res = await fetch(PLANNING_CONTEXT.storeUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': PLANNING_CONTEXT.csrf,
+                },
+                body: JSON.stringify({
+                    fulfilling_item_id: opts.itemId,
+                    need_group_id: opts.needGroupId,
+                    qty: qty,
+                    branches: PLANNING_CONTEXT.branches,
+                    period_days: PLANNING_CONTEXT.periodDays,
+                    expected_auto_qty: opts.expectedAutoQty,
+                    expected_stock_batch_id: PLANNING_CONTEXT.stockBatchId,
+                    is_cross_group: opts.isCrossGroup,
+                    ...extra,
+                }),
+            });
+            data = await res.json();
+        } catch (err) {
+            window.AppButtons.flashError(triggerBtn);
+            window.AppDialogs.error({ title: 'Koneksi Terputus', text: 'Gagal menghubungi server saat menyimpan ke Cart.' });
+            return;
+        }
 
-        const data = await res.json();
         if (res.ok && data.status === 'ok') {
+            window.AppButtons.flashSuccess(triggerBtn);
             window.location.reload();
             return;
         }
+        window.AppButtons.setLoading(triggerBtn, false);
 
         if (data.status === 'stale') {
             const choice = await window.AppDialogs.dialog({
