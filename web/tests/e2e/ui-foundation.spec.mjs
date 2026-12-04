@@ -16,6 +16,17 @@ function parseCssColor(raw) {
         };
     }
 
+    const oklab = raw.match(/oklab\(\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/i);
+    if (oklab) {
+        const l = Math.max(0, Math.min(1, parseFloat(oklab[1]))) * 255;
+        return {
+            r: l,
+            g: l,
+            b: l,
+            a: oklab[4] !== undefined ? parseFloat(oklab[4]) : 1,
+        };
+    }
+
     const rgb = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/i);
     if (rgb) {
         return {
@@ -417,16 +428,36 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
         await expect(progressBar).toBeVisible();
         const barBox = await progressBar.boundingBox();
         expect(barBox?.height || 0, 'Toast wajib menampilkan timer progress bar terlihat').toBeGreaterThanOrEqual(2);
+
+        // REG-UI-022: Warna ikon sukses SweetAlert2 wajib sama persis dengan token progress bar (--ui-success), bukan #a5dc86 bawaan Swal
+        const toastColors = await toastPopup.evaluate((el) => {
+            const line = el.querySelector('.swal2-success-line-tip');
+            const bar = el.querySelector('.swal2-timer-progress-bar');
+            return {
+                iconLineBg: line ? getComputedStyle(line).backgroundColor : null,
+                progressBarBg: bar ? getComputedStyle(bar).backgroundColor : null,
+            };
+        });
+        expect(toastColors.iconLineBg, 'Ikon sukses Swal wajib memakai warna token --ui-success yang sama dengan progress bar (REG-UI-022)').toBe(toastColors.progressBarBg);
     });
 
-    test('REG-UI-019 & REG-UI-020: Compact Custom Dropdown chevron berbalik 180° & tema Dark, Checkbox 18px, Ikon Button stroke 2 & Loading width stabil', async ({ page }) => {
+    test('REG-UI-019, REG-UI-020 & REG-UI-021: Compact Dropdown selected vs hover terpisah, Topbar Cart lega, Checkbox 18px, Ikon Button stroke 2 & Loading width stabil', async ({ page }) => {
         await setAppearance(page, 'dark', 'tolerant');
         await page.goto('/planning', { waitUntil: 'networkidle' });
+
+        // REG-UI-021b: Topbar Cart pill memiliki jarak lega (>= 6px) dari teks "Cart"
+        const cartInner = page.locator('.app-topbar-cart-inner');
+        const cartLabelBox = await cartInner.locator('> span').first().boundingBox();
+        const cartBadgeBox = await cartInner.locator('.app-topbar-cart-badge').boundingBox();
+        expect(
+            cartBadgeBox.x - (cartLabelBox.x + cartLabelBox.width),
+            'Badge Cart di Topbar wajib punya gap >= 6px dari teks Cart (REG-UI-021)'
+        ).toBeGreaterThanOrEqual(6);
 
         // Buka Filter Panel inline
         await page.locator('[data-ui-filter-panel] summary').first().click();
 
-        // REG-UI-019: Custom compact Tom Select di filter membuka dropdown bertema gelap + memutar chevron (.dropdown-active)
+        // REG-UI-019 & REG-UI-021a: Custom compact Tom Select di filter membuka dropdown bertema gelap + memutar chevron + selected vs hover berbeda warna
         const compactTs = page.locator('.ts-wrapper.ui-tom-select.is-compact').first();
         await expect(compactTs).toBeVisible();
         await compactTs.locator('.ts-control').click();
@@ -435,6 +466,24 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
         await expect(tsDropdown).toBeVisible();
         const ddBg = await tsDropdown.evaluate((el) => getComputedStyle(el).backgroundColor);
         expect(relativeLuminance(parseCssColor(ddBg)), 'Dropdown filter Dark Mode harus bertema gelap, bukan OS native').toBeLessThan(45);
+
+        const nonSelectedOpt = tsDropdown.locator('.option:not(.selected)').first();
+        await nonSelectedOpt.hover();
+        await page.waitForTimeout(160);
+        const optStyles = await tsDropdown.evaluate((el) => {
+            const sel = el.querySelector('.option.selected');
+            const hov = el.querySelector('.option.active:not(.selected)');
+            return {
+                selBg: sel ? getComputedStyle(sel).backgroundColor : null,
+                selBorder: sel ? getComputedStyle(sel).borderTopColor : null,
+                hovBg: hov ? getComputedStyle(hov).backgroundColor : null,
+            };
+        });
+        expect(optStyles.hovBg, 'Warna hover opsi dropdown harus berbeda dari warna opsi terpilih agar tidak menyatu (REG-UI-021)').not.toBe(optStyles.selBg);
+        expect(
+            parseCssColor(optStyles.selBorder).a,
+            `Opsi terpilih wajib punya border pemisah halus (got selBorder=${optStyles.selBorder}, selBg=${optStyles.selBg}, hovBg=${optStyles.hovBg})`
+        ).toBeGreaterThan(0.1);
         await page.keyboard.press('Escape');
 
         // REG-UI-020a: Checkbox .ui-checkbox ukuran 18x18px (bukan 13px native)

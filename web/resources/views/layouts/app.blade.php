@@ -124,7 +124,7 @@
             @if(isset($analysis['freshness']['stock_imported_at']) && $analysis['freshness']['stock_imported_at'])
                 <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border border-[var(--ui-border)] bg-[var(--ui-subtle)] text-[var(--ui-muted)]"
                       title="Waktu snapshot stok terakhir dari Ketoko">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span class="w-2 h-2 rounded-full bg-[var(--ui-success)]"></span>
                     <span>Stok: {{ $analysis['freshness']['stock_imported_at']->format('d M H:i') }}</span>
                 </span>
             @endif
@@ -160,9 +160,12 @@
             </div>
 
             <x-ui.button :href="route('planning.cart.index')" variant="outline" tone="neutral" size="compact" icon="cart"
+                         class="app-topbar-cart-btn"
                          title="Buka Daftar Rencana / Cart">
-                <span>Cart</span>
-                <span class="ui-fms-count">{{ $activeCartCount ?? 0 }} · {{ $activeCartQty ?? 0 }} pcs</span>
+                <span class="app-topbar-cart-inner">
+                    <span>Cart</span>
+                    <span class="app-topbar-cart-badge">{{ $activeCartCount ?? 0 }} · {{ $activeCartQty ?? 0 }} pcs</span>
+                </span>
             </x-ui.button>
         </div>
     </header>

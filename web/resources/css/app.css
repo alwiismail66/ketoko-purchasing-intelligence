@@ -1258,8 +1258,11 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-popup {
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast), color var(--ui-motion-fast);
+    user-select: none;
+    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast), color var(--ui-motion-fast), transform 110ms ease;
 }
+.ui-swal-btn:active { transform: translateY(1px) scale(0.985); }
+.ui-swal-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 26%, transparent); }
 .ui-swal-btn--primary {
     background: var(--ui-primary);
     border-color: var(--ui-primary);
@@ -1294,8 +1297,18 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-popup {
     box-shadow: 0 12px 32px rgb(2 6 19 / 20%);
     overflow: hidden;
 }
+.swal2-popup.ui-swal-toast.ui-swal-toast--success { border-color: color-mix(in srgb, var(--ui-success) 34%, var(--ui-border-strong)); }
+.swal2-popup.ui-swal-toast.ui-swal-toast--warning { border-color: color-mix(in srgb, var(--ui-warning) 34%, var(--ui-border-strong)); }
+.swal2-popup.ui-swal-toast.ui-swal-toast--error { border-color: color-mix(in srgb, var(--ui-danger) 36%, var(--ui-border-strong)); }
+.swal2-popup.ui-swal-toast.ui-swal-toast--info { border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border-strong)); }
 html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 14px 36px rgb(2 6 19 / 52%);
+}
+.swal2-popup.ui-swal-toast .swal2-icon {
+    width: 1.65em !important;
+    height: 1.65em !important;
+    min-width: 1.65em !important;
+    margin: 0 0.7em 0 0 !important;
 }
 .swal2-popup.ui-swal-toast .swal2-title {
     font-size: 13.5px !important;
@@ -1315,6 +1328,57 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
 .swal2-popup.ui-swal-toast.ui-swal-toast--success .swal2-timer-progress-bar { background: var(--ui-success); }
 .swal2-popup.ui-swal-toast.ui-swal-toast--warning .swal2-timer-progress-bar { background: var(--ui-warning); }
 .swal2-popup.ui-swal-toast.ui-swal-toast--error .swal2-timer-progress-bar { background: var(--ui-danger); }
+
+/* SweetAlert2 Semantic Icons — 100% Design Token Palette (eliminates default #a5dc86 / #f8bb86 / #f27474 / #3fc3ee leaks) */
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success {
+    border-color: var(--ui-success) !important;
+    color: var(--ui-success) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success .swal2-success-ring {
+    border-color: color-mix(in srgb, var(--ui-success) 32%, transparent) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success [class^="swal2-success-line"] {
+    background-color: var(--ui-success) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success .swal2-success-circular-line-left,
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success .swal2-success-circular-line-right,
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-success .swal2-success-fix {
+    background-color: transparent !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-warning {
+    border-color: color-mix(in srgb, var(--ui-warning) 55%, transparent) !important;
+    color: var(--ui-warning) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-error {
+    border-color: color-mix(in srgb, var(--ui-danger) 55%, transparent) !important;
+    color: var(--ui-danger) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-error [class^="swal2-x-mark-line"] {
+    background-color: var(--ui-danger) !important;
+}
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-info,
+.swal2-popup:is(.ui-swal-popup, .ui-swal-toast) .swal2-icon.swal2-question {
+    border-color: color-mix(in srgb, var(--ui-primary) 50%, transparent) !important;
+    color: var(--ui-primary) !important;
+}
+
+/* Topbar Cart Pill Optical Spacing (REG-UI-021) */
+.app-topbar-cart-btn { padding: 4px 7px 4px 11px !important; }
+.app-topbar-cart-inner { display: inline-flex; align-items: center; gap: 8px; }
+.app-topbar-cart-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--ui-selected);
+    border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
+    color: var(--ui-primary);
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
 
 /* Custom 18px Checkbox (.ui-checkbox — clear, touch-friendly, WCAG Light & Dark contrast) */
 .ui-checkbox,
@@ -1447,26 +1511,39 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
     border-color: var(--ui-primary);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 22%, transparent);
 }
-.ts-wrapper.ui-tom-select .ts-dropdown .ts-dropdown-content { max-height: 240px; scrollbar-width: thin; }
+.ts-wrapper.ui-tom-select .ts-dropdown .ts-dropdown-content {
+    display: grid;
+    gap: 3px;
+    max-height: 240px;
+    scrollbar-width: thin;
+}
 .ts-wrapper.ui-tom-select .ts-dropdown .option {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 38px;
-    padding: 8px 12px;
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 1px solid transparent;
     border-radius: 7px;
     font-size: 13.5px;
     color: var(--ui-text);
+    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.active {
-    background: var(--ui-selected);
+    background: var(--ui-subtle);
+    border-color: var(--ui-border);
     color: var(--ui-text);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.selected {
     background: var(--ui-selected);
+    border-color: color-mix(in srgb, var(--ui-primary) 34%, transparent);
     color: var(--ui-text);
     font-weight: 600;
+}
+.ts-wrapper.ui-tom-select .ts-dropdown .option.selected.active {
+    background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-selected));
+    border-color: color-mix(in srgb, var(--ui-primary) 48%, transparent);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.selected::after {
     content: '\2713';
@@ -1561,7 +1638,13 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
 }
 .ui-chip button svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
 .ui-chip button:hover,
-.ui-chip button:focus-visible { background: #ef4444; border-color: #f87171; color: #fff; box-shadow: 0 0 0 2px rgb(239 68 68 / 35%); outline: none; }
+.ui-chip button:focus-visible {
+    background: var(--palette-crimson-600);
+    border-color: var(--palette-crimson-300);
+    color: #fff;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--palette-crimson-600) 35%, transparent);
+    outline: none;
+}
 .ui-chip-dropdown {
     position: absolute;
     left: 0;
@@ -1718,13 +1801,20 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
     align-items: center;
     gap: 8px;
     padding: 7px 9px;
+    border: 1px solid transparent;
     border-radius: 7px;
     font-size: 12.5px;
     color: var(--ui-text);
     cursor: pointer;
     margin: 0;
+    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast);
 }
-.ui-fms-option:hover { background: var(--ui-selected); }
+.ui-fms-option:hover { background: var(--ui-subtle); border-color: var(--ui-border); }
+.ui-fms-option:has(input:checked) {
+    background: var(--ui-selected);
+    border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
+    font-weight: 600;
+}
 .ui-fms-option[hidden] { display: none; }
 .ui-fms-empty { margin: 4px 8px; font-size: 12px; color: var(--ui-muted); }
 

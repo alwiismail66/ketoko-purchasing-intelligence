@@ -63,7 +63,7 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 
 ---
 
-## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-020`)
+## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-022`)
 
 | ID & Tanggal | Gejala & Akar Masalah | Aturan Pencegahan | Penjaga Otomatis |
 | :--- | :--- | :--- | :--- |
@@ -87,3 +87,5 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 | **`REG-UI-018`** *(2026-12-04)* | Tombol close `×` di modal tampak agak turun dari titik tengah kotak `32×32px` karena memakai karakter teks `&times;`. | Semua tombol close `×` (modal info, popover aksi, SweetAlert2) wajib memakai SVG `<x-ui.icon name="close" />` di dalam `inline-flex` rata tengah. | Playwright (`REG-UI-018` — delta tengah horizontal & vertikal SVG ≤ `1.5px`) |
 | **`REG-UI-019`** *(2026-12-04)* | Dropdown filter native `<select>` menampilkan warna hover biru bawaan OS di Dark Mode dan tanda chevron `v` tidak berbalik saat dibuka. | Gunakan `data-tom-select="compact"` (non-searchable) pada filter dropdown agar chevron berputar `180°` (`.dropdown-active`) dan warna hover 100% mengikuti tema Dark/Light. | Playwright (`REG-UI-019` — `.dropdown-active` + luminance dropdown Dark Mode < 45) |
 | **`REG-UI-020`** *(2026-12-04)* | Checkbox bawaan browser terlalu kecil (`13px`), stroke ikon button sedikit tipis (`1.75`), dan tombol submit/async belum punya *tactile press* & *loading state*. | Gunakan `.ui-checkbox` (`18×18px`), `.ui-btn svg { stroke-width: 2 }`, tactile `:active` press, dan `window.AppButtons` loading spinner tanpa menggeser lebar tombol. | Playwright (`REG-UI-020` — checkbox ≥ `17px`, icon stroke ≥ `2`, lebar loading stabil ≤ `1px`) |
+| **`REG-UI-021`** *(2026-12-04)* | Opsi dropdown terpilih dan opsi yang di-hover memakai background sama (`--ui-selected`) tanpa jarak sehingga menyatu; badge pill `Cart` di Topbar menempel mepet ke teks `Cart`. | Pisahkan dropdown `selected` (`--ui-selected` + border halus + `gap: 3px`) vs `hover` (`--ui-subtle`), dan pakai `.app-topbar-cart-inner` (`gap: 8px`) + *optical padding* tombol. | Playwright (`REG-UI-021` — `hovBg !== selBg`, border alpha > `0.1`, gap badge Cart ≥ `6px`) |
+| **`REG-UI-022`** *(2026-12-04)* | Ikon sukses/warning/error/info bawaan SweetAlert2 (`#a5dc86`, dll.), titik `bg-emerald-500` Topbar, dan hover `#ef4444` chip masih memakai warna default non-token. | Override penuh seluruh `.swal2-icon` (modal & toast) serta ganti warna non-token dengan `--ui-success`, `--ui-warning`, `--ui-danger`, `--ui-primary`, `--palette-crimson-*`. | Playwright (`REG-UI-022` — `swal2-success-line-tip` === `swal2-timer-progress-bar`) |

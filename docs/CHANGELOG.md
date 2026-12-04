@@ -2,6 +2,14 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.5] — 2026-12-04 (Penyelarasan Penuh Token Warna SweetAlert2, Pemisahan Selected vs Hover Dropdown & Spacing Topbar Cart)
+
+- **Audit & Pembersihan Kebocoran Warna Library (`web/`):**
+  - Meng-override penuh seluruh ikon semantik SweetAlert2 (`success`, `warning`, `error`, `info`, `question`) pada Modal & Toast ke design tokens resmi (`--ui-success`, `--ui-warning`, `--ui-danger`, `--ui-primary`), menata ukuran ikon Toast (`1.65em`), serta menambah border halus bernuansa tone (`REG-UI-022`).
+  - Memisahkan state dropdown **terpilih** (`--ui-selected` + border halus + `gap: 3px`) dari state **hover** (`--ui-subtle`) pada Tom Select & `<x-ui.filter-multi-select>`, serta memperbaiki *optical spacing* tombol `Cart` di Topbar (`gap: 8px`, `padding: 4px 7px 4px 11px`) (`REG-UI-021`).
+  - Mengganti sisa warna non-token (`bg-emerald-500` di Topbar status stok dan `#ef4444`/`#f87171` pada `.ui-chip button:hover`) ke CSS design tokens resmi.
+- **Pengujian & Dokumentasi:** Menambahkan `REG-UI-021` & `REG-UI-022` di `docs/design/03-ui-testing-and-regressions.md`, memperbarui `docs/design/02-ui-foundation-contract.md`, dan mengunci verifikasi nyata di Playwright `ui-foundation.spec.mjs`.
+
 ## [0.4.4] — 2026-12-04 (Presisi Close SVG, Custom Compact Dropdown 180°, Checkbox 18px & Button Micro-Interactions ala Basalt)
 
 - **Presisi Kontrol & Interaksi (`web/`):**
