@@ -294,12 +294,19 @@ html[data-app-palette="ocean"] .app-brand-mark {
 .app-shell-navigation a svg { width: 18px; height: 18px; flex-shrink: 0; }
 .app-nav-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-nav-badge {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 1px 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--brand-bright);
     color: var(--palette-raven-950);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 
 .app-shell-sidebar-footer {
@@ -1297,18 +1304,47 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-popup {
     box-shadow: 0 12px 32px rgb(2 6 19 / 20%);
     overflow: hidden;
 }
-.swal2-popup.ui-swal-toast.ui-swal-toast--success { border-color: color-mix(in srgb, var(--ui-success) 34%, var(--ui-border-strong)); }
-.swal2-popup.ui-swal-toast.ui-swal-toast--warning { border-color: color-mix(in srgb, var(--ui-warning) 34%, var(--ui-border-strong)); }
-.swal2-popup.ui-swal-toast.ui-swal-toast--error { border-color: color-mix(in srgb, var(--ui-danger) 36%, var(--ui-border-strong)); }
-.swal2-popup.ui-swal-toast.ui-swal-toast--info { border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border-strong)); }
 html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 14px 36px rgb(2 6 19 / 52%);
 }
 .swal2-popup.ui-swal-toast .swal2-icon {
-    width: 1.65em !important;
-    height: 1.65em !important;
-    min-width: 1.65em !important;
-    margin: 0 0.7em 0 0 !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    margin: 0 11px 0 0 !important;
+    border: 0 !important;
+    border-radius: 9px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+}
+.swal2-popup.ui-swal-toast .swal2-icon .swal2-icon-content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem !important;
+    line-height: 1;
+}
+.swal2-popup.ui-swal-toast .swal2-icon svg { width: 16px; height: 16px; stroke-width: 2.2; display: block; }
+.swal2-popup.ui-swal-toast.ui-swal-toast--success .swal2-icon {
+    background: var(--ui-status-success-bg) !important;
+    color: var(--ui-success) !important;
+    border: 1px solid color-mix(in srgb, var(--ui-success) 26%, transparent) !important;
+}
+.swal2-popup.ui-swal-toast.ui-swal-toast--warning .swal2-icon {
+    background: var(--ui-status-warning-bg) !important;
+    color: var(--ui-warning) !important;
+    border: 1px solid color-mix(in srgb, var(--ui-warning) 26%, transparent) !important;
+}
+.swal2-popup.ui-swal-toast.ui-swal-toast--error .swal2-icon {
+    background: var(--ui-status-danger-bg) !important;
+    color: var(--ui-danger) !important;
+    border: 1px solid color-mix(in srgb, var(--ui-danger) 28%, transparent) !important;
+}
+.swal2-popup.ui-swal-toast.ui-swal-toast--info .swal2-icon {
+    background: var(--ui-status-info-bg) !important;
+    color: var(--ui-primary) !important;
+    border: 1px solid color-mix(in srgb, var(--ui-primary) 26%, transparent) !important;
 }
 .swal2-popup.ui-swal-toast .swal2-title {
     font-size: 13.5px !important;
@@ -1531,19 +1567,19 @@ html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
     transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.active {
-    background: var(--ui-subtle);
-    border-color: var(--ui-border);
+    background: color-mix(in srgb, var(--ui-primary) 13%, var(--ui-subtle));
+    border-color: color-mix(in srgb, var(--ui-primary) 26%, var(--ui-border));
     color: var(--ui-text);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.selected {
     background: var(--ui-selected);
-    border-color: color-mix(in srgb, var(--ui-primary) 34%, transparent);
+    border-color: color-mix(in srgb, var(--ui-primary) 52%, transparent);
     color: var(--ui-text);
     font-weight: 600;
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.selected.active {
-    background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-selected));
-    border-color: color-mix(in srgb, var(--ui-primary) 48%, transparent);
+    background: color-mix(in srgb, var(--ui-primary) 18%, var(--ui-selected));
+    border-color: color-mix(in srgb, var(--ui-primary) 64%, transparent);
 }
 .ts-wrapper.ui-tom-select .ts-dropdown .option.selected::after {
     content: '\2713';
