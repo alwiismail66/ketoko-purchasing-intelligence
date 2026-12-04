@@ -248,7 +248,28 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
             await pill.click();
             const openDialog = page.locator('dialog.ui-help-dialog[open]');
             await expect(openDialog).toBeVisible();
-            await openDialog.locator('[data-ui-help-close]').click();
+
+            // REG-UI-015: Dialog di dalam <td class="ui-col-num"> dilarang mewarisi nowrap/right-align atau memunculkan horizontal scrollbar
+            const dialogMetrics = await openDialog.evaluate((el) => {
+                const cs = getComputedStyle(el);
+                return {
+                    scrollWidth: el.scrollWidth,
+                    clientWidth: el.clientWidth,
+                    whiteSpace: cs.whiteSpace,
+                    textAlign: cs.textAlign,
+                };
+            });
+            expect(dialogMetrics.whiteSpace, 'Dialog info wajib white-space: normal (REG-UI-015)').toBe('normal');
+            expect(dialogMetrics.textAlign, 'Dialog info wajib text-align: left (REG-UI-015)').toBe('left');
+            expect(
+                dialogMetrics.scrollWidth,
+                `Dialog info tidak boleh punya scrollbar horizontal (${dialogMetrics.scrollWidth} > ${dialogMetrics.clientWidth})`
+            ).toBeLessThanOrEqual(dialogMetrics.clientWidth + 1);
+            await expect(openDialog.locator('.ui-dialog-icon-badge')).toBeVisible();
+            await expect(openDialog.locator('.ui-dialog-list li').first()).toBeVisible();
+            await expect(openDialog.locator('.ui-dialog-note')).toBeVisible();
+
+            await openDialog.locator('[data-ui-help-close]').first().click();
             await expect(openDialog).toHaveCount(0);
         }
 
@@ -343,5 +364,48 @@ test.describe('Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata', () => {
             await popover.locator('[data-close-row-actions]').click();
             await expect(page.locator('[data-ui-action-menu]:popover-open')).toHaveCount(0);
         }
+    });
+
+    test('REG-UI-016 & REG-UI-017: SweetAlert2 Dark Mode, Toast Timer Progress Bar & Tab Tanpa Group tanpa tombol solid berulang', async ({ page }) => {
+        await setAppearance(page, 'dark', 'tolerant');
+        await page.goto('/planning?tab=non_group', { waitUntil: 'networkidle' });
+
+        // REG-UI-017: Baris tabel Tanpa Group wajib memakai soft primary (bukan solid primary berulang)
+        await expect(page.locator('.ui-data-table tbody [data-ui-action="solid"]')).toHaveCount(0);
+
+        // REG-UI-016a: AppDialogs.info di Dark Mode wajib memakai surface gelap (bukan popup putih bawaan SweetAlert2)
+        await page.evaluate(() => {
+            window.AppDialogs.info({
+                title: 'Verifikasi Modal Dark Mode',
+                text: 'Memastikan tema SweetAlert2 otomatis gelap & konsisten.',
+            });
+        });
+        const swalPopup = page.locator('.swal2-popup.ui-swal-popup');
+        await expect(swalPopup).toBeVisible();
+        const swalBg = await swalPopup.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(
+            relativeLuminance(parseCssColor(swalBg)),
+            `SweetAlert2 popup di Dark Mode harus gelap (bukan putih): ${swalBg}`
+        ).toBeLessThan(45);
+        await swalPopup.locator('.ui-swal-close').click();
+        await expect(swalPopup).toBeHidden();
+
+        // REG-UI-016b: AppDialogs.toast wajib menampilkan progress bar menyusut & background gelap di Dark Mode
+        await page.evaluate(() => {
+            window.AppDialogs.toast({
+                title: 'Berhasil Disimpan',
+                text: 'Item ditambahkan ke Cart.',
+                icon: 'success',
+                timer: 3500,
+            });
+        });
+        const toastPopup = page.locator('.swal2-popup.ui-swal-toast');
+        await expect(toastPopup).toBeVisible();
+        const toastBg = await toastPopup.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(relativeLuminance(parseCssColor(toastBg)), 'Toast Dark Mode harus gelap').toBeLessThan(45);
+        const progressBar = toastPopup.locator('.swal2-timer-progress-bar');
+        await expect(progressBar).toBeVisible();
+        const barBox = await progressBar.boundingBox();
+        expect(barBox?.height || 0, 'Toast wajib menampilkan timer progress bar terlihat').toBeGreaterThanOrEqual(2);
     });
 });

@@ -171,9 +171,8 @@
     <div class="app-shell-body">
         <main class="app-shell-content">
             @if(session('success'))
-                <div class="ui-notice ui-notice--success mb-4">
-                    <x-ui.icon name="check" class="w-4 h-4 mt-0.5 shrink-0" />
-                    <span>{{ session('success') }}</span>
+                <div data-ui-flash-toast data-toast-icon="success" data-toast-title="Berhasil" data-toast-text="{{ session('success') }}" class="sr-only">
+                    {{ session('success') }}
                 </div>
             @endif
             @if($errors->any())
@@ -209,7 +208,7 @@
     </aside>
 
     {{-- Global Command Palette (Ctrl+K) --}}
-    <div id="cmd-palette-modal" class="fixed inset-0 z-[1060] hidden items-start justify-center bg-slate-950/55 pt-20 p-4" data-close-cmd>
+    <div id="cmd-palette-modal" class="fixed inset-0 z-[1060] hidden items-start justify-center bg-slate-950/55 backdrop-blur-[6px] pt-20 p-4" data-close-cmd>
         <div class="w-full max-w-lg rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] shadow-2xl overflow-hidden" @click.stop>
             <div class="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--ui-border)]">
                 <x-ui.icon name="search" class="w-4 h-4 text-[var(--ui-muted)]" />

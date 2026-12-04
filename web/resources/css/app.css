@@ -908,7 +908,7 @@ html[data-app-mode="dark"] select.ui-control {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23d0d4dc' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
 }
 
-/* Info Help (?) Button & Dialog (<x-ui.info-help>) */
+/* Info Help (?) Button & Structured Native <dialog> (<x-ui.info-help> — REG-UI-015) */
 .ui-info-help-btn {
     display: inline-flex;
     align-items: center;
@@ -929,21 +929,334 @@ html[data-app-mode="dark"] select.ui-control {
 }
 .ui-info-help-btn:hover,
 .ui-info-help-btn:focus-visible { border-color: var(--ui-primary); color: var(--ui-primary); background: var(--ui-selected); outline: none; }
+
+@keyframes uiDialogIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .ui-help-dialog {
-    max-width: min(440px, calc(100vw - 32px));
+    --dialog-accent: var(--ui-primary);
+    --dialog-icon-bg: var(--ui-status-info-bg);
+    --dialog-icon-fg: var(--ui-status-info-fg);
+    max-width: min(460px, calc(100vw - 32px));
     width: 100%;
     margin: auto;
-    padding: 18px 20px;
+    padding: 0;
     border: 1px solid var(--ui-border-strong);
     border-radius: 14px;
     background: var(--ui-surface);
     color: var(--ui-text);
-    box-shadow: 0 20px 60px rgb(2 6 19 / 32%);
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgb(2 6 19 / 18%), 0 4px 14px rgb(2 6 19 / 8%);
 }
-.ui-help-dialog::backdrop { background: rgb(15 22 41 / 48%); }
-.ui-help-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.ui-help-dialog-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--ui-text); }
-.ui-help-dialog-body { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ui-muted); }
+.ui-help-dialog[open] {
+    animation: uiDialogIn 160ms var(--ui-motion-easing);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui-help-dialog[open] { animation: none; }
+}
+html[data-app-mode="dark"] .ui-help-dialog {
+    border-color: color-mix(in srgb, var(--dialog-accent) 34%, var(--ui-border-strong));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 14%),
+        0 24px 60px rgb(2 6 19 / 58%),
+        0 0 24px color-mix(in srgb, var(--dialog-accent) 14%, transparent);
+}
+.ui-help-dialog--warn {
+    --dialog-accent: var(--ui-warning);
+    --dialog-icon-bg: var(--ui-status-warning-bg);
+    --dialog-icon-fg: var(--ui-status-warning-fg);
+}
+.ui-help-dialog--danger {
+    --dialog-accent: var(--ui-danger);
+    --dialog-icon-bg: var(--ui-status-danger-bg);
+    --dialog-icon-fg: var(--ui-status-danger-fg);
+}
+.ui-help-dialog--success {
+    --dialog-accent: var(--ui-success);
+    --dialog-icon-bg: var(--ui-status-success-bg);
+    --dialog-icon-fg: var(--ui-status-success-fg);
+}
+.ui-help-dialog--neutral {
+    --dialog-accent: var(--ui-border-strong);
+    --dialog-icon-bg: var(--ui-subtle);
+    --dialog-icon-fg: var(--ui-muted);
+}
+.ui-help-dialog::backdrop {
+    background: rgb(2 6 19 / 56%);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+.ui-help-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--ui-border);
+}
+.ui-help-dialog-identity {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+}
+.ui-dialog-icon-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--dialog-icon-bg);
+    color: var(--dialog-icon-fg);
+    border: 1px solid color-mix(in srgb, var(--dialog-icon-fg) 22%, transparent);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+.ui-dialog-icon-badge svg { width: 17px; height: 17px; }
+.ui-help-dialog-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--ui-text);
+}
+.ui-dialog-subtitle {
+    margin: 2px 0 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ui-muted);
+    line-height: 1.4;
+}
+.ui-dialog-close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ui-muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--ui-motion-fast), color var(--ui-motion-fast), border-color var(--ui-motion-fast);
+}
+.ui-dialog-close:hover,
+.ui-dialog-close:focus-visible {
+    background: var(--ui-subtle);
+    color: var(--ui-text);
+    border-color: var(--ui-border);
+    outline: none;
+}
+.ui-help-dialog-content {
+    padding: 16px 18px;
+    display: grid;
+    gap: 12px;
+    max-height: min(62dvh, 460px);
+    overflow-y: auto;
+}
+.ui-help-dialog-body {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ui-text);
+}
+.ui-dialog-list {
+    margin: 0;
+    padding: 10px 12px;
+    list-style: none;
+    border-radius: 10px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-subtle);
+    display: grid;
+    gap: 7px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ui-text);
+}
+.ui-dialog-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.ui-dialog-list li::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dialog-icon-fg, var(--ui-primary));
+    margin-top: 7px;
+    flex-shrink: 0;
+}
+.ui-dialog-kv {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-subtle);
+    font-size: 13px;
+    text-align: left;
+}
+.ui-dialog-kv-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+.ui-dialog-kv-label { color: var(--ui-muted); font-size: 12.5px; }
+.ui-dialog-kv-value { color: var(--ui-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui-dialog-note {
+    margin: 0;
+    font-size: 12px;
+    font-style: italic;
+    line-height: 1.5;
+    color: var(--ui-muted);
+}
+.ui-help-dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--ui-border);
+    background: color-mix(in srgb, var(--ui-subtle) 55%, var(--ui-surface));
+}
+
+/* Unified SweetAlert2 Theme (Light & Dark + Tolerant & Ocean + Backdrop Blur + Progress Bar) */
+.swal2-container.swal2-backdrop-show:not(.swal2-noanimation):not(.swal2-top-end) {
+    background: rgb(2 6 19 / 56%) !important;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+.swal2-popup.ui-swal-popup {
+    font-family: var(--ui-font-family);
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 14px;
+    padding: 20px 22px 18px;
+    box-shadow: 0 20px 50px rgb(2 6 19 / 20%), 0 4px 14px rgb(2 6 19 / 8%);
+    max-width: min(460px, calc(100vw - 32px));
+}
+html[data-app-mode="dark"] .swal2-popup.ui-swal-popup {
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 14%),
+        0 24px 60px rgb(2 6 19 / 60%),
+        0 0 24px color-mix(in srgb, var(--ui-primary) 14%, transparent);
+}
+.swal2-title.ui-swal-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ui-text) !important;
+    line-height: 1.35;
+    padding: 4px 0 0;
+}
+.swal2-html-container.ui-swal-html {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ui-muted) !important;
+    margin: 10px 0 0;
+    padding: 0;
+    text-align: left;
+}
+.swal2-html-container.ui-swal-html strong { color: var(--ui-text); }
+.swal2-close.ui-swal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    color: var(--ui-muted);
+    font-size: 20px;
+    transition: background var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+.swal2-close.ui-swal-close:hover {
+    background: var(--ui-subtle);
+    color: var(--ui-text);
+}
+.swal2-actions.ui-swal-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-border);
+}
+.ui-swal-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font-family: var(--ui-font-family);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--ui-motion-fast), border-color var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+.ui-swal-btn--primary {
+    background: var(--ui-primary);
+    border-color: var(--ui-primary);
+    color: var(--ui-on-primary);
+}
+.ui-swal-btn--primary:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
+.ui-swal-btn--danger {
+    background: var(--palette-crimson-700);
+    border-color: var(--palette-crimson-700);
+    color: #fff;
+}
+.ui-swal-btn--danger:hover { background: var(--palette-crimson-800); border-color: var(--palette-crimson-800); }
+.ui-swal-btn--secondary {
+    background: color-mix(in srgb, var(--ui-primary) 13%, var(--ui-surface));
+    border-color: color-mix(in srgb, var(--ui-primary) 26%, var(--ui-border));
+    color: var(--ui-primary);
+}
+.ui-swal-btn--secondary:hover { background: color-mix(in srgb, var(--ui-primary) 20%, var(--ui-surface)); }
+.ui-swal-btn--cancel {
+    background: var(--ui-surface);
+    border-color: var(--ui-border-strong);
+    color: var(--ui-text);
+}
+.ui-swal-btn--cancel:hover { background: var(--ui-subtle); }
+.swal2-popup.ui-swal-toast {
+    font-family: var(--ui-font-family);
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 12px;
+    padding: 12px 14px !important;
+    box-shadow: 0 12px 32px rgb(2 6 19 / 20%);
+    overflow: hidden;
+}
+html[data-app-mode="dark"] .swal2-popup.ui-swal-toast {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 14px 36px rgb(2 6 19 / 52%);
+}
+.swal2-popup.ui-swal-toast .swal2-title {
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: var(--ui-text) !important;
+    margin: 0 !important;
+}
+.swal2-popup.ui-swal-toast .swal2-html-container {
+    font-size: 12.5px !important;
+    color: var(--ui-muted) !important;
+    margin: 2px 0 0 !important;
+}
+.swal2-popup.ui-swal-toast .swal2-timer-progress-bar {
+    height: 3px;
+    background: var(--ui-primary);
+}
+.swal2-popup.ui-swal-toast.ui-swal-toast--success .swal2-timer-progress-bar { background: var(--ui-success); }
+.swal2-popup.ui-swal-toast.ui-swal-toast--warning .swal2-timer-progress-bar { background: var(--ui-warning); }
+.swal2-popup.ui-swal-toast.ui-swal-toast--error .swal2-timer-progress-bar { background: var(--ui-danger); }
 
 /* Tom Select Skin — Exact HRD Cabang / Lokasi Penempatan Single Searchable Dropdown */
 .ts-wrapper.ui-tom-select { position: relative; }
@@ -1598,7 +1911,11 @@ html[data-app-mode="dark"] .ui-data-scroll {
     border-radius: 14px;
     background: transparent;
 }
-.ui-menu-sheet-dialog::backdrop { background: rgb(15 22 41 / 52%); }
+.ui-menu-sheet-dialog::backdrop {
+    background: rgb(2 6 19 / 56%);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
 .ui-menu-sheet-dialog .ui-action-popover { max-width: none; width: 100%; box-shadow: 0 20px 60px rgb(2 6 19 / 35%); }
 
 /* Filter Drawer (Desktop Right Slide / Mobile Bottom Sheet) */
@@ -1606,7 +1923,9 @@ html[data-app-mode="dark"] .ui-data-scroll {
     position: fixed;
     inset: 0;
     z-index: 1044;
-    background: rgb(15 22 41 / 48%);
+    background: rgb(2 6 19 / 52%);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     display: none;
 }
 .ui-drawer-backdrop.open { display: block; }

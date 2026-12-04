@@ -63,7 +63,7 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 
 ---
 
-## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-014`)
+## 5. Katalog Regresi UI/UX Terpecahkan (`REG-UI-001` s/d `REG-UI-017`)
 
 | ID & Tanggal | Gejala & Akar Masalah | Aturan Pencegahan | Penjaga Otomatis |
 | :--- | :--- | :--- | :--- |
@@ -81,3 +81,6 @@ Saat ada perubahan tampilan besar, periksa cepat di browser:
 | **`REG-UI-012`** *(2026-12-04)* | Tombol `Cart` di Topbar dan `Buka Cart` di Page Header sama-sama `solid primary` cyan bertumpuk di pojok kanan atas. | Topbar hanya boleh memakai gaya netral/outline + count badge; `solid primary` eksklusif untuk 1 CTA utama di area konten/header. | Playwright (`.app-shell-header [data-ui-action="solid"]` count === 0) |
 | **`REG-UI-013`** *(2026-12-04)* | Panel filter `/planning` default terbuka penuh sehingga mendorong tabel utama hampir keluar layar (*below the fold*). | Halaman analitik ber-KPI Card wajib memakai `<x-ui.filter-panel startClosed>` dengan summary bar jelas agar tabel langsung terlihat. | Playwright (`Filter Panel default collapsed` + `tbody tr` y < 860px) |
 | **`REG-UI-014`** *(2026-12-04)* | Sel tabel memanjang 3 baris (badge `Komposisi Timpang`) dan badge panjang substitusi menempel horizontal ke angka `Masih Kurang`. | Sel tabel maksimal 2 baris; gunakan `.ui-cell-stack--end` + micro-pill clickable `<x-ui.info-help triggerText="...">` agar angka lurus vertikal dan detail lengkap muncul saat diklik. | Playwright (`Micro-Pill Info Dialog` + posisi Y pill di bawah angka) |
+| **`REG-UI-015`** *(2026-12-04)* | `<dialog class="ui-help-dialog">` yang dirender di dalam `<td class="ui-col-num">` mewarisi `white-space: nowrap; text-align: right;` sehingga muncul scrollbar horizontal di dalam modal. | `.ui-help-dialog` wajib mereset `white-space: normal; text-align: left; overflow-wrap: anywhere;` dan memakai 4-tier content hierarchy (icon badge + subtitle + list + italic note + footer). | Playwright (`REG-UI-015` — `whiteSpace === 'normal'`, `textAlign === 'left'`, `scrollWidth <= clientWidth`) |
+| **`REG-UI-016`** *(2026-12-04)* | `Swal.fire()` mentah menampilkan popup putih menyilaukan di Dark Mode, memakai hex tombol hardcoded, dan belum memiliki toast auto-dismiss dengan timer progress bar. | Seluruh alert/konfirmasi/toast wajib lewat `window.AppDialogs` (`dialog`/`confirm`/`info`/`error`/`toast`) yang memakai CSS token Light/Dark + backdrop blur + `timerProgressBar: true` (*pause on hover*). | Playwright (`REG-UI-016` — luminance popup/toast Dark Mode < 45 & `.swal2-timer-progress-bar` visible) |
+| **`REG-UI-017`** *(2026-12-04)* | Tombol `+ Cart` di tab `Tanpa Group` & `Detail Group` memakai `variant="solid"` cyan menyala di setiap baris tabel (melanggar *Hierarchy by Scope*). | Seluruh tombol aksi baris tabel `<x-ui.row-action>` wajib `variant="soft"` / `outline` (dilarang `solid` berulang per baris). | Playwright (`REG-UI-017` — `.ui-data-table tbody [data-ui-action="solid"]` count === 0) |

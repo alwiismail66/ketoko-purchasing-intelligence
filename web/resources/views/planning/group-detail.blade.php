@@ -145,7 +145,7 @@
                                              onclick="applySingleAuto({{ $sku['item_id'] }}, {{ $sku['auto_qty'] }})">
                                 Auto
                             </x-ui.row-action>
-                            <x-ui.row-action type="button" variant="solid" tone="primary" icon="plus"
+                            <x-ui.row-action type="button" variant="soft" tone="primary" icon="plus"
                                              onclick="submitAddToCart({
                                                  itemId: {{ $sku['item_id'] }},
                                                  itemName: @js($sku['name']),
@@ -256,7 +256,10 @@
         const inputId = opts.inputId || ('qty-input-' + opts.itemId);
         const qty = parseInt(document.getElementById(inputId)?.value || '0', 10) || 0;
         if (qty <= 0) {
-            window.Swal.fire({ icon: 'info', title: 'Qty Belum Diisi', text: 'Masukkan Qty minimal 1 sebelum menambahkan ke Cart.' });
+            window.AppDialogs.info({
+                title: 'Qty Belum Diisi',
+                text: 'Masukkan Qty minimal 1 sebelum menambahkan SKU ke Cart.',
+            });
             return;
         }
 
@@ -287,20 +290,19 @@
         }
 
         if (data.status === 'stale') {
-            const choice = await window.Swal.fire({
+            const choice = await window.AppDialogs.dialog({
                 icon: 'warning',
                 title: 'Data / Rekomendasi Berubah',
-                html: `<p class="text-sm mb-2">${data.message}</p>
-                       <div class="text-left text-sm space-y-1">
-                           <div>Auto Qty sebelumnya: <strong>${data.previous_auto_qty}</strong></div>
-                           <div>Auto Qty terbaru: <strong>${data.current_auto_qty}</strong></div>
-                           <div>Qty pilihan Anda (tetap dipertahankan): <strong>${data.user_qty}</strong></div>
+                html: `<p class="ui-help-dialog-body mb-3">${data.message}</p>
+                       <div class="ui-dialog-kv">
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Auto Qty sebelumnya</span><span class="ui-dialog-kv-value">${data.previous_auto_qty} pcs</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Auto Qty terbaru</span><span class="ui-dialog-kv-value">${data.current_auto_qty} pcs</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Qty pilihan Anda (dipertahankan)</span><span class="ui-dialog-kv-value">${data.user_qty} pcs</span></div>
                        </div>`,
                 showCancelButton: true,
                 confirmButtonText: `Tetap Masukkan Qty ${data.user_qty}`,
                 cancelButtonText: 'Batal & Muat Ulang',
-                confirmButtonColor: '#0e7e90',
-            });
+            }, 'primary');
             if (choice.isConfirmed) {
                 submitAddToCart(opts, { ...extra, force_stale: true });
             } else {
@@ -310,23 +312,21 @@
         }
 
         if (data.status === 'duplicate') {
-            const choice = await window.Swal.fire({
+            const choice = await window.AppDialogs.dialog({
                 icon: 'question',
                 title: 'SKU Sudah Ada di Cart Aktif',
-                html: `<p class="text-sm mb-2"><strong>${data.item_name}</strong> sudah tercatat di Cart aktif untuk Group ini:</p>
-                       <div class="text-left text-sm space-y-1">
-                           <div>Qty saat ini: <strong>${data.existing_qty} pcs</strong></div>
-                           <div>Usulan tambahan: <strong>+${data.proposed_qty} pcs</strong></div>
-                           <div>Hasil jika ditambahkan: <strong>${data.combined_qty} pcs</strong></div>
+                html: `<p class="ui-help-dialog-body mb-3"><strong>${data.item_name}</strong> sudah tercatat di Cart aktif untuk Group ini:</p>
+                       <div class="ui-dialog-kv">
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Qty saat ini di Cart</span><span class="ui-dialog-kv-value">${data.existing_qty} pcs</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Usulan tambahan</span><span class="ui-dialog-kv-value">+${data.proposed_qty} pcs</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Total jika ditambahkan</span><span class="ui-dialog-kv-value">${data.combined_qty} pcs</span></div>
                        </div>`,
                 showDenyButton: true,
                 showCancelButton: true,
                 confirmButtonText: `Tambahkan (Jadi ${data.combined_qty})`,
                 denyButtonText: `Ganti Jadi ${data.proposed_qty}`,
                 cancelButtonText: 'Batal',
-                confirmButtonColor: '#0e7e90',
-                denyButtonColor: '#734584',
-            });
+            }, 'primary');
             if (choice.isConfirmed) {
                 submitAddToCart(opts, { ...extra, duplicate_action: 'add' });
             } else if (choice.isDenied) {
@@ -335,7 +335,10 @@
             return;
         }
 
-        window.Swal.fire({ icon: 'error', title: 'Gagal', text: data.message || 'Terjadi kesalahan saat menyimpan ke Cart.' });
+        window.AppDialogs.error({
+            title: 'Gagal Menyimpan ke Cart',
+            text: data.message || 'Terjadi kesalahan saat menyimpan ke Cart.',
+        });
     }
 </script>
 @endpush

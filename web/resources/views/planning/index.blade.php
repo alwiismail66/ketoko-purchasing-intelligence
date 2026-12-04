@@ -295,8 +295,14 @@
                                             @if ($row['has_composition_imbalance'])
                                                 <x-ui.info-help
                                                     :id="'help-imbalance-' . $row['group_id']"
-                                                    title="Komposisi Stok Timpang — {{ $row['name'] }}"
-                                                    description="Ada cabang/SKU di dalam group ini yang stoknya 0 atau timpang dibanding anggota lain, meskipun total stok group terlihat mencukupi. Klik Detail untuk meninjau per cabang & SKU."
+                                                    title="Komposisi Stok Timpang"
+                                                    :subtitle="$row['name']"
+                                                    description="Distribusi stok antar anggota atau cabang pada group ini belum merata:"
+                                                    :items="[
+                                                        ['lead' => 'Risiko stok kosong:', 'text' => 'Ada cabang atau SKU utama di dalam group ini yang stok fisiknya 0 atau di bawah porsi penjualan.'],
+                                                        ['lead' => 'Tindakan disarankan:', 'text' => 'Klik tombol Detail untuk meninjau perbandingan SKU dan mengisi Qty manual bila diperlukan.'],
+                                                    ]"
+                                                    note="Saran Auto Qty tetap 0 bila total stok group sudah mencapai target Min."
                                                     triggerText="Timpang"
                                                     triggerTone="warn"
                                                     triggerIcon="alert" />
@@ -304,8 +310,10 @@
                                             @if ($row['manual_no_history'])
                                                 <x-ui.info-help
                                                     :id="'help-manual-' . $row['group_id']"
-                                                    title="Target Manual Tanpa Histori — {{ $row['name'] }}"
-                                                    description="Group ini memakai target stok minimum Manual dan belum memiliki histori penjualan pada periode yang dipilih."
+                                                    title="Target Manual Tanpa Histori"
+                                                    :subtitle="$row['name']"
+                                                    description="Group ini memakai target stok minimum Manual dan belum mencatat transaksi penjualan pada periode yang dipilih."
+                                                    note="Tinjau kembali target Manual di Master Group apabila produk sudah jarang bergerak."
                                                     triggerText="Manual"
                                                     triggerTone="neutral"
                                                     triggerIcon="info" />
@@ -340,14 +348,20 @@
                                         </strong>
                                         @if ($row['substitution_coverage'] > 0)
                                             @php
-                                                $subSummaryLines = collect($row['substitution_sources'])
-                                                    ->map(fn($src) => $src['qty'] . ' pcs surplus dari ' . $src['source_group_name'])
-                                                    ->implode('; ');
+                                                $subItems = collect($row['substitution_sources'])
+                                                    ->map(fn($src) => [
+                                                        'lead' => $src['qty'] . ' pcs',
+                                                        'text' => 'surplus fisik dari ' . $src['source_group_name'] . ' (cabang sama)',
+                                                    ])
+                                                    ->all();
                                             @endphp
                                             <x-ui.info-help
                                                 :id="'help-sub-' . $row['group_id']"
-                                                :title="'Cakupan Substitusi — ' . $row['name']"
-                                                :description="'Kekurangan sudah terbantu oleh substitusi terarah (surplus fisik cabang yang sama): ' . $subSummaryLines . '.'"
+                                                title="Cakupan Substitusi"
+                                                :subtitle="$row['name']"
+                                                description="Kekurangan group ini terbantu oleh surplus stok fisik dari group pengganti terarah:"
+                                                :items="$subItems"
+                                                :note="'Stok fisik group ini tetap ' . $row['stock_qty'] . ' pcs; substitusi hanya membantu menutup risiko kekurangan pada cabang yang sama.'"
                                                 :triggerText="'+' . $row['substitution_coverage'] . ' sub'"
                                                 triggerTone="sub"
                                                 triggerIcon="swap" />
@@ -403,7 +417,7 @@
                             <th class="ui-col-center">Prioritas</th>
                             <th data-table-column="identity">Produk / SKU</th>
                             <th class="ui-col-num">Penjualan</th>
-                            <th class="ui-col-num">Stok</th>
+                            <th class="ui-col-num">Stok Fisik</th>
                             <th class="ui-col-num">Min Auto</th>
                             <th class="ui-col-num">Cart</th>
                             <th class="ui-col-num">Auto Qty</th>
@@ -454,7 +468,7 @@
                                         <input type="number" name="qty" min="1"
                                             value="{{ max(1, $sku['auto_qty']) }}"
                                             class="ui-control !w-[70px] !min-h-[32px] !py-1 !text-center">
-                                        <x-ui.row-action type="submit" variant="solid"
+                                        <x-ui.row-action type="submit" variant="soft"
                                             icon="plus">Cart</x-ui.row-action>
                                     </form>
                                 </td>

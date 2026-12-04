@@ -2,6 +2,16 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.3] — 2026-12-04 (Sistem Modal, Dialog Penjelas 4-Tier, SweetAlert2 Dark/Light Terpadu & Toast Progress Bar)
+
+- **Fondasi Modal, Dialog & Notifikasi (`web/`):**
+  - Memperbaiki bug `<dialog class="ui-help-dialog">` di dalam `<td class="ui-col-num">` yang mewarisi `white-space: nowrap` sehingga memunculkan scrollbar horizontal (`REG-UI-015`).
+  - Memperluas **`<x-ui.info-help>`** dengan 4-tier hierarchy: Header ber-ikon semantik `34×34px` + Judul + Subtitle + tombol `×` netral `32×32px`, paragraf inti, daftar bullet terstruktur (`.ui-dialog-list`), catatan kaki miring (`.ui-dialog-note`), dan tombol footer **`Mengerti`**.
+  - Menyeragamkan **backdrop blur (`backdrop-filter: blur(6px)`)** dan elevasi Light/Dark pada seluruh modal (`<dialog>`, SweetAlert2, `#cmd-palette-modal`, Filter Drawer).
+  - Membangun tema terpadu **`window.AppDialogs`** (`dialog`, `confirm`, `info`, `error`, `toast`, `initFlashToasts`) berbasis 100% CSS token `--ui-*` (otomatis Dark Mode & Ocean/Tolerant tanpa hex hardcoded), lengkap dengan **Toast otomatis + timer progress bar menyusut & *pause on hover*** untuk flash `session('success')` (`REG-UI-016`).
+  - Menyelaraskan dialog rekonsiliasi duplikat/stale di `planning/group-detail.blade.php` memakai `.ui-dialog-kv`, serta menurunkan tombol baris `+ Cart` di tab `Tanpa Group` dan `Detail Group` ke `soft primary` (`REG-UI-017`).
+- **Pengujian & Dokumentasi:** Menambahkan `REG-UI-015` s/d `REG-UI-017` di `docs/design/03-ui-testing-and-regressions.md`, memperbarui `docs/design/02-ui-foundation-contract.md`, dan menambahkan test Playwright Chromium nyata untuk seluruhnya.
+
 ## [0.4.2] — 2026-12-04 (Audit UI/UX Menyeluruh: Filter Drawer 1-Kolom, Compact Filter Multi-Select, Tabel Maks. 2 Baris & Sidebar Border)
 
 - **Fondasi UI/UX (`web/`):**

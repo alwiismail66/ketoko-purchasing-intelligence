@@ -6,22 +6,100 @@ window.Alpine = Alpine;
 window.Swal = Swal;
 
 /* ==========================================================================
-   1. AppDialogs — Declarative data-ui-confirm & data-ui-dirty-guard (HRD Contract)
+   1. AppDialogs — Unified Light/Dark SweetAlert2, Toast Progress Bar, Confirm & Dirty Guard
    ========================================================================== */
+function buildSwalBase(tone = 'primary') {
+    const confirmClass = tone === 'danger'
+        ? 'ui-swal-btn ui-swal-btn--danger'
+        : 'ui-swal-btn ui-swal-btn--primary';
+
+    return {
+        buttonsStyling: false,
+        showCloseButton: true,
+        reverseButtons: true,
+        customClass: {
+            popup: 'ui-swal-popup',
+            title: 'ui-swal-title',
+            htmlContainer: 'ui-swal-html',
+            closeButton: 'ui-swal-close',
+            actions: 'ui-swal-actions',
+            confirmButton: confirmClass,
+            denyButton: 'ui-swal-btn ui-swal-btn--secondary',
+            cancelButton: 'ui-swal-btn ui-swal-btn--cancel',
+        },
+    };
+}
+
 window.AppDialogs = {
-    async confirm({ title = 'Konfirmasi Tindakan', text = 'Apakah Anda yakin ingin melanjutkan?', confirmText = 'Ya, Lanjutkan', cancelText = 'Batal', tone = 'primary' } = {}) {
-        const result = await Swal.fire({
+    async dialog(options = {}, tone = 'primary') {
+        const base = buildSwalBase(tone);
+        return Swal.fire({
+            ...base,
+            ...options,
+            customClass: { ...base.customClass, ...(options.customClass || {}) },
+        });
+    },
+
+    async confirm({ title = 'Konfirmasi Tindakan', text = '', html = '', confirmText = 'Ya, Lanjutkan', cancelText = 'Batal', tone = 'primary' } = {}) {
+        const result = await this.dialog({
             title,
-            text,
+            ...(html ? { html } : { text: text || 'Apakah Anda yakin ingin melanjutkan?' }),
             icon: tone === 'danger' ? 'warning' : 'question',
             showCancelButton: true,
             confirmButtonText: confirmText,
             cancelButtonText: cancelText,
-            confirmButtonColor: tone === 'danger' ? '#bb1532' : '#0e7e90',
-            cancelButtonColor: '#495465',
-            reverseButtons: true,
-        });
+        }, tone);
         return Boolean(result.isConfirmed);
+    },
+
+    async info({ title = 'Informasi', text = '', html = '', confirmText = 'Mengerti', icon = 'info' } = {}) {
+        return this.dialog({
+            icon,
+            title,
+            ...(html ? { html } : { text }),
+            confirmButtonText: confirmText,
+        }, 'primary');
+    },
+
+    async error({ title = 'Terjadi Kesalahan', text = '', html = '', confirmText = 'Mengerti' } = {}) {
+        return this.dialog({
+            icon: 'error',
+            title,
+            ...(html ? { html } : { text }),
+            confirmButtonText: confirmText,
+        }, 'danger');
+    },
+
+    toast({ title = 'Berhasil', text = '', icon = 'success', timer = 3800 } = {}) {
+        const toneClass = `ui-swal-toast--${icon}`;
+        return Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon,
+            title,
+            ...(text ? { text } : {}),
+            showConfirmButton: false,
+            showCloseButton: true,
+            timer,
+            timerProgressBar: true,
+            customClass: {
+                popup: `ui-swal-toast ${toneClass}`,
+                closeButton: 'ui-swal-close',
+            },
+            didOpen: (toastEl) => {
+                toastEl.addEventListener('mouseenter', Swal.stopTimer);
+                toastEl.addEventListener('mouseleave', Swal.resumeTimer);
+            },
+        });
+    },
+
+    initFlashToasts() {
+        document.querySelectorAll('[data-ui-flash-toast]').forEach((el) => {
+            const title = el.getAttribute('data-toast-title') || 'Berhasil';
+            const text = el.getAttribute('data-toast-text') || '';
+            const icon = el.getAttribute('data-toast-icon') || 'success';
+            this.toast({ title, text, icon });
+        });
     },
 
     initConfirmForms() {
@@ -662,6 +740,7 @@ function initFilterMultiSelects() {
 document.addEventListener('DOMContentLoaded', () => {
     window.AppDialogs.initConfirmForms();
     window.AppDialogs.initDirtyGuard();
+    window.AppDialogs.initFlashToasts();
     initAppShell();
     initDataTables();
     initFiltersAndSelects();
