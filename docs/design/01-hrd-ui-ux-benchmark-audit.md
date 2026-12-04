@@ -104,3 +104,14 @@ Hasil pemeriksaan lanjutan terhadap file sumber HRD (`app-appearance.css`, `app-
    - Mobile (`< 768px`): otomatis berubah menjadi **Native `<dialog>` Modal Action Sheet** dengan backdrop & tombol tutup besar.
 8. **Filter Panel (`app-filter-controls.css:3-24`):**
    - Wrapper `<details>` berlatar `--ui-subtle`, tombol toggle `Buka Filter / Tutup Filter` ber-border (`border: 1px solid var(--ui-border-strong); border-radius: 8px; background: var(--ui-surface); padding: 4px 10px;`), dan teks ringkasan otomatis disembunyikan saat `[open]`.
+
+---
+
+## 5. Katalog 4 Style Card Resmi (Referensi 4 Halaman HRD)
+
+Dicatat permanen agar dapat dirujuk ulang oleh pengguna maupun AI agent berdasarkan kode nama:
+
+1. **Style A — `feature` (`variant="feature"`):** Asal `/finance` Ringkasan Owner. Gradient pekat 3-stop (`--ui-metric-feature`), teks putih, ikon kaca transparan, tanpa border. Maksimal 1 kartu spotlight per halaman.
+2. **Style B — `soft-glow` (`variant="soft-glow"`, DEFAULT `<x-ui.metric-card>`):** Asal `/menu/attendance-v2/dashboard` (`.pd-metric`). Gradient super halus (`12%` accent kiri-atas → `--ui-surface` `60%` → `7%` accent kanan-bawah), border ber-tint `24%`, *top highlight* `24%`, shadow lembut + *hover glow* berwarna (`0 0 18px`).
+3. **Style C — `corner-tint` (`variant="corner-tint"`):** Asal Monitoring & Leaderboard Absensi (`.monitor-status-card`). Gradient sudut kanan-bawah lebih kuat (`--ui-surface` → `45%` soft → `90%` soft+ink), border netral, kotak ikon penuh warna soft.
+4. **Style D — `plain` (`variant="plain"`):** Asal `/finance?tab=overview` kartu sekunder. Permukaan `--ui-surface` polos + border `--ui-border`, tanpa gradient.

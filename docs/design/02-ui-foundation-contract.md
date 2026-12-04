@@ -43,3 +43,32 @@
    - **Single Searchable Dropdown (Tom Select):** Mengikuti pola `Cabang / Lokasi Penempatan` HRD (`dropdown_input` search di dalam popup + ikon kaca pembesar + chevron rotasi `180°` + tanda `✓` pada opsi terpilih).
    - **Multi-Chip Combobox (`<x-ui.chip-select>`):** Mengikuti pola `Hak Akses (Role)` HRD (label + `<x-ui.info-help>` + tombol `Kosongkan`, chip primary lembut + tombol hapus bulat merah crimson `18×18px`, input search inline + dropdown opaque).
    - **Row Action Menu (`<x-ui.action-menu>` — tombol `⋮`):** Desktop memakai Native Popover API (*collision-aware*, tidak terpotong `overflow`, header + tombol `×`, item `44px`, separator sebelum danger); Mobile (`< 768px`) otomatis memakai Native `<dialog>` Action Sheet.
+
+7. **Tangga Kedalaman Visual 4 Lapis (*Visual Depth Ladder* — Anti-Flat & Anti-Norak):**
+   - **Lapis 0 (Canvas):** `--ui-subtle` (Light) / `--palette-raven-950` (Dark).
+   - **Lapis 1 (Surface & Tabel):** `--ui-surface` + border halus + zebra `--ui-subtle` + aksen garis kiri `3px` pada heading section/panel. Di dalam tabel, warna *soft* hanya masuk melalui **status badge** & **tombol aksi baris** (`soft primary`), bukan mengecat seluruh baris.
+   - **Lapis 2 (Tinted Metric Cards — `<x-ui.metric-card>`):** Default memakai *soft diagonal tinted gradient* (`--ui-surface` → `--metric-soft`) + *top glass highlight* + kotak ikon `34×34px` pojok kanan atas + *hover lift* (`-2px`, *glow* di Dark Mode), mendukung mode klik `href` + `active` (`aria-current="true"`). Tersedia varian `plain` untuk angka pelengkap sekunder.
+   - **Lapis 3 (Focal Point — Maks. 1 per area):** Header `--ui-page-gradient`, maksimal 1× kartu `.ui-metric-card--feature` (gradient pekat), 1× CTA utama `solid primary`, dan opsional maksimal 1× `variant="gradient"` (*Hero CTA* terbatas untuk aksi unggulan di dashboard/monitoring/ekspor, dilarang di tabel atau form berulang).
+8. **Matriks Keputusan Cepat (*Decision Matrix*):**
+   - **Tombol:** Aksi utama / Submit form / **Terapkan Filter** → `solid primary`; Aksi kerja sekunder / Aksi baris tabel → `soft primary`; Batal / Kembali / Tutup → `outline neutral`; Reset / Tombol `⋮` → `ghost neutral`; Aksi destruktif → `soft danger` di daftar, `solid danger` hanya di dialog konfirmasi akhir.
+   - **Layout:** `layout="workspace"` (1 kartu menyatu) untuk halaman form/detail tunggal sederhana; `layout="canvas"` untuk halaman multi-blok (KPI + Filter + Tabel, atau form 2 panel). Dilarang *nested card* (`.ui-card` di dalam `.ui-card`).
+   - **Dropdown:** ≤ 6 opsi pendek → Native `<select class="ui-control">` (custom SVG chevron); > 6 opsi / butuh cari 1 nilai → `data-tom-select` (single searchable dengan kotak search di popup); Multi-pilih → `<x-ui.chip-select>`.
+9. **Menghadapi *Case* Baru — Pemisahan 3 Lapisan & *Rule of Three* (Anti-Overengineering & Anti-Hardcode):**
+   - **Fondasi** (token warna, tombol, input/select, tabel, badge, dialog, dirty guard) wajib 100% seragam dan tidak boleh di-hardcode per halaman.
+   - **Komposisi / Pola Baru (*Rule of Three*):**
+     - *Kasus ke-1 (Uji Rasa):* Rakit secara **lokal** di halaman terkait **menggunakan batu bata Fondasi** (token `--ui-*` & `<x-ui.*>`, dilarang hex warna / CSS liar). Uji dulu kenyamanannya di pemakaian nyata.
+     - *Kasus ke-2 (Validasi):* Tiru susunan Kasus ke-1 agar konsisten; jangan buru-buru membuat abstraksi generik rumit.
+     - *Kasus ke-3 (Promosi):* Jika pola sudah terbukti dipakai di 3 tempat, ekstrak menjadi komponen `<x-ui.*>` resmi dan catat di kontrak ini.
+   - **Domain** (nama kolom, urutan filter, aturan bisnis) bebas mengikuti kebutuhan proses kerja masing-masing modul.
+10. **Checklist Wajib Saat Fitur Berubah:**
+    - Perubahan pada komponen fondasi wajib dicek minimal pada 2–3 halaman konsumen (Light/Dark & Desktop/Mobile) dan dicatat di kontrak ini bila ada aturan baru.
+    - Seluruh halaman aplikasi otomatis dipindai oleh `npm run audit:ui`.
+    - Perubahan bisnis/alur material dicatat ringkas di `docs/CHANGELOG.md`.
+    - Gerbang wajib sebelum selesai: `npm run build` + `npm run audit:ui` + `php artisan test` lulus hijau.
+
+11. **Katalog 4 Style Card Resmi (`<x-ui.metric-card variant="...">`):**
+    - **Style A (`feature`):** Gradient pekat 3-stop (maks. 1 kartu spotlight per halaman, mis. *Estimasi Belanja*).
+    - **Style B (`soft-glow` — DEFAULT):** Gaya `/menu/attendance-v2/dashboard` (`12% → surface 60% → 7%`, border tinted `24%`, *hover glow* berwarna). Dipakai sebagai standar utama kartu KPI non-feature.
+    - **Style C (`corner-tint`):** Gaya Monitoring/Leaderboard (blok warna sudut kanan-bawah lebih tegas untuk grid status operasional padat).
+    - **Style D (`plain`):** Permukaan `--ui-surface` polos khusus angka sekunder/pelengkap.
+    - **Elevasi Light vs Dark Mode:** Di Light Mode, kartu memakai border halus (`24%` tint + `--ui-border`) + drop shadow lembut; di Dark Mode, kartu memakai border lebih terang seragam (skala `*-300` `32%` + `--ui-border-strong`), *top-edge highlight* (`rgb(255 255 255 / 12%)`), dan *ambient colored glow* (pengganti drop shadow hitam) yang menguat saat hover pada kartu interaktif.

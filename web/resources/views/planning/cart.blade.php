@@ -19,9 +19,9 @@
     title="Daftar Rencana Pembelian (Cart)"
     description="Daftar SKU terencana beserta asal kebutuhan Group & kontribusi cabang. Siap diekspor ke Excel untuk eksekusi manual.">
     <x-slot:actions>
-        <x-ui.header-action :href="route('planning.cart.export', ['status' => $statusFilter])" :primary="false" icon="download">
+        <x-ui.button :href="route('planning.cart.export', ['status' => $statusFilter])" variant="gradient" tone="primary" icon="download">
             Download Excel (.xlsx)
-        </x-ui.header-action>
+        </x-ui.button>
         @if($session && $activeCartCount > 0)
             <form method="POST" action="{{ route('planning.cart.session-status', $session) }}"
                   data-ui-confirm="Tandai seluruh baris aktif di sesi Cart ini sebagai Selesai Dieksekusi? Item tidak akan lagi dihitung sebagai Pipeline aktif."

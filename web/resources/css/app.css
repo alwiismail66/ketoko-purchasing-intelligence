@@ -19,6 +19,7 @@
     --palette-golden-tainoi-50: #fff9eb;
     --palette-golden-tainoi-100: #ffefc6;
     --palette-golden-tainoi-200: #ffdd88;
+    --palette-golden-tainoi-300: #ffce66;
     --palette-golden-tainoi-400: #ffae20;
     --palette-golden-tainoi-600: #dd6402;
     --palette-golden-tainoi-800: #94340c;
@@ -27,6 +28,7 @@
     --palette-lavender-50: #fbf8fc;
     --palette-lavender-100: #f5eef9;
     --palette-lavender-200: #ede0f4;
+    --palette-lavender-300: #dfc8ea;
     --palette-lavender-500: #b784ce;
     --palette-lavender-600: #a063ba;
     --palette-lavender-700: #894fa1;
@@ -46,6 +48,7 @@
     --palette-aquamarine-50: #e9fff6;
     --palette-aquamarine-100: #c9ffe6;
     --palette-aquamarine-200: #98ffd5;
+    --palette-aquamarine-300: #57fec5;
     --palette-aquamarine-500: #00d99d;
     --palette-aquamarine-700: #008e6e;
     --palette-aquamarine-800: #007057;
@@ -61,6 +64,7 @@
     --palette-crimson-50: #fff1f1;
     --palette-crimson-100: #ffe4e4;
     --palette-crimson-200: #fdced1;
+    --palette-crimson-300: #fca5aa;
     --palette-crimson-600: #df203d;
     --palette-crimson-700: #bb1532;
     --palette-crimson-800: #9d1431;
@@ -606,6 +610,26 @@ body.is-ui-table-expanded .app-shell-back-top { display: none !important; }
     color: var(--ui-success);
 }
 
+/* Hero CTA Gradient Button (HRD app-ui-actions.css — max 1 spotlight action per dashboard/monitoring page) */
+.ui-btn[data-ui-action="gradient"] {
+    background-color: var(--palette-turquoise-blue-800);
+    background-image: linear-gradient(120deg, var(--palette-turquoise-blue-700), var(--palette-lavender-700));
+    background-size: 160% 100%;
+    background-position: 0 50%;
+    border-color: transparent;
+    color: #fff;
+    transition: background-position 200ms ease, box-shadow 160ms ease;
+}
+.ui-btn[data-ui-action="gradient"]:hover {
+    background-position: 100% 50%;
+    color: #fff;
+    box-shadow: 0 4px 14px rgb(15 22 41 / 18%);
+}
+html[data-app-palette="ocean"] .ui-btn[data-ui-action="gradient"] {
+    background-color: var(--palette-persian-blue-800);
+    background-image: linear-gradient(120deg, var(--palette-persian-blue-800), var(--palette-aquamarine-800));
+}
+
 /* ==========================================================================
    5. METRIC CARDS, SURFACES, FILTER PANEL & FORM CONTROLS
    ========================================================================== */
@@ -618,26 +642,156 @@ body.is-ui-table-expanded .app-shell-back-top { display: none !important; }
 }
 .ui-metrics-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 14px;
 }
+
+/* Metric / KPI Cards — 4-Style HRD Catalog (Default: Style B soft-glow /attendance-v2/dashboard) */
 .ui-metric-card {
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-border);
+    --metric-ink: var(--ui-primary);
+    --metric-tint: var(--ui-primary);
+    --metric-soft: var(--brand-soft);
+    position: relative;
+    display: block;
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, var(--metric-tint) 24%, var(--ui-border));
     border-radius: 12px;
-    padding: 14px 16px;
-    box-shadow: var(--ui-page-shadow);
+    text-decoration: none;
+    color: var(--ui-text);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--metric-tint) 10%, var(--ui-surface)),
+        var(--ui-surface) 58%,
+        color-mix(in srgb, var(--metric-tint) 5%, var(--ui-surface))
+    );
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 2px 6px rgb(2 6 19 / 4%), 0 6px 18px rgb(2 6 19 / 4%);
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 160ms ease;
 }
+html[data-app-mode="dark"] .ui-metric-card:not(.ui-metric-card--feature):not(.ui-metric-card--plain) {
+    border-color: color-mix(in srgb, var(--metric-ink) 32%, var(--ui-border-strong));
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--metric-tint) 22%, var(--ui-surface)),
+        var(--ui-surface) 58%,
+        color-mix(in srgb, var(--metric-tint) 9%, var(--ui-surface))
+    );
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 12%),
+        0 6px 20px color-mix(in srgb, var(--metric-tint) 16%, transparent);
+}
+
+/* Consistent Affordance Contract: ONLY interactive cards lift & glow on hover */
+.ui-metric-card--interactive { cursor: pointer; }
+.ui-metric-card--interactive:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--metric-tint) 35%, var(--ui-border));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 30%),
+        0 8px 24px rgb(2 6 19 / 10%),
+        0 4px 12px color-mix(in srgb, var(--metric-tint) 6%, transparent);
+}
+html[data-app-mode="dark"] .ui-metric-card--interactive:hover {
+    border-color: color-mix(in srgb, var(--metric-ink) 52%, var(--ui-border-strong));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 16%),
+        0 8px 24px rgb(2 6 19 / 42%),
+        0 0 18px color-mix(in srgb, var(--metric-ink) 20%, transparent);
+}
+.ui-metric-card--interactive[aria-current="true"] {
+    border-color: var(--ui-primary);
+    box-shadow: inset 0 0 0 1px var(--ui-primary), 0 4px 14px color-mix(in srgb, var(--ui-primary) 14%, transparent);
+}
+
+/* Style C — corner-tint (HRD Monitoring & Leaderboard) */
+.ui-metric-card--corner-tint {
+    border-color: var(--ui-border);
+    background: linear-gradient(
+        135deg,
+        var(--ui-surface),
+        color-mix(in srgb, var(--ui-surface) 45%, var(--metric-soft)) 55%,
+        color-mix(in srgb, var(--metric-soft) 90%, var(--metric-ink))
+    );
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), var(--ui-page-shadow);
+}
+
+.ui-metric-card--danger { --metric-ink: var(--palette-crimson-700); --metric-tint: var(--palette-crimson-600); --metric-soft: var(--palette-crimson-50); }
+.ui-metric-card--warning { --metric-ink: var(--palette-golden-tainoi-800); --metric-tint: var(--palette-golden-tainoi-600); --metric-soft: var(--palette-golden-tainoi-50); }
+.ui-metric-card--monitor { --metric-ink: var(--palette-lavender-700); --metric-tint: var(--palette-lavender-600); --metric-soft: var(--palette-lavender-50); }
+.ui-metric-card--success { --metric-ink: var(--palette-aquamarine-800); --metric-tint: var(--palette-aquamarine-700); --metric-soft: var(--palette-aquamarine-50); }
+.ui-metric-card--neutral { --metric-ink: var(--ui-muted); --metric-tint: var(--palette-raven-500); --metric-soft: var(--ui-subtle); }
+
+html[data-app-mode="dark"] .ui-metric-card--primary { --metric-ink: var(--brand-accent); --metric-tint: var(--palette-turquoise-blue-700); }
+html[data-app-mode="dark"][data-app-palette="ocean"] .ui-metric-card--primary { --metric-tint: var(--palette-persian-blue-700); }
+html[data-app-mode="dark"] .ui-metric-card--danger { --metric-ink: var(--palette-crimson-300); --metric-tint: var(--palette-crimson-700); --metric-soft: var(--palette-crimson-950); }
+html[data-app-mode="dark"] .ui-metric-card--warning { --metric-ink: var(--palette-golden-tainoi-300); --metric-tint: var(--palette-golden-tainoi-600); --metric-soft: var(--palette-golden-tainoi-950); }
+html[data-app-mode="dark"] .ui-metric-card--monitor { --metric-ink: var(--palette-lavender-300); --metric-tint: var(--palette-lavender-700); --metric-soft: var(--palette-lavender-950); }
+html[data-app-mode="dark"] .ui-metric-card--success { --metric-ink: var(--palette-aquamarine-300); --metric-tint: var(--palette-aquamarine-700); --metric-soft: var(--palette-aquamarine-950); }
+
+/* Style D — plain (HRD Finance Overview secondary) */
+.ui-metric-card--plain {
+    border-color: var(--ui-border);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-page-shadow);
+    --metric-soft: var(--ui-subtle);
+    --metric-ink: var(--ui-primary);
+}
+
+/* Style A — feature (HRD Finance Owner spotlight, max 1 per page) */
 .ui-metric-card--feature {
     background: var(--ui-metric-feature);
-    border-color: transparent;
-    color: #fff;
+    border-color: rgb(255 255 255 / 14%);
+    color: var(--palette-raven-50);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), var(--ui-page-shadow);
+    --metric-ink: var(--brand-bright);
+    --metric-tint: var(--palette-turquoise-blue-600);
+}
+html[data-app-palette="ocean"] .ui-metric-card--feature {
+    --metric-tint: var(--palette-persian-blue-600);
 }
 .ui-metric-card--feature .ui-metric-label,
-.ui-metric-card--feature .ui-metric-sub { color: rgb(255 255 255 / 85%); }
-.ui-metric-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ui-muted); }
-.ui-metric-value { font-size: 22px; font-weight: 800; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.ui-metric-sub { font-size: 12px; color: var(--ui-muted); margin-top: 4px; }
+.ui-metric-card--feature .ui-metric-value,
+.ui-metric-card--feature .ui-metric-sub { color: inherit; }
+.ui-metric-card--feature .ui-metric-sub { opacity: 0.88; }
+.ui-metric-card--feature .ui-metric-icon { background: rgb(255 255 255 / 14%); color: #fff; }
+
+.ui-metric-icon {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--metric-ink) 12%, var(--ui-surface));
+    color: var(--metric-ink);
+}
+html[data-app-mode="dark"] .ui-metric-icon {
+    background: color-mix(in srgb, var(--metric-tint) 32%, var(--ui-surface));
+}
+.ui-metric-icon svg { width: 18px; height: 18px; }
+
+.ui-metric-label {
+    margin: 0 42px 6px 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--ui-text);
+}
+.ui-metric-value {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-text);
+}
+.ui-metric-sub {
+    font-size: 12px;
+    color: var(--ui-muted);
+    margin-top: 6px;
+    line-height: 1.45;
+}
 
 /* Filter Disclosure Panel (<x-ui.filter-panel> — HRD app-filter-controls.css) */
 .ui-filter-disclosure {

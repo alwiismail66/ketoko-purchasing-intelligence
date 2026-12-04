@@ -24,9 +24,9 @@
     </div>
 
     <div class="ui-metrics-grid">
-        <x-ui.metric-card label="Total SKU Aktif (Mirror)" :value="number_format($totalActiveItems, 0, ',', '.')" sub="Sinkron dari Ketoko" />
-        <x-ui.metric-card label="Perlu Dicek (Missing Review)" :value="number_format($missingReviewCount, 0, ',', '.')" sub="Tidak muncul di impor stok terakhir" :tone="$missingReviewCount > 0 ? 'warning' : 'neutral'" />
-        <x-ui.metric-card label="Snapshot Stok Terakhir" :value="$latestStockBatch?->imported_at?->format('d M Y H:i') ?? 'Belum ada'" :sub="$latestStockBatch?->original_filename ?? '-'" />
+        <x-ui.metric-card label="Total SKU Aktif (Mirror)" :value="number_format($totalActiveItems, 0, ',', '.')" sub="Sinkron dari Ketoko" tone="primary" icon="box" />
+        <x-ui.metric-card label="Perlu Dicek (Missing Review)" :value="number_format($missingReviewCount, 0, ',', '.')" sub="Tidak muncul di impor stok terakhir" :tone="$missingReviewCount > 0 ? 'warning' : 'success'" icon="alert" />
+        <x-ui.metric-card label="Snapshot Stok Terakhir" :value="$latestStockBatch?->imported_at?->format('d M Y H:i') ?? 'Belum ada'" :sub="$latestStockBatch?->original_filename ?? '-'" tone="monitor" icon="upload" />
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">

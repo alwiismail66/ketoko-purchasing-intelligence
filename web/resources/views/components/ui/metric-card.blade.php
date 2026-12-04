@@ -2,22 +2,46 @@
     'label',
     'value',
     'sub' => null,
+    'variant' => 'soft-glow', // soft-glow (Style B default), feature (Style A), corner-tint (Style C), plain (Style D)
     'feature' => false,
-    'tone' => null, // danger, warning, monitor, success
+    'plain' => false,
+    'tone' => 'primary', // primary, danger, warning, monitor, success, neutral
+    'icon' => null,
+    'href' => null,
+    'active' => false,
 ])
+
 @php
-    $valueColor = match ($tone) {
-        'danger' => 'color: var(--palette-crimson-600);',
-        'warning' => 'color: var(--palette-golden-tainoi-600);',
-        'monitor' => 'color: var(--palette-lavender-600);',
-        'success' => 'color: var(--palette-aquamarine-700);',
-        default => '',
-    };
+    $resolvedVariant = $feature ? 'feature' : ($plain ? 'plain' : $variant);
+    $toneClass = ($resolvedVariant !== 'feature' && $resolvedVariant !== 'plain' && $tone) ? 'ui-metric-card--' . $tone : null;
+    $classes = [
+        'ui-metric-card',
+        'ui-metric-card--' . $resolvedVariant,
+        $toneClass,
+        'ui-metric-card--interactive' => filled($href),
+    ];
 @endphp
-<div {{ $attributes->class(['ui-metric-card', 'ui-metric-card--feature' => $feature]) }}>
-    <div class="ui-metric-label">{{ $label }}</div>
-    <div class="ui-metric-value" @if(!$feature && $valueColor) style="{{ $valueColor }}" @endif>{{ $value }}</div>
-    @if($sub)
-        <div class="ui-metric-sub">{{ $sub }}</div>
-    @endif
-</div>
+
+@if($href)
+    <a href="{{ $href }}" @if($active) aria-current="true" @endif {{ $attributes->class($classes) }}>
+        @if($icon)
+            <span class="ui-metric-icon" aria-hidden="true"><x-ui.icon :name="$icon" /></span>
+        @endif
+        <div class="ui-metric-label">{{ $label }}</div>
+        <div class="ui-metric-value">{{ $value }}</div>
+        @if($sub)
+            <div class="ui-metric-sub">{{ $sub }}</div>
+        @endif
+    </a>
+@else
+    <div {{ $attributes->class($classes) }}>
+        @if($icon)
+            <span class="ui-metric-icon" aria-hidden="true"><x-ui.icon :name="$icon" /></span>
+        @endif
+        <div class="ui-metric-label">{{ $label }}</div>
+        <div class="ui-metric-value">{{ $value }}</div>
+        @if($sub)
+            <div class="ui-metric-sub">{{ $sub }}</div>
+        @endif
+    </div>
+@endif

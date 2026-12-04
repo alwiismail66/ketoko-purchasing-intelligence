@@ -40,7 +40,7 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--ui-border)]">
-                <x-ui.button type="submit" variant="soft" tone="primary" icon="filter">Terapkan Filter</x-ui.button>
+                <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="filter">Terapkan Filter</x-ui.button>
                 <x-ui.button :href="route('brands.index')" variant="ghost" tone="neutral" icon="refresh">Reset</x-ui.button>
             </div>
         </form>
