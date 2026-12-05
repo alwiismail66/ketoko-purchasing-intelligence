@@ -734,18 +734,61 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         // Tab 1: Impor Rutin memiliki 2 dropzone & compact dropdown cabang
         await expect(page.locator("[data-ui-dropzone]")).toHaveCount(2);
         await expect(
-            page.locator("#sales-branch + .ts-wrapper.ui-tom-select.is-compact"),
+            page.locator(
+                "#sales-branch + .ts-wrapper.ui-tom-select.is-compact",
+            ),
         ).toBeVisible();
 
         // Tab 2: Master & Harga
         await page.goto("/imports?tab=master", { waitUntil: "networkidle" });
-        await expect(page.getByText("Laporan Daftar Item Lengkap")).toBeVisible();
-        await expect(page.getByText("Laporan Pembelian Per Item")).toBeVisible();
+        await expect(
+            page.getByText("Laporan Daftar Item Lengkap"),
+        ).toBeVisible();
+        await expect(
+            page.getByText("Laporan Pembelian Per Item"),
+        ).toBeVisible();
         await expect(page.getByText("Laporan Daftar Supplier")).toBeVisible();
 
         // Tab 3: Riwayat & Backup
         await page.goto("/imports?tab=history", { waitUntil: "networkidle" });
         await expect(page.locator("#imports-history-panel")).toBeVisible();
         await expect(page.locator(".ui-table-footer")).toBeVisible();
+    });
+
+    test("Sidebar 7 Menu, Master Referensi 6 Tab & Pengaturan 3 Tab tampil bersih tanpa overflow", async ({
+        page,
+    }) => {
+        await page.goto("/brands", { waitUntil: "networkidle" });
+
+        // Sidebar memiliki tepat 7 menu utama yang ramping
+        await expect(
+            page.locator(".app-shell-sidebar .app-shell-navigation a"),
+        ).toHaveCount(7);
+
+        // Master Referensi memiliki 6 Tab
+        await expect(page.locator(".ui-section-nav a")).toHaveCount(6);
+
+        // Cek render & 0 overflow di seluruh tab Master Referensi & Pengaturan
+        for (const url of [
+            "/masters/categories",
+            "/masters/device-models",
+            "/masters/grades",
+            "/masters/variants",
+            "/masters/suppliers",
+            "/settings?tab=planning",
+            "/settings?tab=movement",
+            "/settings?tab=branches",
+        ]) {
+            await page.goto(url, { waitUntil: "networkidle" });
+            const hasOverflow = await page.evaluate(
+                () =>
+                    document.documentElement.scrollWidth >
+                    window.innerWidth + 2,
+            );
+            expect(
+                hasOverflow,
+                `Halaman ${url} tidak boleh memiliki overflow horizontal`,
+            ).toBe(false);
+        }
     });
 });

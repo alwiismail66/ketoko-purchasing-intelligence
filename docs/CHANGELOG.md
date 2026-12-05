@@ -2,6 +2,16 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.1] — 2026-12-05 (Batch 2 — Sidebar 7 Menu, Master Referensi 6 Tab & Pengaturan 3 Tab v0.8)
+
+- **Migrasi & Model Master v0.8 (`web/`):**
+  - Migrasi `2026_12_05_000002_create_v08_reference_masters_and_movement_tables.php`: upgrade `categories` ke hierarki maks. 2 tingkat (`CAT-01`), upgrade `device_models` (`aliases`, `is_active`), serta tabel baru `product_grades` (`GRD-01`), `variant_types`/`variant_values` (`VAR-01..03`), `suppliers` (`LT-01/02`), dan `movement_thresholds` (`MOV-03..05`, ekuivalen 30 hari, Group & SKU terpisah, Global + override kategori).
+- **Navigasi & UI/UX (`web/`):**
+  - Merampingkan Sidebar menjadi **7 menu utama** (`Rencana Pembelian`, `Daftar Rencana (Cart)`, `Daftar Item`, `Product Group`, `Master Referensi`, `Impor Data`, `Pengaturan`) dengan shortcut langsung ke seluruh sub-tab di `Ctrl+K`.
+  - Membangun **Master Referensi 6 Tab** (`<x-ui.master-tabs />`: `Brand` | `Kategori` + template awal 2 tingkat | `Model HP` wajib dropdown Master Brand + kode/alias | `Grade` | `Variant` | `Supplier` + Default Lead Time), serta pembaruan `/brands` (wajib min. 1 konteks, pagination, ringkasan dampak `BRD-09`, link SKU resmi `brand_filter`).
+  - Merombak **`/settings` menjadi 3 Tab**: `Default Lead Time & Periode` (tanpa UI Safety Days sesuai `LT-03`), `Threshold Movement` (validasi `Cepat > Sedang > 0`, override kategori + pewarisan, serta **Preview Distribusi Data** `MOV-03`), dan `Cabang / Gudang` (kelola nama, urutan, status aktif dengan pagar min. 1 cabang aktif).
+- **Verifikasi:** **37/37 PHPUnit tests PASSED (373 assertions)**, `audit:ui` **PASSED (17 views, 18 UI components)**, dan **11/11 Playwright Chromium tests PASSED**.
+
 ## [0.5.0] — 2026-12-05 (Batch 1 — Fondasi Impor 2.0: Arsip Privat Terkompresi, Validasi SHA-256, Rollback & UI 3 Tab)
 
 - **Backend & Keamanan Impor (`web/`):**

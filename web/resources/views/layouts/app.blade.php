@@ -53,16 +53,8 @@
                 </li>
             </ul>
 
-            <div class="app-nav-section">Sinkronisasi &amp; Master</div>
+            <div class="app-nav-section">Katalog &amp; Master</div>
             <ul class="app-shell-navigation">
-                <li>
-                    <a href="{{ route('imports.index') }}"
-                       @if(request()->routeIs('imports.*')) aria-current="page" @endif
-                       title="Impor Ketoko">
-                        <x-ui.icon name="upload" />
-                        <span class="app-nav-label">Impor Ketoko</span>
-                    </a>
-                </li>
                 <li>
                     <a href="{{ route('items.index') }}"
                        @if(request()->routeIs('items.*')) aria-current="page" @endif
@@ -74,17 +66,29 @@
                 <li>
                     <a href="{{ route('groups.index') }}"
                        @if(request()->routeIs('groups.*')) aria-current="page" @endif
-                       title="Master Group">
+                       title="Product Group">
                         <x-ui.icon name="layers" />
-                        <span class="app-nav-label">Master Group</span>
+                        <span class="app-nav-label">Product Group</span>
                     </a>
                 </li>
                 <li>
                     <a href="{{ route('brands.index') }}"
-                       @if(request()->routeIs('brands.*')) aria-current="page" @endif
-                       title="Master Brand">
+                       @if(request()->routeIs('brands.*', 'masters.*')) aria-current="page" @endif
+                       title="Master Referensi (Brand, Kategori, Model HP, Grade, Variant, Supplier)">
                         <x-ui.icon name="tag" />
-                        <span class="app-nav-label">Master Brand</span>
+                        <span class="app-nav-label">Master Referensi</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="app-nav-section">Data &amp; Sistem</div>
+            <ul class="app-shell-navigation">
+                <li>
+                    <a href="{{ route('imports.index') }}"
+                       @if(request()->routeIs('imports.*')) aria-current="page" @endif
+                       title="Impor Data Ketoko">
+                        <x-ui.icon name="upload" />
+                        <span class="app-nav-label">Impor Data</span>
                     </a>
                 </li>
                 <li>
@@ -229,17 +233,41 @@
                 <a href="{{ route('imports.index') }}" data-cmd-item="impor ketoko upload csv mutasi stok penjualan" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
                     <x-ui.icon name="upload" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Impor Data Ketoko</span>
                 </a>
+                <a href="{{ route('imports.index', ['tab' => 'history']) }}" data-cmd-item="riwayat backup arsip sha256 rollback impor" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="download" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Impor Data — Riwayat &amp; Backup</span>
+                </a>
                 <a href="{{ route('items.index') }}" data-cmd-item="daftar item sku produk compatible" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
                     <x-ui.icon name="box" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Daftar Item &amp; Compatible</span>
                 </a>
-                <a href="{{ route('groups.index') }}" data-cmd-item="master group substitusi min stock" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
-                    <x-ui.icon name="layers" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Product Group</span>
+                <a href="{{ route('groups.index') }}" data-cmd-item="master group product group substitusi min stock" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="layers" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Product Group &amp; Substitusi</span>
                 </a>
-                <a href="{{ route('brands.index') }}" data-cmd-item="master brand merek device product" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
-                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Brand Bersama</span>
+                <a href="{{ route('brands.index') }}" data-cmd-item="master referensi brand merek device product" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Brand</span>
                 </a>
-                <a href="{{ route('settings.index') }}" data-cmd-item="pengaturan settings lead time safety days movement" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
-                    <x-ui.icon name="settings" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Pengaturan Parameter</span>
+                <a href="{{ route('masters.categories.index') }}" data-cmd-item="master referensi kategori category 2 tingkat" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Kategori (2 Tingkat)</span>
+                </a>
+                <a href="{{ route('masters.device-models.index') }}" data-cmd-item="master referensi model hp device model compatible" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Model HP</span>
+                </a>
+                <a href="{{ route('masters.grades.index') }}" data-cmd-item="master referensi grade kualitas original oem" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Grade</span>
+                </a>
+                <a href="{{ route('masters.variants.index') }}" data-cmd-item="master referensi variant warna konfigurasi kapasitas" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Variant</span>
+                </a>
+                <a href="{{ route('masters.suppliers.index') }}" data-cmd-item="master referensi supplier pemasok lead time" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="tag" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Master Referensi — Supplier</span>
+                </a>
+                <a href="{{ route('settings.index', ['tab' => 'planning']) }}" data-cmd-item="pengaturan settings default lead time periode" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="settings" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Pengaturan — Default Lead Time</span>
+                </a>
+                <a href="{{ route('settings.index', ['tab' => 'movement']) }}" data-cmd-item="pengaturan threshold movement cepat sedang lambat 30 hari" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="settings" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Pengaturan — Threshold Movement</span>
+                </a>
+                <a href="{{ route('settings.index', ['tab' => 'branches']) }}" data-cmd-item="pengaturan cabang gudang branch dept" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--ui-selected)] text-sm text-[var(--ui-text)] no-underline">
+                    <x-ui.icon name="settings" class="w-4 h-4 text-[var(--ui-primary)]" /> <span>Pengaturan — Cabang / Gudang</span>
                 </a>
             </div>
         </div>

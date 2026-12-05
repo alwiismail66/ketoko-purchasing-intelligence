@@ -14,6 +14,8 @@
         </x-ui.header-action>
     </x-slot:actions>
 
+    <x-ui.master-tabs />
+
     <x-ui.filter-panel summary="Filter pencarian, konteks peran, dan status Master Brand">
         <form method="GET" action="{{ route('brands.index') }}" id="brands-filter-form" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
@@ -49,7 +51,7 @@
     <div class="ui-table-panel" id="brands-table-panel" data-ui-table-panel>
         <div class="ui-table-toolbar">
             <div>
-                <h2 class="ui-table-heading">Daftar Master Brand ({{ $brands->count() }} Brand)</h2>
+                <h2 class="ui-table-heading">Daftar Master Brand ({{ number_format($brands->total(), 0, ',', '.') }} Brand)</h2>
                 <span class="ui-sub-meta">Relasi Kategori Hybrid: Eksplisit (Konfigurasi) vs Penggunaan Aktual (Dari SKU)</span>
             </div>
             <div class="ui-table-toolbar-actions">
@@ -123,7 +125,7 @@
                             <x-ui.row-action :href="route('brands.edit', $b)" icon="edit">Kelola</x-ui.row-action>
                             <x-ui.action-menu :heading="$b->name" label="Aksi lainnya">
                                 <x-ui.action-menu-item :href="route('brands.edit', $b)" icon="edit">Ubah Identitas &amp; Kategori</x-ui.action-menu-item>
-                                <x-ui.action-menu-item :href="route('items.index', ['q' => $b->name])" icon="box">Lihat SKU Terkait</x-ui.action-menu-item>
+                                <x-ui.action-menu-item :href="route('items.index', ['brand_filter' => $b->id])" icon="box">Lihat SKU Terkait</x-ui.action-menu-item>
                             </x-ui.action-menu>
                         </div>
                     </td>
@@ -135,6 +137,13 @@
             @endforelse
             </tbody>
         </x-ui.table>
+
+        <x-ui.table-footer
+            :total="$brands->total()"
+            :page="$brands->currentPage()"
+            :perPage="$perPage"
+            :lastPage="$brands->lastPage()"
+            label="brand" />
     </div>
 </x-ui.page-workspace>
 @endsection

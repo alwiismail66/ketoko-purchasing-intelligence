@@ -7,6 +7,7 @@ use App\Models\BrandAlias;
 use App\Models\Category;
 use App\Models\ItemEnrichment;
 use App\Models\PlanningCartItem;
+use App\Support\UiPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -45,7 +46,8 @@ class BrandController extends Controller
             });
         }
 
-        $brands = $query->get();
+        $perPage = UiPagination::perPage($request, 25);
+        $brands = $query->paginate($perPage)->withQueryString();
 
         // Compute Hybrid Source B: actual category usage derived from valid SKUs (BRD-04)
         $actualUsageRows = ItemEnrichment::query()
@@ -67,6 +69,7 @@ class BrandController extends Controller
         return view('brands.index', [
             'brands' => $brands,
             'actualCategoriesByBrand' => $actualCategoriesByBrand,
+            'perPage' => $perPage,
             'filters' => [
                 'q' => $q,
                 'context' => $context,
@@ -102,6 +105,12 @@ class BrandController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
             'confirm_duplicate_distinct' => ['nullable', 'boolean'],
         ]);
+
+        if (! $request->boolean('is_device_brand') && ! $request->boolean('is_product_brand')) {
+            return back()->withInput()->withErrors([
+                'is_product_brand' => 'Pilih minimal satu konteks peran (Device Brand dan/atau Product Brand) agar Brand dapat digunakan.',
+            ]);
+        }
 
         // Duplicate candidate detection without auto-merge (BRD-10)
         $duplicates = Brand::findDuplicateCandidates($validated['name']);
@@ -168,6 +177,12 @@ class BrandController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
             'confirm_duplicate_distinct' => ['nullable', 'boolean'],
         ]);
+
+        if (! $request->boolean('is_device_brand') && ! $request->boolean('is_product_brand')) {
+            return back()->withInput()->withErrors([
+                'is_product_brand' => 'Pilih minimal satu konteks peran (Device Brand dan/atau Product Brand).',
+            ]);
+        }
 
         $duplicates = Brand::findDuplicateCandidates($validated['name'], $brand->id);
         if ($duplicates->isNotEmpty() && ! $request->boolean('confirm_duplicate_distinct')) {

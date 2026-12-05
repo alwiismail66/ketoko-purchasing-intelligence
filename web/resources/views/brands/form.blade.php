@@ -66,6 +66,16 @@
                     <span>Status Aktif (Tersedia untuk pemilihan baru)</span>
                 </label>
             </div>
+            @if($isEdit && ($brand->device_models_count > 0 || $brand->item_enrichments_count > 0))
+                <div class="ui-notice ui-notice--info mt-2">
+                    <x-ui.icon name="info" class="w-4 h-4 shrink-0 mt-0.5 text-[var(--ui-primary)]" />
+                    <div>
+                        <strong>Ringkasan Dampak (BRD-09):</strong> Brand ini sedang digunakan oleh
+                        <strong>{{ $brand->device_models_count }} Model HP</strong> dan <strong>{{ $brand->item_enrichments_count }} SKU</strong>.
+                        Menonaktifkan Brand atau mengubah kategori eksplisit <strong>tidak akan memutus</strong> relasi lama — hanya membatasi pilihan baru.
+                    </div>
+                </div>
+            @endif
         </div>
 
         <x-ui.chip-select
