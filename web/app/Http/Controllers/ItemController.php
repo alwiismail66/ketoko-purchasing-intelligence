@@ -95,7 +95,9 @@ class ItemController extends Controller
 
         $latestBatchId = KetokoImportBatch::query()
             ->where('import_type', 'mutasi_stock')
+            ->where('status', 'completed')
             ->latest('imported_at')
+            ->latest('id')
             ->value('id');
 
         $stockByItem = [];

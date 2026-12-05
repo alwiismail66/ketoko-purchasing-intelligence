@@ -6,9 +6,12 @@ use App\Models\Branch;
 use App\Models\KetokoImportBatch;
 use App\Models\KetokoItem;
 use App\Models\PlanningCartItem;
+use App\Services\Import\ImportGuardException;
 use App\Services\Import\KetokoCsvImportService;
+use App\Support\UiPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Throwable;
@@ -19,40 +22,93 @@ class ImportController extends Controller
         private readonly KetokoCsvImportService $importer
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $tab = (string) $request->input('tab', 'routine');
+        if (! in_array($tab, ['routine', 'master', 'history'], true)) {
+            $tab = 'routine';
+        }
+
         $branches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
 
         $latestStockBatch = KetokoImportBatch::query()
             ->where('import_type', 'mutasi_stock')
+            ->where('status', 'completed')
             ->latest('imported_at')
             ->latest('id')
             ->first();
 
-        // Latest sales batch per branch
+        // Latest completed sales batch per branch
         $salesFreshnessByBranch = [];
+        $staleBranchCodes = [];
+        $newestSalesAt = null;
         foreach ($branches as $branch) {
-            $salesFreshnessByBranch[$branch->code] = KetokoImportBatch::query()
+            $sb = KetokoImportBatch::query()
                 ->where('import_type', 'sales_branch')
+                ->where('status', 'completed')
                 ->where(function ($q) use ($branch) {
                     $q->where('branch_id', $branch->id)->orWhereNull('branch_id');
                 })
                 ->latest('imported_at')
                 ->latest('id')
                 ->first();
+
+            $salesFreshnessByBranch[$branch->code] = $sb;
+            if ($sb?->imported_at && ($newestSalesAt === null || $sb->imported_at->gt($newestSalesAt))) {
+                $newestSalesAt = $sb->imported_at;
+            }
         }
 
-        $batches = KetokoImportBatch::query()
+        if ($newestSalesAt !== null) {
+            foreach ($branches as $branch) {
+                $sb = $salesFreshnessByBranch[$branch->code] ?? null;
+                if (! $sb || ! $sb->imported_at || $sb->imported_at->diffInDays($newestSalesAt) >= 3) {
+                    $staleBranchCodes[] = $branch->code;
+                }
+            }
+        }
+
+        // History filters & pagination
+        $historyFilters = [
+            'q' => trim((string) $request->input('q', '')),
+            'import_type' => (string) $request->input('import_type', 'all'),
+            'branch_id' => (string) $request->input('branch_id', ''),
+            'status' => (string) $request->input('status', 'all'),
+        ];
+        $perPage = UiPagination::perPage($request, 25);
+
+        $batchesQuery = KetokoImportBatch::query()
             ->with('branch')
             ->latest('imported_at')
-            ->latest('id')
-            ->limit(25)
-            ->get();
+            ->latest('id');
+
+        if ($historyFilters['import_type'] !== 'all') {
+            $batchesQuery->where('import_type', $historyFilters['import_type']);
+        }
+        if ($historyFilters['status'] !== 'all') {
+            $batchesQuery->where('status', $historyFilters['status']);
+        }
+        if ($historyFilters['branch_id'] === 'all_branches') {
+            $batchesQuery->whereNull('branch_id');
+        } elseif (ctype_digit($historyFilters['branch_id'])) {
+            $batchesQuery->where('branch_id', (int) $historyFilters['branch_id']);
+        }
+        if ($historyFilters['q'] !== '') {
+            $q = $historyFilters['q'];
+            $batchesQuery->where(function ($sub) use ($q) {
+                $sub->where('original_filename', 'like', "%{$q}%")
+                    ->orWhere('file_sha256', 'like', "%{$q}%")
+                    ->orWhere('notes', 'like', "%{$q}%");
+            });
+        }
+
+        $batches = $batchesQuery->paginate($perPage)->withQueryString();
 
         $totalActiveItems = KetokoItem::query()->where('sync_status', 'active')->count();
         $missingReviewCount = KetokoItem::query()->where('sync_status', 'missing_review')->count();
+        $totalArchivedBatches = KetokoImportBatch::query()->whereNotNull('archive_path')->count();
+        $totalBatchesCount = KetokoImportBatch::query()->count();
 
-        // Detect optional local data/raw/<YYYY-MM-DD>/mutasi_item.csv (Batch 2A option)
         $localMutasiCandidates = $this->findLocalMutasiFiles();
 
         $activeCartCount = PlanningCartItem::query()
@@ -65,12 +121,18 @@ class ImportController extends Controller
             ->sum('qty_final');
 
         return view('imports.index', [
+            'tab' => $tab,
             'branches' => $branches,
             'latestStockBatch' => $latestStockBatch,
             'salesFreshnessByBranch' => $salesFreshnessByBranch,
+            'staleBranchCodes' => $staleBranchCodes,
             'batches' => $batches,
+            'historyFilters' => $historyFilters,
+            'perPage' => $perPage,
             'totalActiveItems' => $totalActiveItems,
             'missingReviewCount' => $missingReviewCount,
+            'totalArchivedBatches' => $totalArchivedBatches,
+            'totalBatchesCount' => $totalBatchesCount,
             'localMutasiCandidates' => $localMutasiCandidates,
             'defaultPeriodStart' => Carbon::now()->subDays(29)->toDateString(),
             'defaultPeriodEnd' => Carbon::now()->toDateString(),
@@ -84,6 +146,8 @@ class ImportController extends Controller
         $validated = $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
             'notes' => ['nullable', 'string', 'max:300'],
+            'force_duplicate' => ['nullable', 'boolean'],
+            'confirm_high_missing' => ['nullable', 'boolean'],
         ]);
 
         try {
@@ -91,18 +155,32 @@ class ImportController extends Controller
             $result = $this->importer->importMutasiStock(
                 $file->getRealPath(),
                 $file->getClientOriginalName(),
-                $validated['notes'] ?? null
+                $validated['notes'] ?? null,
+                [
+                    'force_duplicate' => $request->boolean('force_duplicate'),
+                    'confirm_high_missing' => $request->boolean('confirm_high_missing'),
+                ]
             );
 
-            return back()->with('success', sprintf(
-                'Impor Mutasi Stok selesai: %d SKU aktif (%d baru), %d baris stok diperbarui, %d item ditandai missing_review. Data Group/Compatible/Cart Anda aman tidak berubah.',
+            return redirect()->route('imports.index', ['tab' => 'routine'])->with('success', sprintf(
+                'Impor Mutasi Stok selesai (arsip terkompresi aman): %d SKU aktif (%d baru), %d baris stok diperbarui, %d item ditandai missing_review. Data Group/Compatible/Cart Anda aman tidak berubah.',
                 $result['unique_items'],
                 $result['new_items'],
                 $result['snapshot_rows'],
                 $result['missing_review_count']
             ));
+        } catch (ImportGuardException $e) {
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->withInput($request->except('csv_file'))
+                ->with('import_guard', [
+                    'form' => 'mutasi',
+                    'code' => $e->guardCode,
+                    'message' => $e->getMessage(),
+                ])
+                ->withErrors(['mutasi_csv' => $e->getMessage()]);
         } catch (Throwable $e) {
-            return back()->withErrors(['csv_file' => 'Gagal impor Mutasi Item: '.$e->getMessage()]);
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->withErrors(['csv_file' => 'Gagal impor Mutasi Item: '.$e->getMessage()]);
         }
     }
 
@@ -110,6 +188,8 @@ class ImportController extends Controller
     {
         $validated = $request->validate([
             'date_folder' => ['required', 'regex:/^\d{4}-\d{2}-\d{2}$/'],
+            'force_duplicate' => ['nullable', 'boolean'],
+            'confirm_high_missing' => ['nullable', 'boolean'],
         ]);
 
         $rawBase = realpath(base_path('../data/raw'));
@@ -126,10 +206,14 @@ class ImportController extends Controller
             $result = $this->importer->importMutasiStock(
                 $targetPath,
                 "data/raw/{$validated['date_folder']}/mutasi_item.csv",
-                'Impor dari folder lokal data/raw'
+                'Impor dari folder lokal data/raw',
+                [
+                    'force_duplicate' => $request->boolean('force_duplicate'),
+                    'confirm_high_missing' => $request->boolean('confirm_high_missing'),
+                ]
             );
 
-            return back()->with('success', sprintf(
+            return redirect()->route('imports.index', ['tab' => 'routine'])->with('success', sprintf(
                 'Impor lokal (%s) selesai: %d SKU aktif (%d baru), %d baris stok diperbarui, %d item ditandai missing_review.',
                 $validated['date_folder'],
                 $result['unique_items'],
@@ -137,8 +221,17 @@ class ImportController extends Controller
                 $result['snapshot_rows'],
                 $result['missing_review_count']
             ));
+        } catch (ImportGuardException $e) {
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->with('import_guard', [
+                    'form' => 'mutasi',
+                    'code' => $e->guardCode,
+                    'message' => $e->getMessage(),
+                ])
+                ->withErrors(['local' => $e->getMessage()]);
         } catch (Throwable $e) {
-            return back()->withErrors(['local' => 'Gagal impor file lokal: '.$e->getMessage()]);
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->withErrors(['local' => 'Gagal impor file lokal: '.$e->getMessage()]);
         }
     }
 
@@ -150,6 +243,7 @@ class ImportController extends Controller
             'period_end' => ['required', 'date', 'after_or_equal:period_start'],
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
             'notes' => ['nullable', 'string', 'max:300'],
+            'force_duplicate' => ['nullable', 'boolean'],
         ]);
 
         $branch = Branch::query()->findOrFail($validated['branch_id']);
@@ -162,17 +256,65 @@ class ImportController extends Controller
                 $branch,
                 $validated['period_start'],
                 $validated['period_end'],
-                $validated['notes'] ?? null
+                $validated['notes'] ?? null,
+                [
+                    'force_duplicate' => $request->boolean('force_duplicate'),
+                ]
             );
 
-            return back()->with('success', sprintf(
-                'Impor Penjualan cabang %s selesai: %d SKU terjual (%d hari kalender).',
+            return redirect()->route('imports.index', ['tab' => 'routine'])->with('success', sprintf(
+                'Impor Penjualan cabang %s selesai (arsip terkompresi aman): %d SKU terjual (%d hari kalender).',
                 $result['branch_code'],
                 $result['sales_rows'],
                 $result['calendar_days']
             ));
+        } catch (ImportGuardException $e) {
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->withInput($request->except('csv_file'))
+                ->with('import_guard', [
+                    'form' => 'sales',
+                    'code' => $e->guardCode,
+                    'message' => $e->getMessage(),
+                ])
+                ->withErrors(['sales_csv' => $e->getMessage()]);
         } catch (Throwable $e) {
-            return back()->withErrors(['csv_file' => 'Gagal impor Penjualan: '.$e->getMessage()]);
+            return redirect()->route('imports.index', ['tab' => 'routine'])
+                ->withErrors(['csv_file' => 'Gagal impor Penjualan: '.$e->getMessage()]);
+        }
+    }
+
+    public function downloadBatch(KetokoImportBatch $batch): Response|RedirectResponse
+    {
+        try {
+            $file = $this->importer->readArchivedCsv($batch);
+
+            return response($file['content'], 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="'.addslashes($file['filename']).'"',
+            ]);
+        } catch (Throwable $e) {
+            return redirect()->route('imports.index', ['tab' => 'history'])
+                ->withErrors(['archive' => $e->getMessage()]);
+        }
+    }
+
+    public function rollbackBatch(Request $request, KetokoImportBatch $batch): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        try {
+            $res = $this->importer->rollbackBatch($batch, $validated['reason'] ?? null);
+            $extra = $res['restored_items'] > 0
+                ? " ({$res['restored_items']} item dipulihkan ke status aktif dari batch sebelumnya)."
+                : '.';
+
+            return redirect()->route('imports.index', ['tab' => 'history'])
+                ->with('success', "Batch #{$batch->id} berhasil dibatalkan (rolled back). Analisa otomatis kembali memakai batch sah sebelumnya{$extra}");
+        } catch (Throwable $e) {
+            return redirect()->route('imports.index', ['tab' => 'history'])
+                ->withErrors(['rollback' => $e->getMessage()]);
         }
     }
 

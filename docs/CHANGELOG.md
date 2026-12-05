@@ -2,6 +2,17 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.0] — 2026-12-05 (Batch 1 — Fondasi Impor 2.0: Arsip Privat Terkompresi, Validasi SHA-256, Rollback & UI 3 Tab)
+
+- **Backend & Keamanan Impor (`web/`):**
+  - Menambahkan disk privat `import_archives` (`storage/app/private/imports`, siap dipindah ke S3/R2 via env `IMPORT_ARCHIVES_DISK`) serta migrasi `2026_12_05_000001_add_archive_and_sha256_to_ketoko_import_batches.php` (`file_sha256`, `archive_disk`, `archive_path`, ukuran asli/kompresi, `rolled_back_at`, `rollback_reason`).
+  - Memperkuat `KetokoCsvImportService` dengan arsip otomatis `.csv.gz` (deduplikasi by SHA-256), validasi duplikat 2 lapis (blokir file identik di cabang sama + peringatan keras bila file penjualan identik di-upload ke cabang berbeda), pengaman lonjakan `missing_review` ($\ge 30\%$ pada katalog $\ge 10$ SKU aktif), unduh file asli (`GET /imports/batches/{batch}/download`), serta **Rollback Batch** (`POST /imports/batches/{batch}/rollback`) yang otomatis memulihkan analisa & status item ke batch `completed` sebelumnya.
+  - Memastikan `PlanningCalculatorService` & `ItemController` hanya membaca batch berstatus `completed`.
+- **UI/UX Fondasi (`web/`):**
+  - Menambahkan komponen **`<x-ui.file-dropzone>`** (`.ui-dropzone` 100% CSS tokens + `initFileDropzones()`).
+  - Merombak `/imports` ke **3 Tab** (`Impor Rutin` | `Master & Harga` | `Riwayat & Backup`) dengan indikator cabang tertinggal, filter & pagination `<x-ui.table-footer>`, serta aksi `Unduh` & `Batalkan / Rollback Batch`.
+- **Verifikasi:** **31/31 PHPUnit tests PASSED (313 assertions)**, `audit:ui` **PASSED (12 views, 17 UI components, 127 CSS tokens / 718 var() refs)**, dan **10/10 Playwright Chromium tests PASSED**.
+
 ## [0.4.6] — 2026-12-05 (Pembaruan Dokumen Referensi Utama ke Handoff Bisnis v0.8 & UX v1.4 — 54 Local Confirmed)
 
 - **Diganti di `docs/references/`:**

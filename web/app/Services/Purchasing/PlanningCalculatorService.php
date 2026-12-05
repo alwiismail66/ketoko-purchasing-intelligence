@@ -48,12 +48,16 @@ class PlanningCalculatorService
     {
         $latestStock = KetokoImportBatch::query()
             ->where('import_type', 'mutasi_stock')
+            ->where('status', 'completed')
             ->latest('imported_at')
+            ->latest('id')
             ->first();
 
         $latestSales = KetokoImportBatch::query()
             ->where('import_type', 'sales_branch')
+            ->where('status', 'completed')
             ->latest('imported_at')
+            ->latest('id')
             ->first();
 
         return [
@@ -702,7 +706,9 @@ class PlanningCalculatorService
     {
         $latestBatchId = KetokoImportBatch::query()
             ->where('import_type', 'mutasi_stock')
+            ->where('status', 'completed')
             ->latest('imported_at')
+            ->latest('id')
             ->value('id');
 
         if (! $latestBatchId) {
@@ -740,6 +746,7 @@ class PlanningCalculatorService
             // Prefer branch-specific sales batch; fallback to latest multi-branch sales batch (branch_id IS NULL)
             $batchId = KetokoImportBatch::query()
                 ->where('import_type', 'sales_branch')
+                ->where('status', 'completed')
                 ->where(function ($q) use ($bId) {
                     $q->where('branch_id', $bId)->orWhereNull('branch_id');
                 })

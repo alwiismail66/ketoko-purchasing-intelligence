@@ -24,12 +24,14 @@ Route::prefix('planning')->name('planning.')->group(function () {
     Route::post('/cart/sessions/{session}/status', [CartController::class, 'closeSession'])->name('cart.session-status');
 });
 
-// Slice 2: 1-Way Ketoko CSV Import
+// Slice 2 + Batch 1: 1-Way Ketoko CSV Import (3 Tabs, SHA-256 Guard, Private Archive & Rollback)
 Route::prefix('imports')->name('imports.')->group(function () {
     Route::get('/', [ImportController::class, 'index'])->name('index');
     Route::post('/mutasi', [ImportController::class, 'storeMutasi'])->name('mutasi');
     Route::post('/local-mutasi', [ImportController::class, 'importLocalMutasi'])->name('local-mutasi');
     Route::post('/sales', [ImportController::class, 'storeSales'])->name('sales');
+    Route::get('/batches/{batch}/download', [ImportController::class, 'downloadBatch'])->name('batches.download');
+    Route::post('/batches/{batch}/rollback', [ImportController::class, 'rollbackBatch'])->name('batches.rollback');
 });
 
 // Slice 3: Master Item & Compatible

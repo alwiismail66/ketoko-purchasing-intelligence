@@ -798,6 +798,53 @@ function initFilterMultiSelects() {
     });
 }
 
+function initFileDropzones() {
+    const formatSize = (bytes) => {
+        if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    };
+
+    document.querySelectorAll('[data-ui-dropzone]').forEach((zone) => {
+        if (zone.dataset.uiDropzoneReady === '1') return;
+        zone.dataset.uiDropzoneReady = '1';
+
+        const input = zone.querySelector('[data-ui-dropzone-input]');
+        const titleEl = zone.querySelector('[data-ui-dropzone-title]');
+        const metaEl = zone.querySelector('[data-ui-dropzone-meta]');
+        const badgeEl = zone.querySelector('[data-ui-dropzone-badge]');
+        if (!input || !titleEl || !metaEl) return;
+
+        const defaultTitle = titleEl.textContent.trim();
+        const defaultMeta = metaEl.textContent.trim();
+        const defaultBadge = badgeEl ? badgeEl.textContent.trim() : 'Pilih File';
+
+        const update = () => {
+            const file = input.files?.[0];
+            if (file) {
+                zone.classList.add('has-file');
+                titleEl.textContent = file.name;
+                metaEl.textContent = `${formatSize(file.size)} · Siap diunggah & divalidasi SHA-256`;
+                if (badgeEl) badgeEl.textContent = 'Ganti File';
+            } else {
+                zone.classList.remove('has-file');
+                titleEl.textContent = defaultTitle;
+                metaEl.textContent = defaultMeta;
+                if (badgeEl) badgeEl.textContent = defaultBadge;
+            }
+        };
+
+        input.addEventListener('change', update);
+        ['dragenter', 'dragover'].forEach((ev) => {
+            zone.addEventListener(ev, () => zone.classList.add('is-dragover'));
+        });
+        ['dragleave', 'drop'].forEach((ev) => {
+            zone.addEventListener(ev, () => zone.classList.remove('is-dragover'));
+        });
+        update();
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     window.AppDialogs.initConfirmForms();
     window.AppDialogs.initDirtyGuard();
@@ -808,6 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initFiltersAndSelects();
     initChipPickers();
     initFilterMultiSelects();
+    initFileDropzones();
     initRowActions();
     initInfoHelp();
     Alpine.start();

@@ -2300,6 +2300,95 @@ html[data-app-mode="dark"] .ui-data-scroll {
 .ui-notice--warn { background: color-mix(in srgb, var(--ui-warning) 10%, var(--ui-surface)); border: 1px solid color-mix(in srgb, var(--ui-warning) 30%, var(--ui-surface)); color: var(--ui-warning); }
 .ui-notice--info { background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface)); border: 1px solid color-mix(in srgb, var(--ui-primary) 26%, var(--ui-surface)); color: var(--ui-text); }
 
+/* File Dropzone (<x-ui.file-dropzone>) */
+.ui-dropzone {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1.5px dashed var(--ui-border-strong);
+    background: var(--ui-subtle);
+    color: var(--ui-text);
+    cursor: pointer;
+    transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.ui-dropzone:hover,
+.ui-dropzone.is-dragover {
+    border-color: var(--ui-primary);
+    background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface));
+}
+.ui-dropzone:focus-within {
+    border-color: var(--ui-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 22%, transparent);
+}
+.ui-dropzone.has-file {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--ui-success) 55%, var(--ui-border));
+    background: color-mix(in srgb, var(--ui-success) 8%, var(--ui-surface));
+}
+.ui-dropzone-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+}
+.ui-dropzone-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-surface));
+    color: var(--ui-primary);
+    flex-shrink: 0;
+}
+.ui-dropzone.has-file .ui-dropzone-icon {
+    background: color-mix(in srgb, var(--ui-success) 16%, var(--ui-surface));
+    color: var(--ui-success);
+}
+.ui-dropzone-copy {
+    flex: 1;
+    min-width: 0;
+}
+.ui-dropzone-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ui-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-dropzone-meta {
+    font-size: 11.5px;
+    color: var(--ui-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-dropzone-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--ui-border-strong);
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    font-size: 11.5px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+.ui-dropzone.has-file .ui-dropzone-badge {
+    border-color: color-mix(in srgb, var(--ui-success) 40%, var(--ui-border));
+    color: var(--ui-success);
+}
+
 html[data-app-mode="dark"] .swal2-popup {
     background: var(--ui-surface) !important;
     color: var(--ui-text) !important;

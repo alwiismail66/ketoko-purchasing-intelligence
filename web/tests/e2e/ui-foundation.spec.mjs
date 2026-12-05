@@ -602,17 +602,25 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
 
         // REG-UI-022 & REG-UI-023: Toast memakai custom SVG iconHtml (tidak pecah) dengan warna --ui-success yang sama dengan progress bar
         const toastColors = await toastPopup.evaluate((el) => {
-            const iconBox = el.querySelector('.swal2-icon');
-            const svg = el.querySelector('.swal2-icon svg');
-            const bar = el.querySelector('.swal2-timer-progress-bar');
+            const iconBox = el.querySelector(".swal2-icon");
+            const svg = el.querySelector(".swal2-icon svg");
+            const bar = el.querySelector(".swal2-timer-progress-bar");
             return {
                 hasSvg: Boolean(svg),
                 iconColor: iconBox ? getComputedStyle(iconBox).color : null,
-                progressBarBg: bar ? getComputedStyle(bar).backgroundColor : null,
+                progressBarBg: bar
+                    ? getComputedStyle(bar).backgroundColor
+                    : null,
             };
         });
-        expect(toastColors.hasSvg, 'Toast wajib memakai custom SVG iconHtml agar tidak melenceng (REG-UI-023)').toBe(true);
-        expect(toastColors.iconColor, 'Warna ikon sukses Toast wajib sama dengan progress bar (--ui-success)').toBe(toastColors.progressBarBg);
+        expect(
+            toastColors.hasSvg,
+            "Toast wajib memakai custom SVG iconHtml agar tidak melenceng (REG-UI-023)",
+        ).toBe(true);
+        expect(
+            toastColors.iconColor,
+            "Warna ikon sukses Toast wajib sama dengan progress bar (--ui-success)",
+        ).toBe(toastColors.progressBarBg);
     });
 
     test("REG-UI-019, REG-UI-020 & REG-UI-021: Compact Dropdown selected vs hover terpisah, Topbar Cart lega, Checkbox 18px, Ikon Button stroke 2 & Loading width stabil", async ({
@@ -716,5 +724,28 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         await applyBtn.evaluate((el) =>
             window.AppButtons.setLoading(el, false),
         );
+    });
+
+    test("Halaman Impor 3 Tab (/imports) memakai dropzone fondasi, compact dropdown, & tabel riwayat ber-filter", async ({
+        page,
+    }) => {
+        await page.goto("/imports", { waitUntil: "networkidle" });
+
+        // Tab 1: Impor Rutin memiliki 2 dropzone & compact dropdown cabang
+        await expect(page.locator("[data-ui-dropzone]")).toHaveCount(2);
+        await expect(
+            page.locator("#sales-branch + .ts-wrapper.ui-tom-select.is-compact"),
+        ).toBeVisible();
+
+        // Tab 2: Master & Harga
+        await page.goto("/imports?tab=master", { waitUntil: "networkidle" });
+        await expect(page.getByText("Laporan Daftar Item Lengkap")).toBeVisible();
+        await expect(page.getByText("Laporan Pembelian Per Item")).toBeVisible();
+        await expect(page.getByText("Laporan Daftar Supplier")).toBeVisible();
+
+        // Tab 3: Riwayat & Backup
+        await page.goto("/imports?tab=history", { waitUntil: "networkidle" });
+        await expect(page.locator("#imports-history-panel")).toBeVisible();
+        await expect(page.locator(".ui-table-footer")).toBeVisible();
     });
 });

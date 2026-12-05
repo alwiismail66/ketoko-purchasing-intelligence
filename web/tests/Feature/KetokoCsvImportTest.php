@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\KetokoImportBatch;
 use App\Models\KetokoItem;
 use App\Models\PlanningCartItem;
 use App\Services\Purchasing\PlanningCalculatorService;
 use Database\Seeders\SimulationDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class KetokoCsvImportTest extends TestCase
@@ -18,6 +20,7 @@ class KetokoCsvImportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('import_archives');
         $this->seed(SimulationDataSeeder::class);
     }
 
@@ -26,7 +29,18 @@ class KetokoCsvImportTest extends TestCase
         $this->get('/imports')
             ->assertOk()
             ->assertSee('Impor Data Ketoko (1 Arah)')
-            ->assertSee('Proteksi 2 Lapis Aktif');
+            ->assertSee('Proteksi 2 Lapis')
+            ->assertSee('Impor Rutin');
+
+        $this->get('/imports?tab=master')
+            ->assertOk()
+            ->assertSee('Laporan Daftar Item Lengkap')
+            ->assertSee('Laporan Pembelian Per Item')
+            ->assertSee('Laporan Daftar Supplier');
+
+        $this->get('/imports?tab=history')
+            ->assertOk()
+            ->assertSee('Riwayat Batch');
     }
 
     public function test_mutasi_import_updates_layer_1_preserves_layer_2_and_flags_missing_items(): void
@@ -46,7 +60,7 @@ class KetokoCsvImportTest extends TestCase
 
         $file = UploadedFile::fake()->createWithContent('mutasi_item.csv', $csvContent);
 
-        $this->post('/imports/mutasi', ['csv_file' => $file])
+        $this->post('/imports/mutasi', ['csv_file' => $file, 'confirm_high_missing' => '1'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -112,5 +126,116 @@ class KetokoCsvImportTest extends TestCase
         $tsbjOgs = collect(collect($tsbjRes['groups'])->firstWhere('name', 'LCD Vivo Y21/Y22')['skus'])
             ->firstWhere('ketoko_code', 'LCD-001');
         $this->assertSame(6, $tsbjOgs['sold_qty']);
+    }
+
+    public function test_sha256_duplicate_guard_archive_download_and_rollback(): void
+    {
+        $csvContent = implode("\n", [
+            'Text1,Text2,Text10,Text11,Text19,Text8,Text33,Text37,Text34,Text36,Text32,Text35',
+            'LCD-001,LCD Vivo Y21/Y22 OGS,UTM,PCS,0,0,0,0,0,0,25,3000000',
+        ]);
+
+        // 1. First upload succeeds and archives compressed .csv.gz with SHA-256
+        $this->post('/imports/mutasi', [
+            'csv_file' => UploadedFile::fake()->createWithContent('mutasi_batch1.csv', $csvContent),
+            'notes' => 'Batch pertama',
+            'confirm_high_missing' => '1',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $batch = KetokoImportBatch::query()
+            ->where('import_type', 'mutasi_stock')
+            ->where('original_filename', 'mutasi_batch1.csv')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame(hash('sha256', $csvContent), $batch->file_sha256);
+        $this->assertTrue($batch->hasArchive());
+        Storage::disk('import_archives')->assertExists($batch->archive_path);
+
+        // 2. Download original CSV from private archive returns exact content
+        $download = $this->get(route('imports.batches.download', $batch));
+        $download->assertOk();
+        $this->assertSame($csvContent, $download->getContent());
+
+        // 3. Uploading identical content again is blocked by SHA-256 duplicate guard
+        $this->post('/imports/mutasi', [
+            'csv_file' => UploadedFile::fake()->createWithContent('mutasi_renamed.csv', $csvContent),
+        ])->assertRedirect()->assertSessionHasErrors('mutasi_csv');
+
+        // 4. Forcing duplicate explicitly succeeds
+        $this->post('/imports/mutasi', [
+            'csv_file' => UploadedFile::fake()->createWithContent('mutasi_forced.csv', $csvContent),
+            'force_duplicate' => '1',
+            'confirm_high_missing' => '1',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        // 5. Rollback latest batch & first batch reverts calculator stock cleanly and restores missing_review items
+        $forcedBatch = KetokoImportBatch::query()->latest('id')->firstOrFail();
+        $this->post(route('imports.batches.rollback', $forcedBatch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->post(route('imports.batches.rollback', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('rolled_back', $batch->fresh()->status);
+        $this->assertSame('active', KetokoItem::query()->where('ketoko_code', 'LCD-003')->value('sync_status'));
+    }
+
+    public function test_sales_sha256_detects_identical_file_uploaded_to_different_branch(): void
+    {
+        $utm = Branch::query()->where('code', 'UTM')->firstOrFail();
+        $tsbj = Branch::query()->where('code', 'TSBJ')->firstOrFail();
+
+        $csvSame = implode("\n", [
+            'Text20,Text31,Text24,Text6,Text10,Text29,Text35',
+            'LCD-001,LCD Vivo Y21/Y22 OGS,LCD,OGS,18,PCS,2700000',
+        ]);
+
+        // Upload to UTM succeeds
+        $this->post('/imports/sales', [
+            'branch_id' => $utm->id,
+            'period_start' => '2026-11-01',
+            'period_end' => '2026-11-30',
+            'csv_file' => UploadedFile::fake()->createWithContent('sales_utm.csv', $csvSame),
+        ])->assertRedirect()->assertSessionHas('success');
+
+        // Accidentally uploading the exact same file to TSBJ is caught!
+        $this->post('/imports/sales', [
+            'branch_id' => $tsbj->id,
+            'period_start' => '2026-11-01',
+            'period_end' => '2026-11-30',
+            'csv_file' => UploadedFile::fake()->createWithContent('sales_tsbj_oops.csv', $csvSame),
+        ])->assertRedirect()->assertSessionHasErrors('sales_csv');
+    }
+
+    public function test_high_missing_review_guard_blocks_accidental_partial_mutasi_export(): void
+    {
+        // Seed 12 extra active items so total active >= 10
+        for ($i = 1; $i <= 12; $i++) {
+            KetokoItem::query()->create([
+                'ketoko_code' => sprintf('EXTRA-%03d', $i),
+                'name' => "Extra Item {$i}",
+                'unit' => 'PCS',
+                'sync_status' => 'active',
+            ]);
+        }
+
+        // Partial CSV containing only 1 item (>30% would become missing_review)
+        $partialCsv = implode("\n", [
+            'Text1,Text2,Text10,Text11,Text19,Text8,Text33,Text37,Text34,Text36,Text32,Text35',
+            'LCD-001,LCD Vivo Y21/Y22 OGS,UTM,PCS,0,0,0,0,0,0,10,1200000',
+        ]);
+
+        // Blocked without explicit confirmation
+        $this->post('/imports/mutasi', [
+            'csv_file' => UploadedFile::fake()->createWithContent('partial.csv', $partialCsv),
+        ])->assertRedirect()->assertSessionHasErrors('mutasi_csv');
+
+        // Allowed when explicitly confirmed
+        $this->post('/imports/mutasi', [
+            'csv_file' => UploadedFile::fake()->createWithContent('partial.csv', $partialCsv),
+            'confirm_high_missing' => '1',
+        ])->assertRedirect()->assertSessionHas('success');
     }
 }

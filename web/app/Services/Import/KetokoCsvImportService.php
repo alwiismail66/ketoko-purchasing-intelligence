@@ -10,28 +10,117 @@ use App\Models\KetokoSalesRecord;
 use App\Models\KetokoStockSnapshot;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class KetokoCsvImportService
 {
+    public const ARCHIVE_DISK = 'import_archives';
+
+    public const HIGH_MISSING_MIN_ACTIVE = 10;
+
+    public const HIGH_MISSING_RATIO = 0.30;
+
     /**
      * Import Ketoko "Laporan Mutasi Item" CSV (Stimulsoft Data-Only or human headers).
      * Updates Layer 1 (ketoko_*) ONLY — never overwrites Layer 2 (Local Enrichment / Group / Cart).
      *
+     * @param  array{force_duplicate?: bool, confirm_high_missing?: bool}  $options
      * @return array<string, mixed>
      */
-    public function importMutasiStock(string $filePath, string $originalFilename, ?string $notes = null): array
-    {
+    public function importMutasiStock(
+        string $filePath,
+        string $originalFilename,
+        ?string $notes = null,
+        array $options = []
+    ): array {
+        $forceDuplicate = (bool) ($options['force_duplicate'] ?? false);
+        $confirmHighMissing = (bool) ($options['confirm_high_missing'] ?? false);
+
+        $fileSha256 = $this->computeSha256($filePath);
+
+        if (! $forceDuplicate) {
+            $dupSame = KetokoImportBatch::query()
+                ->where('import_type', 'mutasi_stock')
+                ->where('status', 'completed')
+                ->where('file_sha256', $fileSha256)
+                ->latest('imported_at')
+                ->first();
+
+            if ($dupSame) {
+                throw new ImportGuardException(
+                    'duplicate_same',
+                    sprintf(
+                        'File ini 100%% identik (SHA-256: %s) dengan Batch #%d ("%s") yang sudah diimpor pada %s. Tidak perlu impor ulang kecuali Anda mencentang opsi paksa impor.',
+                        $dupSame->shortHash(),
+                        $dupSame->id,
+                        $dupSame->original_filename ?? '-',
+                        $dupSame->imported_at?->format('d M Y H:i') ?? '-'
+                    ),
+                    ['existing_batch_id' => $dupSame->id, 'sha256' => $fileSha256]
+                );
+            }
+        }
+
         [$headers, $rows] = $this->readCsvFile($filePath);
         $colMap = $this->resolveMutasiColumns($headers);
 
         $branchesByCode = Branch::query()->pluck('id', 'code')->all();
         $now = Carbon::now();
 
-        return DB::transaction(function () use ($rows, $colMap, $branchesByCode, $originalFilename, $notes, $now) {
+        // Pre-scan unique codes to guard against accidental partial-export missing_review spike
+        if (! $confirmHighMissing) {
+            $incomingCodes = [];
+            foreach ($rows as $row) {
+                $code = trim((string) ($row[$colMap['code']] ?? ''));
+                $deptCode = strtoupper(trim((string) ($row[$colMap['dept']] ?? '')));
+                if ($code !== '' && $deptCode !== '') {
+                    $incomingCodes[$code] = true;
+                }
+            }
+
+            if (count($incomingCodes) > 0) {
+                $activeCodes = KetokoItem::query()->where('sync_status', 'active')->pluck('ketoko_code')->all();
+                $activeTotal = count($activeCodes);
+                if ($activeTotal >= self::HIGH_MISSING_MIN_ACTIVE) {
+                    $wouldBeMissing = 0;
+                    foreach ($activeCodes as $ac) {
+                        if (! isset($incomingCodes[$ac])) {
+                            $wouldBeMissing++;
+                        }
+                    }
+                    $ratio = $wouldBeMissing / $activeTotal;
+                    if ($ratio >= self::HIGH_MISSING_RATIO) {
+                        throw new ImportGuardException(
+                            'high_missing_review',
+                            sprintf(
+                                'Peringatan Impor Parsial: File ini akan menandai %d dari %d SKU aktif (%.0f%%) sebagai missing_review. Pastikan Anda mengekspor Mutasi Item untuk "-- Semua Gudang --", atau centang konfirmasi di bawah bila memang disengaja.',
+                                $wouldBeMissing,
+                                $activeTotal,
+                                $ratio * 100
+                            ),
+                            [
+                                'would_be_missing' => $wouldBeMissing,
+                                'active_total' => $activeTotal,
+                                'ratio' => round($ratio, 4),
+                            ]
+                        );
+                    }
+                }
+            }
+        }
+
+        $archive = $this->archiveRawFile($filePath, $fileSha256, $now);
+
+        return DB::transaction(function () use ($rows, $colMap, $branchesByCode, $originalFilename, $notes, $now, $archive) {
             $batch = KetokoImportBatch::query()->create([
                 'import_type' => 'mutasi_stock',
                 'original_filename' => $originalFilename,
+                'file_sha256' => $archive['file_sha256'],
+                'archive_disk' => $archive['archive_disk'],
+                'archive_path' => $archive['archive_path'],
+                'original_size_bytes' => $archive['original_size_bytes'],
+                'compressed_size_bytes' => $archive['compressed_size_bytes'],
                 'row_count' => 0,
                 'status' => 'processing',
                 'notes' => $notes,
@@ -223,6 +312,7 @@ class KetokoCsvImportService
     /**
      * Import Ketoko "Laporan Penjualan Per Item" CSV for a SPECIFIC branch (LC-PUR-PLN-35).
      *
+     * @param  array{force_duplicate?: bool}  $options
      * @return array<string, mixed>
      */
     public function importBranchSales(
@@ -231,8 +321,63 @@ class KetokoCsvImportService
         Branch $branch,
         string $periodStart,
         string $periodEnd,
-        ?string $notes = null
+        ?string $notes = null,
+        array $options = []
     ): array {
+        $forceDuplicate = (bool) ($options['force_duplicate'] ?? false);
+        $fileSha256 = $this->computeSha256($filePath);
+
+        if (! $forceDuplicate) {
+            // Layer 1: Identical file already imported for the SAME branch
+            $dupSame = KetokoImportBatch::query()
+                ->where('import_type', 'sales_branch')
+                ->where('branch_id', $branch->id)
+                ->where('status', 'completed')
+                ->where('file_sha256', $fileSha256)
+                ->latest('imported_at')
+                ->first();
+
+            if ($dupSame) {
+                throw new ImportGuardException(
+                    'duplicate_same',
+                    sprintf(
+                        'File penjualan cabang %s ini 100%% identik (SHA-256: %s) dengan Batch #%d yang sudah diimpor pada %s. Tidak perlu impor ulang kecuali Anda mencentang opsi paksa impor.',
+                        $branch->code,
+                        $dupSame->shortHash(),
+                        $dupSame->id,
+                        $dupSame->imported_at?->format('d M Y H:i') ?? '-'
+                    ),
+                    ['existing_batch_id' => $dupSame->id, 'sha256' => $fileSha256]
+                );
+            }
+
+            // Layer 2: Identical file previously uploaded to a DIFFERENT branch (catch wrong-branch file upload!)
+            $dupOther = KetokoImportBatch::query()
+                ->with('branch')
+                ->where('import_type', 'sales_branch')
+                ->whereNotNull('branch_id')
+                ->where('branch_id', '!=', $branch->id)
+                ->where('status', 'completed')
+                ->where('file_sha256', $fileSha256)
+                ->latest('imported_at')
+                ->first();
+
+            if ($dupOther) {
+                $otherCode = $dupOther->branch?->code ?? ('#'.$dupOther->branch_id);
+                throw new ImportGuardException(
+                    'duplicate_other_branch',
+                    sprintf(
+                        'Peringatan Salah Pilih File: Isi file ini 100%% identik (SHA-256: %s) dengan file penjualan yang sudah diimpor untuk cabang %s (Batch #%d pada %s). Pastikan Anda tidak salah memilih file cabang, atau centang opsi paksa impor bila memang benar identik.',
+                        $dupOther->shortHash(),
+                        $otherCode,
+                        $dupOther->id,
+                        $dupOther->imported_at?->format('d M Y H:i') ?? '-'
+                    ),
+                    ['existing_batch_id' => $dupOther->id, 'other_branch_code' => $otherCode, 'sha256' => $fileSha256]
+                );
+            }
+        }
+
         [$headers, $rows] = $this->readCsvFile($filePath);
         $colMap = $this->resolveSalesColumns($headers);
 
@@ -244,6 +389,8 @@ class KetokoCsvImportService
         $calendarDays = max(1, (int) $start->diffInDays($end) + 1);
         $now = Carbon::now();
 
+        $archive = $this->archiveRawFile($filePath, $fileSha256, $now);
+
         return DB::transaction(function () use (
             $rows,
             $colMap,
@@ -253,7 +400,8 @@ class KetokoCsvImportService
             $end,
             $calendarDays,
             $notes,
-            $now
+            $now,
+            $archive
         ) {
             $batch = KetokoImportBatch::query()->create([
                 'import_type' => 'sales_branch',
@@ -262,6 +410,11 @@ class KetokoCsvImportService
                 'period_end' => $end->toDateString(),
                 'calendar_days' => $calendarDays,
                 'original_filename' => $originalFilename,
+                'file_sha256' => $archive['file_sha256'],
+                'archive_disk' => $archive['archive_disk'],
+                'archive_path' => $archive['archive_path'],
+                'original_size_bytes' => $archive['original_size_bytes'],
+                'compressed_size_bytes' => $archive['compressed_size_bytes'],
                 'row_count' => 0,
                 'status' => 'processing',
                 'notes' => $notes,
@@ -491,6 +644,165 @@ class KetokoCsvImportService
             'sold_qty' => $qtyIdx,
             'unit' => $lower['satuan'] ?? null,
             'sold_rev' => $lower['total harga'] ?? $lower['total'] ?? null,
+        ];
+    }
+
+    /**
+     * Rollback an import batch without deleting audit history.
+     * PlanningCalculatorService & ItemController only read status='completed' batches,
+     * so rolling back immediately reverts active stock/sales to the previous completed batch.
+     *
+     * @return array{batch: KetokoImportBatch, restored_items: int}
+     */
+    public function rollbackBatch(KetokoImportBatch $batch, ?string $reason = null): array
+    {
+        if ($batch->status === 'rolled_back') {
+            throw new RuntimeException("Batch #{$batch->id} sudah berstatus dibatalkan (rolled back).");
+        }
+
+        return DB::transaction(function () use ($batch, $reason) {
+            $now = Carbon::now();
+            $batch->update([
+                'status' => 'rolled_back',
+                'rolled_back_at' => $now,
+                'rollback_reason' => $reason ? mb_substr(trim($reason), 0, 300) : 'Dibatalkan manual oleh operator',
+            ]);
+
+            $restoredItems = 0;
+            if ($batch->import_type === 'mutasi_stock') {
+                $prevBatch = KetokoImportBatch::query()
+                    ->where('import_type', 'mutasi_stock')
+                    ->where('status', 'completed')
+                    ->latest('imported_at')
+                    ->latest('id')
+                    ->first();
+
+                if ($prevBatch) {
+                    $prevItemIds = KetokoStockSnapshot::query()
+                        ->where('batch_id', $prevBatch->id)
+                        ->distinct()
+                        ->pluck('item_id')
+                        ->all();
+
+                    if (count($prevItemIds) > 0) {
+                        $restoredItems = KetokoItem::query()
+                            ->whereIn('id', $prevItemIds)
+                            ->where('sync_status', 'missing_review')
+                            ->update([
+                                'sync_status' => 'active',
+                                'last_seen_batch_id' => $prevBatch->id,
+                                'updated_at' => $now,
+                            ]);
+                    }
+                }
+            }
+
+            return [
+                'batch' => $batch->fresh(),
+                'restored_items' => $restoredItems,
+            ];
+        });
+    }
+
+    /**
+     * Read and decompress the original CSV file archived for a batch.
+     *
+     * @return array{content: string, filename: string}
+     */
+    public function readArchivedCsv(KetokoImportBatch $batch): array
+    {
+        if (! $batch->hasArchive()) {
+            throw new RuntimeException("Batch #{$batch->id} tidak memiliki arsip file (kemungkinan dari data simulasi/impor lama).");
+        }
+
+        $disk = Storage::disk((string) $batch->archive_disk);
+        if (! $disk->exists((string) $batch->archive_path)) {
+            throw new RuntimeException("File arsip untuk Batch #{$batch->id} tidak ditemukan di storage.");
+        }
+
+        $raw = (string) $disk->get((string) $batch->archive_path);
+        $decoded = str_ends_with((string) $batch->archive_path, '.gz')
+            ? gzdecode($raw)
+            : $raw;
+
+        if ($decoded === false) {
+            throw new RuntimeException("Gagal membaca/mendekompresi arsip Batch #{$batch->id}.");
+        }
+
+        $filename = basename((string) ($batch->original_filename ?: "batch_{$batch->id}.csv"));
+        if (! str_ends_with(mb_strtolower($filename), '.csv') && ! str_ends_with(mb_strtolower($filename), '.txt')) {
+            $filename .= '.csv';
+        }
+
+        return [
+            'content' => $decoded,
+            'filename' => $filename,
+        ];
+    }
+
+    protected function computeSha256(string $filePath): string
+    {
+        if (! is_readable($filePath)) {
+            throw new RuntimeException('File CSV tidak dapat dibaca.');
+        }
+        $hash = hash_file('sha256', $filePath);
+        if ($hash === false) {
+            throw new RuntimeException('Gagal menghitung sidik jari SHA-256 file.');
+        }
+
+        return $hash;
+    }
+
+    /**
+     * Store gzip-compressed raw CSV in private disk, deduplicated by SHA-256.
+     *
+     * @return array{file_sha256: string, archive_disk: string, archive_path: string, original_size_bytes: int, compressed_size_bytes: int}
+     */
+    protected function archiveRawFile(string $filePath, string $sha256, Carbon $now): array
+    {
+        $rawContent = file_get_contents($filePath);
+        if ($rawContent === false) {
+            throw new RuntimeException('Gagal membaca isi file untuk diarsipkan.');
+        }
+
+        $originalSize = strlen($rawContent);
+        $compressed = gzencode($rawContent, 6);
+        if ($compressed === false) {
+            throw new RuntimeException('Gagal mengompresi file arsip.');
+        }
+        $compressedSize = strlen($compressed);
+
+        $diskName = (string) env('IMPORT_ARCHIVES_DISK', self::ARCHIVE_DISK);
+        $disk = Storage::disk($diskName);
+
+        // Reuse existing archive path if identical SHA-256 already archived
+        $existingArchive = KetokoImportBatch::query()
+            ->where('file_sha256', $sha256)
+            ->whereNotNull('archive_disk')
+            ->whereNotNull('archive_path')
+            ->first(['archive_disk', 'archive_path', 'compressed_size_bytes']);
+
+        if ($existingArchive && Storage::disk((string) $existingArchive->archive_disk)->exists((string) $existingArchive->archive_path)) {
+            return [
+                'file_sha256' => $sha256,
+                'archive_disk' => (string) $existingArchive->archive_disk,
+                'archive_path' => (string) $existingArchive->archive_path,
+                'original_size_bytes' => $originalSize,
+                'compressed_size_bytes' => (int) ($existingArchive->compressed_size_bytes ?? $compressedSize),
+            ];
+        }
+
+        $relativePath = sprintf('%s/%s/%s.csv.gz', $now->format('Y'), $now->format('m'), $sha256);
+        if (! $disk->exists($relativePath)) {
+            $disk->put($relativePath, $compressed);
+        }
+
+        return [
+            'file_sha256' => $sha256,
+            'archive_disk' => $diskName,
+            'archive_path' => $relativePath,
+            'original_size_bytes' => $originalSize,
+            'compressed_size_bytes' => $compressedSize,
         ];
     }
 
