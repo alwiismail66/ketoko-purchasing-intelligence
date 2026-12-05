@@ -2,6 +2,14 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.4.6] — 2026-12-05 (Pembaruan Dokumen Referensi Utama ke Handoff Bisnis v0.8 & UX v1.4 — 54 Local Confirmed)
+
+- **Diganti di `docs/references/`:**
+  - `01-handoff-aturan-bisnis-produk-group-compatible-v0.4.md` → **`01-handoff-aturan-bisnis-produk-group-compatible-v0.8.md`** (54 `C-L`: `Q-PDM-GRP-01..15`, `BRD-01..10`, `MOV-01..07R`, `LT-01..03` + penundaan Safety Days `SFT-01..03`, `CAT-01` 2 tingkat, `GRD-01`, `VAR-01..03`, `ATR-01R/02`, `NAM-01R/02R/03`, `SKU-01`, `SRC-01`, `NGR-01..04`, `PLN-01`, `PRI-01`, `UX-01`).
+  - `02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.0.md` → **`02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.4.md`** (worklist gabungan Group + Non-Group 8 kolom default `UX-01`, 9 kolom detail SKU & halaman detail Non-Group mandiri, prioritas `PRI-01`, Movement multi-cabang `MOV-07R`).
+- **Diperbarui:** `docs/05-reference-governance.md` & `docs/04-ideas-and-assumptions.md` (menambahkan catatan ide masa depan: monitoring penjualan/HPP/laba harian per cabang & analisa transfer item/HPP bergeser).
+- **Catatan Penyelarasan Kode `web/`:** Belum ada perubahan kode di `web/` pada tahap ini; sedang dalam proses evaluasi alur bisnis & arsitektur *end-to-end* bersama pengguna.
+
 ## [0.4.5] — 2026-12-04 (Penyelarasan Penuh Token Warna SweetAlert2, Pemisahan Selected vs Hover Dropdown & Spacing Topbar Cart)
 
 - **Audit & Pembersihan Kebocoran Warna Library (`web/`):**

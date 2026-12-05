@@ -1,6 +1,6 @@
 # Tata Kelola & Aturan Penggunaan Dokumen Referensi Bisnis / UX
 
-- **Tanggal Dicatat:** 3 Desember 2026
+- **Tanggal Dicatat:** 3 Desember 2026 *(Diperbarui: 5 Desember 2026 — Penyelarasan ke Handoff Bisnis v0.8 & UX v1.4, 54 Local Confirmed)*
 - **Status:** **ATURAN AKTIF & MENGIKAT** untuk seluruh pembahasan spesifikasi, desain, dan implementasi masa depan di proyek ini.
 
 ---
@@ -9,12 +9,12 @@
 
 Ketiga dokumen di `docs/references/` merupakan referensi aturan bisnis dan rancangan UI/UX dari perencanaan sebelumnya. Gunakan **hierarki urutan prioritas** berikut:
 
-1. **[`docs/references/01-handoff-aturan-bisnis-produk-group-compatible-v0.4.md`](./references/01-handoff-aturan-bisnis-produk-group-compatible-v0.4.md)**  
-   *(Handoff Aturan Bisnis Produk Fisik, Group, Compatible & Rencana Pembelian **v0.4 — 2026-12-04**, menggantikan v0.3)*  
-   → **Acuan utama aturan bisnis dan keputusan terbaru** (Produk Fisik, **Master Brand bersama `BRD-01` s/d `10`**, Group, Compatible, Group-first, dan Substitusi terarah `Q-PDM-GRP-01` s/d `12`). Rujuk v0.4 ini walaupun dokumen UX v1.0 masih menyebut v0.3.
-2. **[`docs/references/02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.0.md`](./references/02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.0.md)**  
-   *(Handoff Rencana Pembelian — Tabel, Filter & Detail SKU v1.0)*  
-   → **Acuan utama workflow dan UI/UX Rencana Pembelian** sampai daftar rencana / Cart.
+1. **[`docs/references/01-handoff-aturan-bisnis-produk-group-compatible-v0.8.md`](./references/01-handoff-aturan-bisnis-produk-group-compatible-v0.8.md)**  
+   *(Handoff Aturan Bisnis Produk Fisik, Group, Compatible & Rencana Pembelian **v0.8 — 2026-12-05**, menggantikan v0.4)*  
+   → **Acuan utama aturan bisnis dan keputusan terbaru (54 `C-L`):** `Q-PDM-GRP-01..15`, Master Brand `BRD-01..10`, Movement/Lead Time/Category `MOV-01..07R`, `LT-01..03`, `CAT-01`, Grade/Variant/Penamaan/SKU `GRD-01`, `VAR-01..03`, `ATR-01R`, `ATR-02`, `NAM-01R/02R/03`, `SKU-01`, `SRC-01`, Non-Group `NGR-01..04`, serta `PLN-01`, `PRI-01`, `UX-01`. **Safety Days (`SFT-01..03`) ditunda** (efektif `0` di baseline awal; Auto Min memakai Lead Time saja).
+2. **[`docs/references/02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.4.md`](./references/02-handoff-rencana-pembelian-tabel-filter-detail-sku-v1.4.md)**  
+   *(Handoff Rencana Pembelian — Tabel, Filter & Detail SKU **v1.4 — 2026-12-05**, menggantikan v1.0)*  
+   → **Acuan utama workflow dan UI/UX Rencana Pembelian** sampai daftar rencana / Cart (8 kolom default lokal `UX-01`, worklist gabungan Group + Non-Group, 9 kolom detail SKU & halaman detail Non-Group mandiri, sorting & prioritas `PRI-01`, Movement multi-cabang `MOV-07R`).
 3. **[`docs/references/03-coreneus-purchasing-planning-living-reconciliation-v0.3.md`](./references/03-coreneus-purchasing-planning-living-reconciliation-v0.3.md)**  
    *(Coreneus Purchasing Planning Living Reconciliation v0.3 — 2026-11-05)*  
    → **Hanya sebagai referensi pendukung** untuk mencari detail, konteks, alasan keputusan, dan skenario (`LC-PUR-PLN-01..55`, *Active Head* mengungguli *Annex A*) yang belum tercakup dalam kedua dokumen handoff di atas.

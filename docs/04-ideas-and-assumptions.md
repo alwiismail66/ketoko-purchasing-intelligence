@@ -41,6 +41,10 @@ Membangun aplikasi web internal berbasis **Laravel + PHP terbaru** dengan **fond
   - *Supplier Scorecard* (*fill rate*, ketepatan *lead time*, tren kenaikan harga beli).
   - *Inter-Branch Transfer Rebalancing* (gelombang berikutnya: distribusi dari `TSGD` atau cabang *overstock* ke cabang defisit).
 
+### D. Monitoring Penjualan & Laba Harian + Analisa Transfer Item *(Ide Tambahan — Dicatat 2026-12-04, Ditangguhkan untuk Pembahasan Nanti)*
+- **Monitoring Penjualan, HPP & Laba Harian Per Cabang:** Ke depannya aplikasi diharapkan bisa melihat rincian harian: barang apa saja yang terjual setiap hari, berapa jumlah barang (Qty), berapa total HPP, dan berapa nilai labanya — dapat dilihat per cabang maupun gabungan.
+- **Monitoring & Analisa Transfer Item Antar-Cabang:** Ke depannya mendukung data *Transfer Item* antar-cabang beserta visibilitas berapa jumlah item yang bergeser dan berapa total nilai HPP yang berpindah antar-cabang. *(Catatan: tetap di luar scope MVP Cart saat ini; akan dibahas setelah fondasi MVP selesai dievaluasi).*
+
 ### B. Excel Diff & Safety Validator *(Master Data Hygiene / Staging Guard)*
 Karena data master Ketoko saat ini belum rapi dan sering perlu diedit massal lewat Excel:
 1. Pengguna mengekspor file master asli dari Ketoko → unggah ke aplikasi kita sebagai **Baseline Snapshot**.
