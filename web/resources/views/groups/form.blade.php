@@ -6,13 +6,26 @@
 @php
     $selectedModelIds = old('required_model_ids', $isEdit ? $group->requiredModels->pluck('id')->all() : []);
     $deviceModelOptions = $deviceModels->mapWithKeys(fn($dm) => [$dm->id => trim(($dm->brand?->name ?? '') . ' ' . $dm->name)])->all();
+    $currentMode = old('min_stock_mode', $group->min_stock_mode ?? 'auto');
+    $reviewCount = collect($memberReviewMap ?? [])->where('needs_review', true)->count();
 @endphp
 
 <x-ui.page-workspace
     layout="canvas"
     :backUrl="route('groups.index')"
     :title="$isEdit ? $group->name : 'Buat Product Group Baru'"
-    description="Identitas Group, Mode Min Stock, Required Compatible, serta konfigurasi per cabang.">
+    description="Identitas Group, Mode Min Stock (Auto/Manual), Required Compatible, dan konfigurasi per cabang (tanpa Safety Days per LT-03).">
+
+    @if($isEdit && $reviewCount > 0)
+        <div class="ui-notice ui-notice--warn">
+            <x-ui.icon name="alert" class="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+                <strong>Perlu Review Anggota ({{ $reviewCount }} SKU):</strong>
+                Terdapat anggota lama yang belum memenuhi seluruh <em>Required Compatible</em> terbaru Group ini.
+                Anggota <strong>tidak dilepas diam-diam</strong> — silakan lengkapi Compatible SKU terkait atau lepas secara eksplisit di panel Anggota di bawah.
+            </div>
+        </div>
+    @endif
 
     <form method="POST" action="{{ $isEdit ? route('groups.update', $group) : route('groups.store') }}" data-ui-dirty-guard>
         @csrf
@@ -32,34 +45,29 @@
                 </div>
 
                 <div>
-                    <label for="g-cat" class="ui-field-label">Kategori</label>
+                    <label for="g-cat" class="ui-field-label">Kategori (2 Tingkat)</label>
                     <select id="g-cat" name="category_id" data-tom-select data-placeholder="— Pilih Kategori —">
                         <option value="">— Pilih Kategori —</option>
                         @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" @selected((string) old('category_id', $group->category_id) === (string) $cat->id)>{{ $cat->name }}</option>
+                            <option value="{{ $cat->id }}" @selected((string) old('category_id', $group->category_id) === (string) $cat->id)>{{ $cat->full_path }}</option>
                         @endforeach
                     </select>
                 </div>
 
                 <div>
                     <label for="g-mode" class="ui-field-label">Mode Min Stock *</label>
-                    <select id="g-mode" name="min_stock_mode" required class="ui-control">
-                        <option value="auto" @selected(old('min_stock_mode', $group->min_stock_mode) === 'auto')>Automatic (dari penjualan)</option>
-                        <option value="manual" @selected(old('min_stock_mode', $group->min_stock_mode) === 'manual')>Manual (target per cabang)</option>
+                    <select id="g-mode" name="min_stock_mode" required data-tom-select="compact" onchange="syncGroupModeColumns()">
+                        <option value="auto" @selected($currentMode === 'auto')>Automatic (Lead Time × Penjualan)</option>
+                        <option value="manual" @selected($currentMode === 'manual')>Manual (Target Tetap Per Cabang)</option>
                     </select>
                 </div>
 
                 <div>
-                    <label for="g-lead" class="ui-field-label">Override Lead Time (Hari, opsional)</label>
+                    <label for="g-lead" class="ui-field-label">Planning Lead Time Group (Hari, opsional)</label>
                     <input id="g-lead" type="number" name="lead_time_days_override" min="0" value="{{ old('lead_time_days_override', $group->lead_time_days_override) }}" class="ui-control" placeholder="Kosong = ikut default global">
                 </div>
 
-                <div>
-                    <label for="g-safety" class="ui-field-label">Override Safety Days (Hari, opsional)</label>
-                    <input id="g-safety" type="number" name="safety_days_override" min="0" value="{{ old('safety_days_override', $group->safety_days_override) }}" class="ui-control" placeholder="Kosong = ikut default global">
-                </div>
-
-                <div>
+                <div class="sm:col-span-2">
                     <label for="g-criteria" class="ui-field-label">Kriteria Bisnis / Catatan Group</label>
                     <input id="g-criteria" type="text" name="business_criteria" value="{{ old('business_criteria', $group->business_criteria) }}" class="ui-control" placeholder="Contoh: LCD kompatibel penuh untuk Vivo Y21 &amp; Y22">
                 </div>
@@ -73,17 +81,19 @@
                 :selected="$selectedModelIds"
                 placeholder="Cari & pilih model perangkat..."
                 helpTitle="Required Compatible"
-                helpDescription="Semua anggota SKU yang masuk Group ini wajib mendukung perangkat terpilih. Kosongkan jika Group bersifat universal." />
+                helpDescription="Semua anggota SKU yang masuk Group ini wajib mendukung perangkat terpilih secara Verified. Kosongkan jika Group bersifat universal." />
 
             <div class="space-y-2">
-                <div class="ui-field-label">Konfigurasi Per Cabang (Target Manual Min Stock &amp; Override Opsional)</div>
-                <x-ui.table variant="compact" frame="boxed">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="ui-field-label m-0">Konfigurasi Per Cabang (Adaptif Sesuai Mode Min Stock)</div>
+                    <span id="group-mode-hint" class="text-xs text-[var(--ui-muted)]"></span>
+                </div>
+                <x-ui.table variant="compact" frame="boxed" label="Konfigurasi Min Stock dan Lead Time Group Per Cabang">
                     <thead>
                     <tr>
                         <th>Cabang</th>
-                        <th>Target Min Manual (pcs)</th>
+                        <th class="group-manual-col">Target Min Manual (pcs)</th>
                         <th>Override Lead Time (Hari)</th>
-                        <th>Override Safety Days (Hari)</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -91,19 +101,14 @@
                         @php $cfg = $branchConfigsByBranch->get($b->id); @endphp
                         <tr>
                             <td><strong>{{ $b->code }}</strong> <span class="ui-sub-meta">{{ $b->name }}</span></td>
-                            <td>
+                            <td class="group-manual-col">
                                 <input type="number" min="0" name="branch_configs[{{ $b->id }}][manual_min_stock]"
                                        value="{{ old("branch_configs.{$b->id}.manual_min_stock", $cfg?->manual_min_stock) }}"
-                                       class="ui-control w-28" placeholder="0">
+                                       class="ui-control w-28 group-manual-input" placeholder="0">
                             </td>
                             <td>
                                 <input type="number" min="0" name="branch_configs[{{ $b->id }}][lead_time_days_override]"
                                        value="{{ old("branch_configs.{$b->id}.lead_time_days_override", $cfg?->lead_time_days_override) }}"
-                                       class="ui-control w-28" placeholder="Default">
-                            </td>
-                            <td>
-                                <input type="number" min="0" name="branch_configs[{{ $b->id }}][safety_days_override]"
-                                       value="{{ old("branch_configs.{$b->id}.safety_days_override", $cfg?->safety_days_override) }}"
                                        class="ui-control w-28" placeholder="Default">
                             </td>
                         </tr>
@@ -129,10 +134,10 @@
             <div class="ui-card p-5 space-y-4">
                 <div>
                     <h2 class="text-sm font-bold text-[var(--ui-text)] m-0">Anggota SKU Group Ini ({{ $members->count() }})</h2>
-                    <p class="ui-sub-meta">Konfirmasi manual, tidak auto-assign.</p>
+                    <p class="ui-sub-meta">Konfirmasi manual, tidak auto-assign (Q-PDM-GRP-03).</p>
                 </div>
 
-                <x-ui.table variant="compact" frame="boxed">
+                <x-ui.table variant="compact" frame="boxed" label="Daftar Anggota SKU Group">
                     <thead>
                     <tr>
                         <th>SKU</th>
@@ -142,12 +147,20 @@
                     </thead>
                     <tbody>
                     @forelse($members as $m)
+                        @php $rev = $memberReviewMap[$m->id] ?? ['needs_review' => false, 'missing_names' => []]; @endphp
                         <tr>
                             <td>
-                                <strong>{{ $m->enrichment?->display_name ?: $m->name }}</strong>
+                                <strong>{{ $m->effective_display_name }}</strong>
                                 <span class="ui-sub-meta">{{ $m->ketoko_code }}</span>
+                                @if($rev['needs_review'])
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                                        <span class="ui-badge ui-badge--warn">Perlu Review</span>
+                                        <span class="text-[11px] text-[var(--ui-warning)]">Kurang: {{ implode(', ', $rev['missing_names']) }}</span>
+                                        <a href="{{ route('items.edit', ['item' => $m, 'tab' => 'compatible']) }}" class="text-[11px] font-semibold text-[var(--ui-primary)] underline">Lengkapi Compatible</a>
+                                    </div>
+                                @endif
                             </td>
-                            <td>{{ $m->enrichment?->product_brand ?: '—' }}</td>
+                            <td>{{ $m->enrichment?->brand_label ?? '—' }}</td>
                             <td class="ui-col-actions">
                                 <form method="POST" action="{{ route('groups.members.detach', [$group, $m]) }}"
                                       data-ui-confirm="Lepas SKU ini dari Group {{ $group->name }}?"
@@ -161,26 +174,33 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="3" class="text-center py-5 text-[var(--ui-muted)]">Belum ada anggota SKU.</td>
+                            <td colspan="3" class="text-center py-5 text-[var(--ui-muted)]">Belum ada anggota SKU (Group Kosong — Perlu Review).</td>
                         </tr>
                     @endforelse
                     </tbody>
                 </x-ui.table>
 
+                {{-- Cari Kandidat Tanpa Mentok 50 Item --}}
+                <form method="GET" action="{{ route('groups.edit', $group) }}" class="flex items-center gap-2">
+                    <input type="search" name="candidate_q" value="{{ $candidateSearch }}" class="ui-control !min-h-[34px] !py-1 flex-1" placeholder="Filter kandidat SKU berdasarkan kode atau nama...">
+                    <x-ui.button type="submit" variant="outline" tone="neutral" size="compact" icon="search">Cari Kandidat</x-ui.button>
+                </form>
+
                 @if($candidateItems->isNotEmpty())
                     <form method="POST" action="{{ route('groups.members.attach', $group) }}" class="flex flex-wrap items-center gap-2">
                         @csrf
                         <div class="flex-1 min-w-[220px]">
-                            <select name="item_id" required data-tom-select data-placeholder="Pilih kandidat SKU...">
+                            <select name="item_id" required data-tom-select data-placeholder="Pilih kandidat SKU eligible...">
+                                <option value="">Pilih kandidat SKU eligible...</option>
                                 @foreach($candidateItems as $cand)
-                                    <option value="{{ $cand->id }}">{{ $cand->ketoko_code }} — {{ $cand->name }}</option>
+                                    <option value="{{ $cand->id }}">{{ $cand->ketoko_code }} — {{ $cand->effective_display_name }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <x-ui.button type="submit" variant="soft" tone="primary" icon="plus">Konfirmasi Masuk Group</x-ui.button>
                     </form>
                 @else
-                    <p class="ui-sub-meta">Tidak ada kandidat SKU tanpa Group yang memenuhi Required Compatible saat ini.</p>
+                    <p class="ui-sub-meta">Tidak ada kandidat SKU Non-Group yang memenuhi Required Compatible saat ini.</p>
                 @endif
             </div>
 
@@ -188,7 +208,7 @@
             <div class="ui-card p-5 space-y-4">
                 <div>
                     <h2 class="text-sm font-bold text-[var(--ui-text)] m-0">Substitusi Terarah (Surplus Group Ini → Group Tujuan)</h2>
-                    <p class="ui-sub-meta">Satu arah &amp; tidak otomatis transitif · Hanya memakai surplus stok fisik cabang sama.</p>
+                    <p class="ui-sub-meta">Satu arah &amp; wajib memenuhi Required Compatible Group tujuan (Q-PDM-GRP-08).</p>
                 </div>
 
                 @if($otherGroups->isNotEmpty())
@@ -197,18 +217,22 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <div class="flex-1 min-w-[200px]">
                                 <select name="target_group_id" required data-tom-select data-placeholder="Pilih Group tujuan...">
+                                    <option value="">Pilih Group tujuan...</option>
                                     @foreach($otherGroups as $og)
-                                        <option value="{{ $og->id }}">→ {{ $og->name }}</option>
+                                        @php $subElig = $substitutionEligibility[$og->id] ?? ['eligible' => true, 'reason' => '']; @endphp
+                                        <option value="{{ $og->id }}">
+                                            → {{ $og->name }} ({{ $subElig['eligible'] ? 'Eligible' : 'Tidak Cocok' }})
+                                        </option>
                                     @endforeach
                                 </select>
                             </div>
                             <x-ui.button type="submit" variant="soft" tone="primary" icon="check">Setujui Substitusi</x-ui.button>
                         </div>
-                        <input type="text" name="notes" class="ui-control" placeholder="Catatan alasan/validasi teknis (opsional)">
+                        <input type="text" name="notes" value="{{ old('notes') }}" class="ui-control" placeholder="Catatan alasan/validasi teknis (wajib jika kedua Group universal)">
                     </form>
                 @endif
 
-                <x-ui.table variant="compact" frame="boxed">
+                <x-ui.table variant="compact" frame="boxed" label="Daftar Substitusi Terarah Disetujui">
                     <thead>
                     <tr>
                         <th>Group Tujuan</th>
@@ -244,3 +268,26 @@
     @endif
 </x-ui.page-workspace>
 @endsection
+
+@push('scripts')
+<script>
+    function syncGroupModeColumns() {
+        const mode = document.getElementById('g-mode')?.value || 'auto';
+        const isManual = mode === 'manual';
+        const hint = document.getElementById('group-mode-hint');
+        if (hint) {
+            hint.textContent = isManual
+                ? 'Mode MANUAL aktif: Target Min Manual per cabang digunakan sebagai target utama.'
+                : 'Mode AUTO aktif: Target Min dihitung dari penjualan × Lead Time (nilai Manual lama tetap tersimpan aman).';
+        }
+        document.querySelectorAll('.group-manual-col').forEach((cell) => {
+            cell.style.opacity = isManual ? '1' : '0.45';
+        });
+        document.querySelectorAll('.group-manual-input').forEach((inp) => {
+            inp.readOnly = !isManual;
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', syncGroupModeColumns);
+</script>
+@endpush

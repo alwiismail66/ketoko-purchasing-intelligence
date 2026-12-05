@@ -24,3 +24,4 @@ class VariantValue extends Model
         return $this->belongsTo(VariantType::class, 'variant_type_id');
     }
 }
+

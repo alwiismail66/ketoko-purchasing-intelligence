@@ -19,3 +19,4 @@ class ProductGrade extends Model
         'is_active' => 'boolean',
     ];
 }
+

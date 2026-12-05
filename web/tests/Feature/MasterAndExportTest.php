@@ -135,8 +135,12 @@ class MasterAndExportTest extends TestCase
             'is_approved' => true,
         ]);
 
-        // Attach and detach a member explicitly
+        // Attach and detach a member explicitly (satisfy Required Compatible first per Q-PDM-GRP-02)
         $nonGroupItem = KetokoItem::query()->where('ketoko_code', 'ACC-CBL-01')->firstOrFail();
+        \App\Models\ItemCompatibility::query()->updateOrCreate(
+            ['item_id' => $nonGroupItem->id, 'device_model_id' => $y22->id],
+            ['claim_status' => 'verified', 'evidence_source' => 'Test setup']
+        );
         $this->post("/groups/{$created->id}/members", ['item_id' => $nonGroupItem->id])->assertRedirect();
         $this->assertDatabaseHas('item_enrichments', [
             'item_id' => $nonGroupItem->id,

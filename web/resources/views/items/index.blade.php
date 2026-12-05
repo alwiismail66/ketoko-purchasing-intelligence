@@ -7,30 +7,30 @@
     layout="canvas"
     icon="box"
     title="Daftar Item & Relasi Compatible"
-    description="Master Item (Lapis 1 Mirror + Lapis 2 Enrichment) · Filter Brand memakai data aktual SKU (BRD-05).">
+    description="Master Item (Lapis 1 Mirror + Lapis 2 Enrichment) · Pencarian mencakup Full/Display Name, SKU, Alias & Model HP (SRC-01).">
     <x-slot:actions>
         <x-ui.header-action :href="route('imports.index')" :primary="false" icon="upload">
             Impor Ketoko
         </x-ui.header-action>
         <x-ui.header-action :href="route('groups.index')" :primary="false" icon="layers">
-            Master Group
+            Product Group
         </x-ui.header-action>
     </x-slot:actions>
 
-    <x-ui.filter-panel summary="Filter pencarian, kategori, brand produk, compatible perangkat, status group, dan sync">
+    <x-ui.filter-panel summary="Filter pencarian, kategori 2 tingkat, brand produk, compatible, status group, kebersihan data, dan sync">
         <form method="GET" action="{{ route('items.index') }}" id="items-filter-form" class="space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end">
-                <div>
-                    <label for="i-q" class="ui-field-label">Pencarian SKU / Alias</label>
-                    <input id="i-q" type="search" name="q" value="{{ $filters['q'] }}" class="ui-control" placeholder="Cari kode / nama / alias / brand...">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+                <div class="sm:col-span-2">
+                    <label for="i-q" class="ui-field-label">Pencarian Nama / SKU / Kode / Alias / Model HP</label>
+                    <input id="i-q" type="search" name="q" value="{{ $filters['q'] }}" class="ui-control" placeholder="Cari Full/Display Name, SKU, BM47, Vivo Y22, alias...">
                 </div>
 
                 <div>
-                    <label for="i-cat" class="ui-field-label">Kategori</label>
+                    <label for="i-cat" class="ui-field-label">Kategori (Induk ikut Anak)</label>
                     <select id="i-cat" name="category_id" data-tom-select data-placeholder="Semua Kategori">
                         <option value="">Semua Kategori</option>
                         @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" @selected((string) $filters['category_id'] === (string) $cat->id)>{{ $cat->name }}</option>
+                            <option value="{{ $cat->id }}" @selected((string) $filters['category_id'] === (string) $cat->id)>{{ $cat->full_path }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -72,6 +72,16 @@
                 </div>
 
                 <div>
+                    <label for="i-hygiene" class="ui-field-label">Kebersihan Data</label>
+                    <select id="i-hygiene" name="hygiene" data-tom-select="compact">
+                        <option value="all" @selected($filters['hygiene'] === 'all')>Semua Data</option>
+                        <option value="missing_category" @selected($filters['hygiene'] === 'missing_category')>Belum Ada Kategori</option>
+                        <option value="unknown_brand" @selected($filters['hygiene'] === 'unknown_brand')>Brand Belum Diketahui</option>
+                        <option value="missing_compatible" @selected($filters['hygiene'] === 'missing_compatible')>Belum Ada Compatible</option>
+                    </select>
+                </div>
+
+                <div>
                     <label for="i-sync" class="ui-field-label">Status Sync</label>
                     <select id="i-sync" name="sync_status" data-tom-select="compact">
                         <option value="active" @selected($filters['sync_status'] === 'active')>Sync: Aktif</option>
@@ -92,17 +102,17 @@
         <div class="ui-table-toolbar">
             <div>
                 <h2 class="ui-table-heading">Master Item ({{ number_format($items->total(), 0, ',', '.') }} SKU)</h2>
-                <span class="ui-sub-meta">Filter Compatible independen dari Group &amp; Brand Produk</span>
+                <span class="ui-sub-meta">Menampilkan Display Name · Full Name tersedia saat hover/edit (NAM-03)</span>
             </div>
             <div class="ui-table-toolbar-actions">
                 <x-ui.table-expand target="items-table-panel" filterForm="#items-filter-form" />
             </div>
         </div>
 
-        <x-ui.table variant="standard" frame="bleed">
+        <x-ui.table variant="standard" frame="bleed" label="Daftar Master Item dan Compatible">
             <thead>
             <tr>
-                <th data-table-column="identity">Kode &amp; Nama SKU</th>
+                <th data-table-column="identity">Display Name &amp; SKU</th>
                 <th>Kategori &amp; Brand Produk</th>
                 <th>Product Group (0..1)</th>
                 <th>Compatible Perangkat</th>
@@ -113,14 +123,23 @@
             </thead>
             <tbody>
             @forelse($items as $item)
-                @php $e = $item->enrichment; @endphp
+                @php
+                    $e = $item->enrichment;
+                    $displayName = $item->effective_display_name;
+                    $fullName = $item->effective_full_name;
+                @endphp
                 <tr>
                     <td data-table-column="identity">
-                        <strong>{{ $e?->display_name ?: $item->name }}</strong>
-                        <span class="ui-sub-meta">{{ $item->ketoko_code }} · {{ $item->unit }}</span>
+                        <strong title="{{ $fullName }}">{{ $displayName }}</strong>
+                        <span class="ui-sub-meta">
+                            {{ $item->ketoko_code }} · {{ $item->unit }}
+                            @if($e?->grade)
+                                · {{ $e->grade }}
+                            @endif
+                        </span>
                     </td>
                     <td>
-                        <strong class="block text-xs">{{ $e?->category?->name ?? ($item->ketoko_category ?: '—') }}</strong>
+                        <strong class="block text-xs">{{ $e?->category?->full_path ?? ($item->ketoko_category ?: '—') }}</strong>
                         <div class="mt-1">
                             @if($e && $e->brand_state === 'named' && $e->brand)
                                 <span class="ui-badge ui-badge--monitor">{{ $e->brand->name }}</span>
@@ -135,7 +154,7 @@
                         @if($e?->group)
                             <span class="ui-badge ui-badge--sub">{{ $e->group->name }}</span>
                         @else
-                            <span class="ui-badge ui-badge--warn">Tanpa Group</span>
+                            <span class="ui-badge ui-badge--neutral">Non-Group</span>
                         @endif
                     </td>
                     <td>
@@ -172,9 +191,11 @@
                         <div class="ui-row-actions-group">
                             <x-ui.row-action :href="route('items.edit', $item)" icon="edit">Edit</x-ui.row-action>
                             <x-ui.action-menu :heading="$item->ketoko_code" label="Aksi lainnya">
-                                <x-ui.action-menu-item :href="route('items.edit', $item)" icon="edit">Edit Pengayaan &amp; Compatible</x-ui.action-menu-item>
+                                <x-ui.action-menu-item :href="route('items.edit', ['item' => $item, 'tab' => 'identity'])" icon="edit">Identitas &amp; Penamaan</x-ui.action-menu-item>
+                                <x-ui.action-menu-item :href="route('items.edit', ['item' => $item, 'tab' => 'compatible'])" icon="tag">Compatible Perangkat</x-ui.action-menu-item>
+                                <x-ui.action-menu-item :href="route('items.edit', ['item' => $item, 'tab' => 'planning'])" icon="settings">Perencanaan &amp; Supplier</x-ui.action-menu-item>
                                 @if($e?->group)
-                                    <x-ui.action-menu-item :href="route('groups.edit', $e->group)" icon="layers">Kelola Group {{ $e->group->name }}</x-ui.action-menu-item>
+                                    <x-ui.action-menu-item :href="route('groups.edit', $e->group)" icon="layers" separated>Kelola Group {{ $e->group->name }}</x-ui.action-menu-item>
                                 @endif
                             </x-ui.action-menu>
                         </div>
@@ -188,19 +209,12 @@
             </tbody>
         </x-ui.table>
 
-        @if($items->hasPages())
-            <div class="ui-table-footer">
-                <span>Halaman <strong>{{ $items->currentPage() }}</strong> dari <strong>{{ $items->lastPage() }}</strong> (Total {{ number_format($items->total(), 0, ',', '.') }} SKU)</span>
-                <div class="flex items-center gap-1.5">
-                    @if($items->previousPageUrl())
-                        <x-ui.button :href="$items->previousPageUrl()" variant="outline" tone="neutral" size="compact">Sebelumnya</x-ui.button>
-                    @endif
-                    @if($items->nextPageUrl())
-                        <x-ui.button :href="$items->nextPageUrl()" variant="outline" tone="neutral" size="compact">Berikutnya</x-ui.button>
-                    @endif
-                </div>
-            </div>
-        @endif
+        <x-ui.table-footer
+            :total="$items->total()"
+            :page="$items->currentPage()"
+            :perPage="$perPage"
+            :lastPage="$items->lastPage()"
+            label="SKU" />
     </div>
 </x-ui.page-workspace>
 @endsection

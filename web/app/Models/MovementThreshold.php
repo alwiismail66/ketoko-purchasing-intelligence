@@ -82,3 +82,4 @@ class MovementThreshold extends Model
         return $fallback;
     }
 }
+

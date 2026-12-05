@@ -35,3 +35,4 @@
 <div class="ui-card overflow-hidden">
     <x-ui.section-nav :items="$masterNav" label="Navigasi Master Referensi" />
 </div>
+

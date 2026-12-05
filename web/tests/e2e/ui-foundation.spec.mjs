@@ -791,4 +791,25 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
             ).toBe(false);
         }
     });
+
+    test("Edit Item 3 Tab (saran nama otomatis) & Master Group (/groups) tanpa Safety Days berfungsi rapi", async ({
+        page,
+    }) => {
+        await page.goto("/items", { waitUntil: "networkidle" });
+        await expect(page.locator("#i-hygiene + .ts-wrapper")).toBeVisible();
+        await expect(page.locator(".ui-table-footer")).toBeVisible();
+
+        // Buka halaman edit item pertama -> cek 3 Tab & saran nama otomatis
+        await page.locator('.ui-data-table a:has-text("Edit")').first().click();
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator(".ui-section-nav a")).toHaveCount(3);
+        await expect(page.locator("#suggested-full-name")).toBeVisible();
+        await expect(page.locator("#suggested-display-name")).toBeVisible();
+
+        // Cek /groups punya filter panel & /groups/create tidak punya input Safety Days (LT-03)
+        await page.goto("/groups", { waitUntil: "networkidle" });
+        await expect(page.locator("[data-ui-filter-panel]")).toBeVisible();
+        await page.goto("/groups/create", { waitUntil: "networkidle" });
+        await expect(page.locator('input[name="safety_days_override"]')).toHaveCount(0);
+    });
 });

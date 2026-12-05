@@ -35,11 +35,14 @@ Route::prefix('imports')->name('imports.')->group(function () {
     Route::post('/batches/{batch}/rollback', [ImportController::class, 'rollbackBatch'])->name('batches.rollback');
 });
 
-// Slice 3: Master Item & Compatible
+// Slice 3 + Batch 3: Master Item, Penamaan v0.8, Compatible, Non-Group Planning & Supplier
 Route::prefix('items')->name('items.')->group(function () {
     Route::get('/', [ItemController::class, 'index'])->name('index');
     Route::get('/{item}/edit', [ItemController::class, 'edit'])->name('edit');
     Route::put('/{item}', [ItemController::class, 'update'])->name('update');
+    Route::put('/{item}/planning-config', [ItemController::class, 'updatePlanningConfig'])->name('planning.update');
+    Route::post('/{item}/suppliers', [ItemController::class, 'storeSupplier'])->name('suppliers.store');
+    Route::delete('/{item}/suppliers/{itemSupplier}', [ItemController::class, 'destroySupplier'])->name('suppliers.destroy');
     Route::post('/{item}/compatibilities', [ItemController::class, 'storeCompatibility'])->name('compatibilities.store');
     Route::delete('/{item}/compatibilities/{compatibility}', [ItemController::class, 'destroyCompatibility'])->name('compatibilities.destroy');
 });

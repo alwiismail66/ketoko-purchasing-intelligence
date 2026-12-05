@@ -23,3 +23,4 @@ class VariantType extends Model
         return $this->hasMany(VariantValue::class, 'variant_type_id')->orderBy('sort_order')->orderBy('value');
     }
 }
+

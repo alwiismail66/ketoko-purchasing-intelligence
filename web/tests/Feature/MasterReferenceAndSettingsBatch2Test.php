@@ -174,3 +174,4 @@ class MasterReferenceAndSettingsBatch2Test extends TestCase
         $this->assertTrue($first->fresh()->is_active);
     }
 }
+

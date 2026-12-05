@@ -2,6 +2,18 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.2] — 2026-12-05 (Batch 3 — Daftar Item & Penamaan Full/Display Name, Compatible, Non-Group Config & Master Group v0.8)
+
+- **Migrasi & Model (`web/`):**
+  - Migrasi `2026_12_05_000003_add_v08_item_naming_variants_nongroup_and_supplier_tables.php`: menambahkan `full_name`, `product_code`, `grade_id`, `planning_lead_time_days` pada `item_enrichments`, pivot `item_variant_values` (unique per `item_id + variant_type_id` sesuai `VAR-02`), tabel `item_branch_configs` (`NGR-02` Non-Group Auto/Manual per cabang), dan `item_suppliers` (`LT-01/02` relasi Produk–Supplier & Lead Time spesifik).
+- **Daftar Item & Edit Item 3 Tab (`/items`, `/items/{item}/edit`):**
+  - Pencarian `q` mencakup `Full Name`, `Display Name`, `SKU/Kode`, `product_code`, alias, Brand, serta **`Device Model` (nama, kode, alias)** (`SRC-01`). Filter Kategori induk otomatis menyertakan subkategori (`CAT-01`), ditambah filter kebersihan data (*Belum Ada Kategori*, *Brand Belum Diketahui*, *Belum Ada Compatible*) dan `<x-ui.table-footer>`.
+  - Edit Item ditata menjadi **3 Tab**: `Identitas & Penamaan` (kotak saran otomatis `Full Name` & `Display Name` *real-time* + tombol 1-klik `Pakai Saran` tanpa menimpa manual, pagar *Required Compatible* `Q-PDM-GRP-02`, info Cart aktif `NGR-03`), `Compatible Perangkat` (semua dropdown pakai `Tom Select`/`compact`), dan `Perencanaan & Supplier` (Planning Lead Time SKU, Mode Auto/Manual per cabang, relasi Produk–Supplier).
+- **Master Product Group & Substitusi (`/groups`, `/groups/{group}/edit`):**
+  - Filter Kategori 2 tingkat, pencarian Group/Model HP, filter `Group Kosong (Perlu Review)`, dan pagination `<x-ui.table-footer>`.
+  - Menghilangkan input `Override Safety Days` (`LT-03`), tampilan adaptif kolom Manual/Auto per cabang, badge **`Perlu Review`** tanpa melepas anggota lama saat syarat Group berubah (`v0.8 §4`), pencarian kandidat SKU tanpa mentok 50 item, serta pagar validasi **Substitusi Terarah (`Q-PDM-GRP-08`)** yang menolak arah yang tidak memenuhi *Required Compatible*.
+- **Verifikasi:** **42/42 PHPUnit tests PASSED (404 assertions)**, `audit:ui` **PASSED (17 views, 18 UI components)**, dan **12/12 Playwright Chromium tests PASSED**.
+
 ## [0.5.1] — 2026-12-05 (Batch 2 — Sidebar 7 Menu, Master Referensi 6 Tab & Pengaturan 3 Tab v0.8)
 
 - **Migrasi & Model Master v0.8 (`web/`):**

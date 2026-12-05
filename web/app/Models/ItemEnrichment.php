@@ -14,17 +14,22 @@ class ItemEnrichment extends Model
         'brand_id',
         'brand_state',
         'product_brand',
+        'grade_id',
         'grade',
         'variant',
         'display_name',
+        'full_name',
+        'product_code',
         'search_aliases',
         'is_purchasable',
         'lifecycle_status',
+        'planning_lead_time_days',
         'notes',
     ];
 
     protected $casts = [
         'is_purchasable' => 'boolean',
+        'planning_lead_time_days' => 'integer',
     ];
 
     public function item(): BelongsTo
@@ -45,6 +50,11 @@ class ItemEnrichment extends Model
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class, 'brand_id');
+    }
+
+    public function gradeRef(): BelongsTo
+    {
+        return $this->belongsTo(ProductGrade::class, 'grade_id');
     }
 
     /**
