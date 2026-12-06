@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\Category;
+use App\Models\KetokoItem;
 use App\Models\PlanningCartItem;
 use App\Models\ProductGroup;
 use App\Services\Purchasing\PlanningCalculatorService;
+use App\Support\UiPagination;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -18,20 +21,38 @@ class PlanningController extends Controller
     public function index(Request $request): View
     {
         $allBranches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
-        $selectedBranches = array_values(array_filter((array) $request->input('branches', [])));
-        if (count($selectedBranches) === 0) {
-            // Default to UTM + TSBJ on first visit so multi-branch & substitution demos are immediately clear
-            $selectedBranches = $allBranches->whereIn('code', ['UTM', 'TSBJ'])->pluck('code')->all();
-            if (count($selectedBranches) === 0) {
-                $selectedBranches = $allBranches->pluck('code')->all();
-            }
+        $activeBranchCodes = $allBranches->pluck('code')->all();
+
+        // Remember last selected branches in session; first visit defaults to ALL active branches
+        $requestedBranches = array_values(array_intersect(
+            array_filter((array) $request->input('branches', [])),
+            $activeBranchCodes
+        ));
+        if (count($requestedBranches) > 0) {
+            $selectedBranches = $requestedBranches;
+            $request->session()->put('planning_selected_branches', $selectedBranches);
+        } else {
+            $remembered = array_values(array_intersect(
+                (array) $request->session()->get('planning_selected_branches', []),
+                $activeBranchCodes
+            ));
+            $selectedBranches = count($remembered) > 0 ? $remembered : $activeBranchCodes;
         }
 
         $periodDays = max(1, min(365, (int) $request->input('period', 30)));
-        $tab = $request->input('tab', 'groups') === 'non_group' ? 'non_group' : 'groups';
 
+        // Backward-compat: ?tab=non_group maps cleanly to needs_type=non_group
+        $needsType = (string) $request->input('needs_type', $request->input('tab') === 'non_group' ? 'non_group' : 'all');
+        if (! in_array($needsType, ['all', 'group', 'non_group'], true)) {
+            $needsType = 'all';
+        }
+
+        $categoryId = (string) $request->input('category_id', '');
         $stockCondition = (string) $request->input('stock_condition', 'all'); // all, zero, below_min, sufficient
         $movement = (string) $request->input('movement', 'all');
+        $movementPerspective = (string) $request->input('movement_perspective', 'default'); // default, group, sku
+        $movementScope = (string) $request->input('movement_scope', 'combined'); // combined, any_branch
+        $riskTier = (string) $request->input('risk_tier', 'all'); // all, high, review
         $belumDiproses = $request->boolean('belum_diproses');
         $masihKurangOnly = $request->boolean('masih_kurang');
         $search = trim((string) $request->input('q', ''));
@@ -42,14 +63,41 @@ class PlanningController extends Controller
 
         $analysis = $this->calculator->calculate($selectedBranches, $periodDays);
 
-        // Apply visible/editable filters on Groups
-        $filteredGroups = array_values(array_filter($analysis['groups'], function (array $row) use (
+        // Resolve Category 2-level filter IDs (CAT-01: parent includes children)
+        $categoryFilterIds = null;
+        if (ctype_digit($categoryId)) {
+            $catObj = Category::query()->find((int) $categoryId);
+            if ($catObj) {
+                $categoryFilterIds = $catObj->selfAndChildIds();
+            }
+        }
+
+        $filteredRows = array_values(array_filter($analysis['worklist'], function (array $row) use (
+            $needsType,
+            $categoryFilterIds,
             $stockCondition,
             $movement,
+            $movementPerspective,
+            $movementScope,
+            $riskTier,
             $belumDiproses,
             $masihKurangOnly,
             $search
         ) {
+            if ($needsType === 'group' && $row['row_type'] !== 'group') {
+                return false;
+            }
+            if ($needsType === 'non_group' && $row['row_type'] !== 'non_group') {
+                return false;
+            }
+
+            if ($categoryFilterIds !== null) {
+                $rowCatId = $row['category_id'] ?? null;
+                if (! $rowCatId || ! in_array((int) $rowCatId, $categoryFilterIds, true)) {
+                    return false;
+                }
+            }
+
             if ($stockCondition === 'zero' && $row['stock_qty'] !== 0) {
                 return false;
             }
@@ -59,26 +107,44 @@ class PlanningController extends Controller
             if ($stockCondition === 'sufficient' && $row['stock_qty'] < $row['min_stock']) {
                 return false;
             }
-            if ($movement !== 'all' && $row['movement'] !== $movement) {
+
+            if ($riskTier === 'high' && ! in_array($row['priority'], ['P1', 'P2'], true)) {
                 return false;
             }
+            if ($riskTier === 'review' && $row['priority'] !== 'Perlu Review' && ! ($row['needs_review'] ?? false)) {
+                return false;
+            }
+
+            // Movement filter with perspective (default / group / sku — NGR-04) & scope (combined / any_branch — MOV-07R)
+            if ($movement !== 'all') {
+                if (! $this->matchesMovementFilter($row, $movement, $movementPerspective, $movementScope)) {
+                    return false;
+                }
+            }
+
             if ($belumDiproses && ! $row['belum_diproses']) {
                 return false;
             }
             if ($masihKurangOnly && $row['masih_kurang'] <= 0) {
                 return false;
             }
+
             if ($search !== '') {
                 $needle = mb_strtolower($search);
-                $haystack = mb_strtolower($row['name'].' '.$row['category_name']);
-                $skuMatch = false;
-                foreach ($row['skus'] as $sku) {
-                    if (str_contains(mb_strtolower($sku['ketoko_code'].' '.$sku['name']), $needle)) {
-                        $skuMatch = true;
-                        break;
+                $haystack = mb_strtolower(
+                    ($row['name'] ?? '').' '.($row['full_name'] ?? '').' '.($row['ketoko_code'] ?? '').' '.($row['category_name'] ?? '')
+                );
+                $matched = str_contains($haystack, $needle);
+                if (! $matched && $row['row_type'] === 'group') {
+                    foreach ($row['skus'] as $sku) {
+                        $skuHay = mb_strtolower(($sku['ketoko_code'] ?? '').' '.($sku['name'] ?? '').' '.($sku['full_name'] ?? ''));
+                        if (str_contains($skuHay, $needle)) {
+                            $matched = true;
+                            break;
+                        }
                     }
                 }
-                if (! str_contains($haystack, $needle) && ! $skuMatch) {
+                if (! $matched) {
                     return false;
                 }
             }
@@ -86,8 +152,8 @@ class PlanningController extends Controller
             return true;
         }));
 
-        // Explicit sorting with clear status
-        usort($filteredGroups, function (array $a, array $b) use ($sort) {
+        // Explicit sorting with clear status (PRI-01 default)
+        usort($filteredRows, function (array $a, array $b) use ($sort) {
             return match ($sort) {
                 'sales_desc' => ($b['sold_qty'] <=> $a['sold_qty']) ?: strcmp($a['name'], $b['name']),
                 'masih_kurang_desc' => ($b['masih_kurang'] <=> $a['masih_kurang']) ?: ($b['sold_qty'] <=> $a['sold_qty']),
@@ -99,70 +165,34 @@ class PlanningController extends Controller
             };
         });
 
-        // Apply matching search/stock filters on Non-Group SKUs
-        $filteredNonGroup = array_values(array_filter($analysis['non_group_items'], function (array $row) use (
-            $stockCondition,
-            $movement,
-            $masihKurangOnly,
-            $search
-        ) {
-            if ($stockCondition === 'zero' && $row['stock_qty'] !== 0) {
-                return false;
-            }
-            if ($stockCondition === 'below_min' && ! ($row['stock_qty'] > 0 && $row['stock_qty'] < $row['min_stock'])) {
-                return false;
-            }
-            if ($stockCondition === 'sufficient' && $row['stock_qty'] < $row['min_stock']) {
-                return false;
-            }
-            if ($movement !== 'all' && $row['movement'] !== $movement) {
-                return false;
-            }
-            if ($masihKurangOnly && $row['masih_kurang'] <= 0) {
-                return false;
-            }
-            if ($search !== '') {
-                $needle = mb_strtolower($search);
-                if (! str_contains(mb_strtolower($row['ketoko_code'].' '.$row['name'].' '.$row['category_name']), $needle)) {
-                    return false;
-                }
-            }
+        $perPage = UiPagination::perPage($request, 25);
+        $totalCount = count($filteredRows);
+        $page = max(1, (int) $request->input('page', 1));
+        $lastPage = max(1, (int) ceil($totalCount / $perPage));
+        $page = min($page, $lastPage);
+        $worklistSlice = array_slice($filteredRows, ($page - 1) * $perPage, $perPage);
 
-            return true;
-        }));
+        $categories = Category::query()
+            ->with('parent')
+            ->where('is_active', true)
+            ->orderByRaw('COALESCE(parent_id, id), parent_id IS NOT NULL, name')
+            ->get();
 
-        $perPage = \App\Support\UiPagination::perPage($request, 25);
-
-        $groupTotalCount = count($filteredGroups);
-        $groupPage = max(1, (int) $request->input('page', 1));
-        $groupLastPage = max(1, (int) ceil($groupTotalCount / $perPage));
-        $groupPage = min($groupPage, $groupLastPage);
-        $groupSlice = array_slice($filteredGroups, ($groupPage - 1) * $perPage, $perPage);
-
-        $nonGroupTotalCount = count($filteredNonGroup);
-        $nonGroupPage = max(1, (int) $request->input('ng_page', 1));
-        $nonGroupLastPage = max(1, (int) ceil($nonGroupTotalCount / $perPage));
-        $nonGroupPage = min($nonGroupPage, $nonGroupLastPage);
-        $nonGroupSlice = array_slice($filteredNonGroup, ($nonGroupPage - 1) * $perPage, $perPage);
-
-        $activeCartCount = PlanningCartItem::query()
-            ->where('status', 'active')
-            ->whereHas('session', fn ($q) => $q->where('status', 'active'))
-            ->count();
-
-        $activeCartQty = (int) PlanningCartItem::query()
-            ->where('status', 'active')
-            ->whereHas('session', fn ($q) => $q->where('status', 'active'))
-            ->sum('qty_final');
+        [$activeCartCount, $activeCartQty] = $this->cartBadgeCounts();
 
         return view('planning.index', [
             'allBranches' => $allBranches,
             'selectedBranches' => $selectedBranches,
             'periodDays' => $periodDays,
-            'tab' => $tab,
+            'categories' => $categories,
             'filters' => [
+                'needs_type' => $needsType,
+                'category_id' => $categoryId,
                 'stock_condition' => $stockCondition,
                 'movement' => $movement,
+                'movement_perspective' => $movementPerspective,
+                'movement_scope' => $movementScope,
+                'risk_tier' => $riskTier,
                 'belum_diproses' => $belumDiproses,
                 'masih_kurang' => $masihKurangOnly,
                 'q' => $search,
@@ -171,20 +201,14 @@ class PlanningController extends Controller
                 'show_est_spend' => $showEstSpend,
             ],
             'analysis' => $analysis,
-            'groups' => $groupSlice,
-            'groupPagination' => [
-                'total' => $groupTotalCount,
+            'worklist' => $worklistSlice,
+            'pagination' => [
+                'total' => $totalCount,
                 'per_page' => $perPage,
-                'page' => $groupPage,
-                'last_page' => $groupLastPage,
+                'page' => $page,
+                'last_page' => $lastPage,
             ],
-            'nonGroupItems' => $nonGroupSlice,
-            'nonGroupPagination' => [
-                'total' => $nonGroupTotalCount,
-                'per_page' => $perPage,
-                'page' => $nonGroupPage,
-                'last_page' => $nonGroupLastPage,
-            ],
+            'currentReturnUrl' => $request->getRequestUri(),
             'activeCartCount' => $activeCartCount,
             'activeCartQty' => $activeCartQty,
         ]);
@@ -193,9 +217,17 @@ class PlanningController extends Controller
     public function showGroup(Request $request, ProductGroup $group): View
     {
         $allBranches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
-        $selectedBranches = array_values(array_filter((array) $request->input('branches', [])));
+        $activeBranchCodes = $allBranches->pluck('code')->all();
+        $selectedBranches = array_values(array_intersect(
+            array_filter((array) $request->input('branches', [])),
+            $activeBranchCodes
+        ));
         if (count($selectedBranches) === 0) {
-            $selectedBranches = $allBranches->whereIn('code', ['UTM', 'TSBJ'])->pluck('code')->all();
+            $remembered = array_values(array_intersect(
+                (array) $request->session()->get('planning_selected_branches', []),
+                $activeBranchCodes
+            ));
+            $selectedBranches = count($remembered) > 0 ? $remembered : $activeBranchCodes;
         }
         $periodDays = max(1, min(365, (int) $request->input('period', 30)));
 
@@ -205,7 +237,6 @@ class PlanningController extends Controller
 
         $crossGroupCandidates = $this->calculator->getEligibleCrossGroupCandidates($group);
 
-        // Existing active Cart items for this need_group (for duplicate Cart reconciliation UI)
         $existingCartByItem = PlanningCartItem::query()
             ->where('status', 'active')
             ->where('need_group_id', $group->id)
@@ -213,15 +244,7 @@ class PlanningController extends Controller
             ->get()
             ->keyBy('fulfilling_item_id');
 
-        $activeCartCount = PlanningCartItem::query()
-            ->where('status', 'active')
-            ->whereHas('session', fn ($q) => $q->where('status', 'active'))
-            ->count();
-
-        $activeCartQty = (int) PlanningCartItem::query()
-            ->where('status', 'active')
-            ->whereHas('session', fn ($q) => $q->where('status', 'active'))
-            ->sum('qty_final');
+        [$activeCartCount, $activeCartQty] = $this->cartBadgeCounts();
 
         return view('planning.group-detail', [
             'allBranches' => $allBranches,
@@ -231,8 +254,112 @@ class PlanningController extends Controller
             'groupData' => $groupData,
             'crossGroupCandidates' => $crossGroupCandidates,
             'existingCartByItem' => $existingCartByItem,
+            'backUrl' => $this->resolveSafeReturnUrl($request, $selectedBranches, $periodDays),
             'activeCartCount' => $activeCartCount,
             'activeCartQty' => $activeCartQty,
         ]);
+    }
+
+    /**
+     * Detail page for an independent Non-Group SKU (v1.4 §4.6, NGR-02/03/04, UX-01).
+     */
+    public function showItem(Request $request, KetokoItem $item): View
+    {
+        $allBranches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
+        $activeBranchCodes = $allBranches->pluck('code')->all();
+        $selectedBranches = array_values(array_intersect(
+            array_filter((array) $request->input('branches', [])),
+            $activeBranchCodes
+        ));
+        if (count($selectedBranches) === 0) {
+            $remembered = array_values(array_intersect(
+                (array) $request->session()->get('planning_selected_branches', []),
+                $activeBranchCodes
+            ));
+            $selectedBranches = count($remembered) > 0 ? $remembered : $activeBranchCodes;
+        }
+        $periodDays = max(1, min(365, (int) $request->input('period', 30)));
+
+        $analysis = $this->calculator->calculate($selectedBranches, $periodDays);
+        $itemData = $analysis['non_group_by_id'][$item->id] ?? null;
+
+        // If item was recently moved into a Group, redirect cleanly to its Group detail
+        if ($itemData === null && $item->enrichment?->product_group_id) {
+            abort(404);
+        }
+        abort_if($itemData === null, 404);
+
+        $existingCart = PlanningCartItem::query()
+            ->where('status', 'active')
+            ->whereNull('need_group_id')
+            ->where('fulfilling_item_id', $item->id)
+            ->whereHas('session', fn ($q) => $q->where('status', 'active'))
+            ->first();
+
+        [$activeCartCount, $activeCartQty] = $this->cartBadgeCounts();
+
+        return view('planning.item-detail', [
+            'allBranches' => $allBranches,
+            'selectedBranches' => $selectedBranches,
+            'periodDays' => $periodDays,
+            'analysis' => $analysis,
+            'itemData' => $itemData,
+            'existingCart' => $existingCart,
+            'backUrl' => $this->resolveSafeReturnUrl($request, $selectedBranches, $periodDays),
+            'activeCartCount' => $activeCartCount,
+            'activeCartQty' => $activeCartQty,
+        ]);
+    }
+
+    protected function matchesMovementFilter(array $row, string $targetMovement, string $perspective, string $scope): bool
+    {
+        // Perspective = SKU on a Group row: match if AT LEAST ONE member SKU matches (NGR-04)
+        if ($perspective === 'sku' && $row['row_type'] === 'group') {
+            foreach ($row['skus'] as $sku) {
+                if ($scope === 'any_branch') {
+                    if (in_array($targetMovement, array_values($sku['branch_movements'] ?? []), true)) {
+                        return true;
+                    }
+                } elseif (($sku['movement'] ?? '') === $targetMovement) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Default or Group perspective: use row's own Movement (Group uses Group movement, Non-Group uses SKU movement)
+        if ($scope === 'any_branch') {
+            return in_array($targetMovement, array_values($row['branch_movements'] ?? []), true);
+        }
+
+        return ($row['movement'] ?? '') === $targetMovement;
+    }
+
+    /**
+     * Preserve filter, sort, & page when returning from Detail Group/SKU (v1.4 §4.2).
+     *
+     * @param  array<int, string>  $selectedBranches
+     */
+    protected function resolveSafeReturnUrl(Request $request, array $selectedBranches, int $periodDays): string
+    {
+        $ret = trim((string) $request->input('return_url', ''));
+        if ($ret !== '' && str_starts_with($ret, '/planning') && ! str_starts_with($ret, '//')) {
+            return $ret;
+        }
+
+        return route('planning.index', ['branches' => $selectedBranches, 'period' => $periodDays]);
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    protected function cartBadgeCounts(): array
+    {
+        $q = PlanningCartItem::query()
+            ->where('status', 'active')
+            ->whereHas('session', fn ($s) => $s->where('status', 'active'));
+
+        return [$q->count(), (int) $q->sum('qty_final')];
     }
 }

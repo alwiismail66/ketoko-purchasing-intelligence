@@ -17,7 +17,7 @@
     canvas
     icon="cart"
     title="Daftar Rencana Pembelian (Cart)"
-    description="Daftar SKU terencana beserta asal kebutuhan Group & kontribusi cabang. Siap diekspor ke Excel untuk eksekusi manual.">
+    description="Daftar SKU terencana beserta Display/Full Name, asal kebutuhan Group & kontribusi cabang. Siap diekspor ke Excel 2 sheet.">
     <x-slot:actions>
         <x-ui.button :href="route('planning.cart.export', ['status' => $statusFilter])" variant="gradient" tone="primary" icon="download">
             Download Excel (.xlsx)
@@ -46,12 +46,37 @@
             :sub="'Panduan rencana · Bukan komitmen PO' . ($unknownPriceCount > 0 ? ' · ' . $unknownPriceCount . ' baris UNKNOWN' : '')" />
     </div>
 
+    <x-ui.filter-panel summary="Filter pencarian SKU/Group dan cabang pada daftar rencana / riwayat" startClosed>
+        <form method="GET" action="{{ route('planning.cart.index') }}" id="cart-filter-form" class="space-y-3">
+            <input type="hidden" name="status" value="{{ $statusFilter }}">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                <div>
+                    <label for="cf-q" class="ui-field-label">Cari SKU / Display Name / Group</label>
+                    <input id="cf-q" type="search" name="q" value="{{ $filters['q'] }}" class="ui-control" placeholder="Cari kode, nama barang, atau Group...">
+                </div>
+                <div>
+                    <label for="cf-branch" class="ui-field-label">Kontribusi Cabang</label>
+                    <select id="cf-branch" name="branch_code" data-tom-select="compact">
+                        <option value="">Semua Cabang</option>
+                        @foreach($branches as $b)
+                            <option value="{{ $b->code }}" @selected($filters['branch_code'] === $b->code)>{{ $b->code }} — {{ $b->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--ui-border)]">
+                <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="filter">Terapkan Filter</x-ui.button>
+                <x-ui.button :href="route('planning.cart.index', ['status' => $statusFilter])" variant="ghost" tone="neutral" icon="refresh">Reset</x-ui.button>
+            </div>
+        </form>
+    </x-ui.filter-panel>
+
     <section class="ui-table-panel" id="cart-table-panel" data-ui-table-panel>
         <x-ui.section-nav :items="$statusNav" label="Filter status daftar rencana" />
 
         <div class="ui-table-toolbar">
-            <h2 class="ui-table-heading">Baris Rencana Pembelian</h2>
-            <x-ui.table-expand target="cart-table-panel" label="tabel daftar rencana" />
+            <h2 class="ui-table-heading">Baris Rencana Pembelian ({{ number_format($items->total(), 0, ',', '.') }})</h2>
+            <x-ui.table-expand target="cart-table-panel" filterForm="#cart-filter-form" label="tabel daftar rencana" />
         </div>
 
         <x-ui.table variant="wide" frame="bleed" label="Daftar Rencana Pembelian (Cart)">
@@ -76,6 +101,8 @@
                         'completed' => ['ui-badge--cukup', 'Selesai'],
                         default => ['ui-badge--neutral', 'Dibatalkan'],
                     };
+                    $dispName = $ci->fulfillingItem?->effective_display_name ?? '-';
+                    $fullName = $ci->fulfillingItem?->effective_full_name ?? $dispName;
                 @endphp
                 <tr>
                     <td class="ui-col-center">
@@ -83,7 +110,7 @@
                         <span class="ui-sub-meta">{{ $ci->created_at?->format('d M H:i') }}</span>
                     </td>
                     <td data-table-column="identity">
-                        <strong>{{ $ci->fulfillingItem?->name ?? '-' }}</strong>
+                        <strong title="{{ $fullName }}">{{ $dispName }}</strong>
                         <span class="ui-sub-meta">
                             {{ $ci->fulfillingItem?->ketoko_code ?? '-' }}
                             @if($ci->is_cross_group)
@@ -92,7 +119,7 @@
                         </span>
                     </td>
                     <td>
-                        <strong>{{ $ci->needGroup?->name ?? 'Tanpa Group (Per SKU)' }}</strong>
+                        <strong>{{ $ci->needGroup?->name ?? 'Non-Group (Per SKU)' }}</strong>
                         <span class="ui-sub-meta">
                             Periode {{ $ci->analysis_period_days }} hari ·
                             @forelse($contribs as $bCode => $bQty)
@@ -162,6 +189,13 @@
             @endforelse
             </tbody>
         </x-ui.table>
+
+        <x-ui.table-footer
+            :total="$items->total()"
+            :page="$items->currentPage()"
+            :perPage="$perPage"
+            :lastPage="$items->lastPage()"
+            label="baris rencana" />
     </section>
 </x-ui.page-workspace>
 @endsection

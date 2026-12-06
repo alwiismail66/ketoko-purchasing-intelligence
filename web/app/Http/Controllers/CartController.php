@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\KetokoItem;
 use App\Models\PlanningCartItem;
 use App\Models\PlanningCartSession;
 use App\Models\ProductGroup;
 use App\Services\Export\CartExcelExportService;
 use App\Services\Purchasing\PlanningCalculatorService;
+use App\Support\UiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +26,9 @@ class CartController extends Controller
     public function index(Request $request): View
     {
         $statusFilter = (string) $request->input('status', 'active'); // active, all, completed, cancelled
+        $q = trim((string) $request->input('q', ''));
+        $branchCode = trim((string) $request->input('branch_code', ''));
+        $perPage = UiPagination::perPage($request, 25);
 
         $session = PlanningCartSession::query()
             ->where('status', 'active')
@@ -31,51 +36,69 @@ class CartController extends Controller
             ->first();
 
         $itemsQuery = PlanningCartItem::query()
-            ->with(['needGroup', 'fulfillingItem.enrichment.group', 'fulfillingItem.priceReferences', 'session'])
+            ->with(['needGroup', 'fulfillingItem.enrichment.group', 'fulfillingItem.enrichment.brand', 'fulfillingItem.priceReferences', 'session'])
             ->latest('id');
 
         if ($statusFilter !== 'all') {
             $itemsQuery->where('status', $statusFilter);
         }
 
-        $items = $itemsQuery->get();
+        if ($q !== '') {
+            $itemsQuery->where(function ($sub) use ($q) {
+                $sub->whereHas('fulfillingItem', function ($fi) use ($q) {
+                    $fi->where('ketoko_code', 'like', "%{$q}%")
+                        ->orWhere('name', 'like', "%{$q}%")
+                        ->orWhereHas('enrichment', fn ($e) => $e->where('display_name', 'like', "%{$q}%")->orWhere('full_name', 'like', "%{$q}%"));
+                })->orWhereHas('needGroup', fn ($g) => $g->where('name', 'like', "%{$q}%"));
+            });
+        }
 
-        // Compute advisory spend for active items (UNKNOWN != 0)
-        $activeItems = $items->where('status', 'active');
-        $totalActiveQty = (int) $activeItems->sum('qty_final');
+        if ($branchCode !== '') {
+            $itemsQuery->where('analysis_basis_json', 'like', '%"'.$branchCode.'"%');
+        }
+
+        $items = $itemsQuery->paginate($perPage)->withQueryString();
+
+        // Compute advisory spend across ALL active cart items in active session (not just current page)
+        $allActiveItems = PlanningCartItem::query()
+            ->where('status', 'active')
+            ->whereHas('session', fn ($s) => $s->where('status', 'active'))
+            ->with('fulfillingItem.priceReferences')
+            ->get();
+
+        $totalActiveQty = (int) $allActiveItems->sum('qty_final');
         $totalAdvisorySpend = 0.0;
         $unknownPriceCount = 0;
 
-        foreach ($items as $item) {
-            $price = $item->fulfillingItem?->priceReferences
-                ?->sortBy(fn ($p) => match ($p->source_type) {
-                    'supplier_price' => 1,
-                    'last_purchase' => 2,
-                    'hpp_avg' => 3,
-                    default => 99,
-                })
-                ->first();
-
-            $item->resolved_unit_price = $price ? (float) $price->unit_price : null;
-            $item->resolved_price_source = $price ? $price->source_type : 'UNKNOWN';
-
-            if ($item->status === 'active') {
-                if ($item->resolved_unit_price !== null) {
-                    $totalAdvisorySpend += $item->resolved_unit_price * $item->qty_final;
-                } else {
-                    $unknownPriceCount++;
-                }
+        foreach ($allActiveItems as $ai) {
+            $p = $this->resolveBestPrice($ai);
+            if ($p['unit_price'] !== null) {
+                $totalAdvisorySpend += $p['unit_price'] * $ai->qty_final;
+            } else {
+                $unknownPriceCount++;
             }
+        }
+
+        foreach ($items as $item) {
+            $p = $this->resolveBestPrice($item);
+            $item->resolved_unit_price = $p['unit_price'];
+            $item->resolved_price_source = $p['source_type'];
         }
 
         return view('planning.cart', [
             'session' => $session,
             'items' => $items,
+            'branches' => Branch::query()->where('is_active', true)->orderBy('sort_order')->get(),
             'statusFilter' => $statusFilter,
+            'filters' => [
+                'q' => $q,
+                'branch_code' => $branchCode,
+            ],
+            'perPage' => $perPage,
             'totalActiveQty' => $totalActiveQty,
             'totalAdvisorySpend' => $totalAdvisorySpend,
             'unknownPriceCount' => $unknownPriceCount,
-            'activeCartCount' => $activeItems->count(),
+            'activeCartCount' => $allActiveItems->count(),
             'activeCartQty' => $totalActiveQty,
         ]);
     }
@@ -189,13 +212,27 @@ class CartController extends Controller
             ->first();
 
         if ($existing && empty($validated['duplicate_action'])) {
+            $existingContribs = is_array($existing->analysis_basis_json['branch_contributions'] ?? null)
+                ? $existing->analysis_basis_json['branch_contributions']
+                : [];
+            $combinedContribs = $existingContribs;
+            foreach ($branchContributions as $bCode => $bQty) {
+                $combinedContribs[$bCode] = ($combinedContribs[$bCode] ?? 0) + $bQty;
+            }
+            $fmtContribs = static fn (array $c): string => count($c) > 0
+                ? implode(', ', array_map(fn ($b, $q) => "{$b}: {$q}", array_keys($c), $c))
+                : '';
+
             $payload = [
                 'status' => 'duplicate',
                 'message' => 'SKU ini sudah ada di Cart aktif untuk kebutuhan yang sama. Pilih tindakan secara eksplisit.',
-                'item_name' => $fulfillingItem->name,
+                'item_name' => $fulfillingItem->effective_display_name,
                 'existing_qty' => (int) $existing->qty_final,
                 'proposed_qty' => $qty,
                 'combined_qty' => (int) $existing->qty_final + $qty,
+                'existing_branch_summary' => $fmtContribs($existingContribs),
+                'proposed_branch_summary' => $fmtContribs($branchContributions),
+                'combined_branch_summary' => $fmtContribs($combinedContribs),
             ];
 
             return $request->expectsJson()
@@ -317,18 +354,74 @@ class CartController extends Controller
             'status' => ['required', 'in:active,completed,cancelled'],
         ]);
 
+        if ($validated['status'] === 'active') {
+            // Fix Bug "Aktifkan Lagi": ensure item belongs to an ACTIVE session so it enters Pipeline & Topbar badge
+            $activeSession = PlanningCartSession::query()->where('status', 'active')->latest('id')->first();
+            if (! $activeSession) {
+                $activeSession = PlanningCartSession::query()->create([
+                    'title' => 'Rencana Pembelian — '.Carbon::now()->format('d M Y'),
+                    'status' => 'active',
+                ]);
+            }
+
+            // Prevent creating duplicate active row for the same (fulfilling_item_id, need_group_id)
+            $conflict = PlanningCartItem::query()
+                ->where('id', '!=', $cartItem->id)
+                ->where('session_id', $activeSession->id)
+                ->where('status', 'active')
+                ->where('fulfilling_item_id', $cartItem->fulfilling_item_id)
+                ->when(
+                    $cartItem->need_group_id !== null,
+                    fn ($q) => $q->where('need_group_id', $cartItem->need_group_id),
+                    fn ($q) => $q->whereNull('need_group_id')
+                )
+                ->exists();
+
+            if ($conflict) {
+                return back()->withErrors([
+                    'status' => 'SKU ini sudah memiliki baris aktif di Cart sesi sekarang untuk kebutuhan yang sama. Ubah Qty pada baris aktif tersebut alih-alih mengaktifkan duplikat.',
+                ]);
+            }
+
+            $cartItem->update([
+                'session_id' => $activeSession->id,
+                'status' => 'active',
+                'closed_at' => null,
+            ]);
+
+            return back()->with('success', 'Baris rencana berhasil diaktifkan kembali ke sesi Cart aktif.');
+        }
+
         $cartItem->update([
             'status' => $validated['status'],
-            'closed_at' => $validated['status'] === 'active' ? null : Carbon::now(),
+            'closed_at' => Carbon::now(),
         ]);
 
-        $label = match ($validated['status']) {
-            'completed' => 'ditandai Selesai Dieksekusi (tidak lagi masuk Pipeline)',
-            'cancelled' => 'Dibatalkan (kebutuhan kembali terbuka di Rencana Pembelian)',
-            default => 'diaktifkan kembali ke Cart',
-        };
+        $label = $validated['status'] === 'completed'
+            ? 'ditandai Selesai Dieksekusi (tidak lagi masuk Pipeline)'
+            : 'Dibatalkan (kebutuhan kembali terbuka di Rencana Pembelian)';
 
         return back()->with('success', "Baris rencana berhasil {$label}.");
+    }
+
+    /**
+     * @return array{unit_price: float|null, source_type: string}
+     */
+    protected function resolveBestPrice(PlanningCartItem $cartItem): array
+    {
+        $price = $cartItem->fulfillingItem?->priceReferences
+            ?->sortBy(fn ($p) => match ($p->source_type) {
+                'supplier_price' => 1,
+                'last_purchase' => 2,
+                'hpp_avg' => 3,
+                default => 99,
+            })
+            ->first();
+
+        return [
+            'unit_price' => $price ? (float) $price->unit_price : null,
+            'source_type' => $price ? $price->source_type : 'UNKNOWN',
+        ];
     }
 
     public function closeSession(Request $request, PlanningCartSession $session): RedirectResponse

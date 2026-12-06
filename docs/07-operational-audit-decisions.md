@@ -101,7 +101,7 @@
 
 ---
 
-## Rencana Eksekusi Bertahap (Menunggu Lampu Hijau Pengguna)
+## Rencana Eksekusi Bertahap (**SELURUH BATCH 1–4 SELESAI & TERVERIFIKASI**)
 
 Setiap tahap dikerjakan *end-to-end* (migrasi DB + logika backend + UI 100% fondasi `<x-ui.*>` + PHPUnit test + Playwright Chromium `npm run verify:ui` hijau) sebelum lanjut ke tahap berikutnya:
 

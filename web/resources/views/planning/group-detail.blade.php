@@ -5,10 +5,11 @@
 @section('content')
 @php
     $formatRp = fn (?float $n) => $n === null ? 'UNKNOWN' : 'Rp ' . number_format($n, 0, ',', '.');
-    $backUrl = route('planning.index', ['branches' => $selectedBranches, 'period' => $periodDays]);
     $priorityTone = match ($groupData['priority']) {
         'P1' => 'danger',
         'P2' => 'warning',
+        'P3' => 'warning',
+        'Perlu Review' => 'warning',
         'Monitor' => 'monitor',
         default => 'success',
     };
@@ -70,6 +71,49 @@
             </span>
         </div>
     @endif
+
+    {{-- Collapsible Calculation Basis & Per-Branch Read-Only Info (v1.4 §4.4, NO branch input panel per LC-PUR-PLN-14) --}}
+    <details class="ui-card p-4">
+        <summary class="text-xs font-bold text-[var(--ui-text)] cursor-pointer select-none flex items-center justify-between">
+            <span>Dasar Hitungan &amp; Info Per Cabang (Read-Only · Lead Time: {{ $groupData['lead_time_days'] !== null ? $groupData['lead_time_days'] . ' hr' : 'UNKNOWN' }} — {{ $groupData['lead_time_source'] }})</span>
+            <span class="text-[11px] font-normal text-[var(--ui-muted)]">Klik untuk buka/tutup</span>
+        </summary>
+        <div class="mt-3 pt-3 border-t border-[var(--ui-border)] space-y-3">
+            <div class="flex flex-wrap gap-3 text-xs text-[var(--ui-muted)]">
+                <span>Periode: <strong>{{ $periodDays }} hari</strong></span>
+                <span>Safety Days: <strong>0 hari (LT-03)</strong></span>
+                <span>Threshold Group (30hr): <strong>Cepat &ge; {{ $groupData['threshold_rule']['group_fast'] }}</strong> / <strong>Sedang &ge; {{ $groupData['threshold_rule']['group_medium'] }}</strong> ({{ $groupData['threshold_rule']['source'] }})</span>
+            </div>
+            <x-ui.table variant="compact" frame="boxed" label="Ringkasan Stok dan Penjualan Per Cabang">
+                <thead>
+                <tr>
+                    <th>Cabang</th>
+                    <th class="ui-col-center">Prioritas</th>
+                    <th class="ui-col-num">Penjualan</th>
+                    <th class="ui-col-num">Stok Fisik</th>
+                    <th class="ui-col-num">Min</th>
+                    <th class="ui-col-num">Cart</th>
+                    <th class="ui-col-num">Substitusi</th>
+                    <th class="ui-col-num">Masih Kurang</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach($groupData['branch_breakdown'] as $bb)
+                    <tr>
+                        <td><strong>{{ $bb['branch_code'] }}</strong> <span class="ui-sub-meta">{{ $bb['movement'] }}</span></td>
+                        <td class="ui-col-center"><span class="ui-badge ui-badge--neutral">{{ $bb['priority'] }}</span></td>
+                        <td class="ui-col-num">{{ $bb['sold_qty'] }}</td>
+                        <td class="ui-col-num">{{ $bb['stock_qty'] }}</td>
+                        <td class="ui-col-num">{{ $bb['min_stock'] }}</td>
+                        <td class="ui-col-num">{{ $bb['cart_qty'] }}</td>
+                        <td class="ui-col-num">{{ $bb['substitution_coverage'] }}</td>
+                        <td class="ui-col-num"><strong>{{ $bb['masih_kurang'] }}</strong></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </x-ui.table>
+        </div>
+    </details>
 
     {{-- SKU Comparison Table (Sorted by higher sales first, LC-PUR-PLN-10) --}}
     <section class="ui-table-panel" id="detail-sku-panel" data-ui-table-panel>
@@ -245,12 +289,27 @@
         input.dataset.manualEdited = '0';
     }
 
+    // UX-01: Manual draft Qty reduces remaining Group normal cap for auto-fill of other rows
+    const GROUP_MASIH_KURANG_CAP = {{ (int) $groupData['masih_kurang'] }};
+
     document.getElementById('fill-all-auto-btn')?.addEventListener('click', function () {
-        document.querySelectorAll('.sku-qty-input').forEach(function (input) {
+        const inputs = Array.from(document.querySelectorAll('.sku-qty-input'));
+        let manualDraftUsed = 0;
+        inputs.forEach(function (input) {
+            const cur = parseInt(input.value || '0', 10) || 0;
+            if (cur > 0) manualDraftUsed += cur;
+        });
+
+        let remainingCap = Math.max(0, GROUP_MASIH_KURANG_CAP - manualDraftUsed);
+        inputs.forEach(function (input) {
             const cur = parseInt(input.value || '0', 10) || 0;
             const isManual = input.dataset.manualEdited === '1';
             const autoQty = parseInt(input.dataset.autoQty || '0', 10) || 0;
-            if (!isManual && cur === 0) input.value = autoQty;
+            if (!isManual && cur === 0 && remainingCap > 0) {
+                const fill = Math.min(autoQty, remainingCap);
+                input.value = fill;
+                remainingCap -= fill;
+            }
         });
     });
 
@@ -327,19 +386,23 @@
         }
 
         if (data.status === 'duplicate') {
+            const existingDetail = data.existing_branch_summary ? ` (${data.existing_branch_summary})` : '';
+            const proposedDetail = data.proposed_branch_summary ? ` (${data.proposed_branch_summary})` : '';
+            const combinedDetail = data.combined_branch_summary ? ` (${data.combined_branch_summary})` : '';
             const choice = await window.AppDialogs.dialog({
                 icon: 'question',
                 title: 'SKU Sudah Ada di Cart Aktif',
-                html: `<p class="ui-help-dialog-body mb-3"><strong>${data.item_name}</strong> sudah tercatat di Cart aktif untuk Group ini:</p>
+                html: `<p class="ui-help-dialog-body mb-3"><strong>${data.item_name}</strong> sudah tercatat di Cart aktif untuk kebutuhan ini:</p>
                        <div class="ui-dialog-kv">
-                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Qty saat ini di Cart</span><span class="ui-dialog-kv-value">${data.existing_qty} pcs</span></div>
-                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Usulan tambahan</span><span class="ui-dialog-kv-value">+${data.proposed_qty} pcs</span></div>
-                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Total jika ditambahkan</span><span class="ui-dialog-kv-value">${data.combined_qty} pcs</span></div>
-                       </div>`,
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Qty saat ini di Cart</span><span class="ui-dialog-kv-value">${data.existing_qty} pcs${existingDetail}</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Usulan tambahan</span><span class="ui-dialog-kv-value">+${data.proposed_qty} pcs${proposedDetail}</span></div>
+                           <div class="ui-dialog-kv-row"><span class="ui-dialog-kv-label">Total jika ditambahkan</span><span class="ui-dialog-kv-value">${data.combined_qty} pcs${combinedDetail}</span></div>
+                       </div>
+                       <p class="ui-dialog-note mt-2">Tips: Pilih <strong>Tambahkan</strong> agar jatah cabang lain yang sudah ada tetap aman. Pilih <strong>Ganti Total</strong> hanya jika ingin mengganti seluruh rincian existing.</p>`,
                 showDenyButton: true,
                 showCancelButton: true,
                 confirmButtonText: `Tambahkan (Jadi ${data.combined_qty})`,
-                denyButtonText: `Ganti Jadi ${data.proposed_qty}`,
+                denyButtonText: `Ganti Total Jadi ${data.proposed_qty}`,
                 cancelButtonText: 'Batal',
             }, 'primary');
             if (choice.isConfirmed) {

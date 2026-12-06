@@ -30,9 +30,9 @@ class SimulationDataSeeder extends Seeder
     {
         $now = Carbon::now();
 
-        // 1. Default Planning Settings (configurable, no hardcode)
-        AppPlanningSetting::setValue('default_lead_time_days', 7);
-        AppPlanningSetting::setValue('default_safety_days', 3);
+        // 1. Default Planning Settings (LT-03: Lead Time saja, Safety Days efektif 0 di baseline awal)
+        AppPlanningSetting::setValue('default_lead_time_days', 10);
+        AppPlanningSetting::setValue('default_safety_days', 0);
         AppPlanningSetting::setValue('period_presets_json', [7, 14, 30, 60, 90]);
         AppPlanningSetting::setValue('movement_fast_min_daily', 0.5);
         AppPlanningSetting::setValue('movement_medium_min_daily', 0.15);

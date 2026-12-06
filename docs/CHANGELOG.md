@@ -2,6 +2,23 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.3] — 2026-12-06 (Batch 4 — Mesin Hitung v0.8, Worklist Gabungan /planning, Detail Non-Group Mandiri, Cart & Excel 2 Sheet)
+
+- **Mesin Hitung `PlanningCalculatorService` 100% `v0.8` (`web/`):**
+  - Baseline **Lead Time saja (`LT-03`, Safety Days efektif `0`)** dengan urutan fallback 5 tingkat (`LT-01..03`: Produk–Supplier referensi → Default Supplier → Planning LT Group/SKU → Default Global → `UNKNOWN`).
+  - **Movement Multi-Cabang (`MOV-07R`):** Menggunakan `movement_thresholds` ekuivalen 30 hari terpisah Group & SKU, rata-rata per cabang relevan, serta rincian Movement per cabang untuk filter *"minimal 1 cabang cocok"* & perspektif Group/SKU (`NGR-04`).
+  - **Prioritas Risiko (`PRI-01`):** Urutan `P1 → P2 → P3 → Perlu Review → Monitor → Cukup`; **Cart tidak menurunkan risiko** (`Stok 0 + Cart penuh` → `Masih Kurang 0`, prioritas tetap `P1`); prioritas multi-cabang = risiko tertinggi antar cabang.
+  - **Substitusi Terarah (`PLN-01`):** Memaksimalkan total pemenuhan surplus eligible terlebih dahulu, lalu prioritas risiko sebagai pemecah seri.
+  - **Non-Group per Cabang (`NGR-01..04`):** Mendukung mode `Manual` dan `Auto` independen per cabang.
+- **Worklist Gabungan `/planning`, Detail Group & Detail Non-Group (`v1.4`):**
+  - 1 tabel worklist gabungan **Group + Non-Group** (`8 kolom default UX-01`), default cabang mengingat pilihan terakhir (kunjungan pertama = semua cabang aktif), **4 Quick Filter** (`Risiko Tinggi P1 & P2`, `Stok 0 & Belum Diproses`, `Masih Kurang`, `Perlu Review`), filter Kategori 2 tingkat, perspektif & cakupan Movement.
+  - Halaman **Detail SKU Non-Group Mandiri** (`GET /planning/items/{item}`), **Panel Lipat Dasar Hitungan & Info Per Cabang** (hanya baca), tombol `Kembali` mempertahankan seluruh filter/sort/halaman terakhir, serta **Draft Qty manual mengurangi sisa cap normal Group** (`UX-01`) saat klik `Isi Semua Qty Otomatis`.
+- **Cart (`/planning/cart`) & Ekspor Excel 2 Sheet (`CartExcelExportService`):**
+  - Memperbaiki bug **`Aktifkan Lagi`** pada baris dari sesi tertutup (otomatis dipindahkan ke sesi `active` + cek duplikat agar masuk `Pipeline` & badge Topbar).
+  - Menampilkan `Display Name` (+ tooltip `Full Name`), modal duplikat Cart menampilkan rincian cabang existing vs tambahan, filter & pagination `<x-ui.table-footer>` pada riwayat Cart.
+  - Ekspor Excel 2 sheet kini memuat **`Full Name`**, label Merek resmi (`brand_label`), serta baris **`TOTAL` rumus `=SUM(...)`** di Sheet 1 & Sheet 2.
+- **Verifikasi:** **46/46 PHPUnit tests PASSED (428 assertions)**, `audit:ui` **PASSED (18 views, 18 UI components)**, dan **13/13 Playwright Chromium tests PASSED**.
+
 ## [0.5.2] — 2026-12-05 (Batch 3 — Daftar Item & Penamaan Full/Display Name, Compatible, Non-Group Config & Master Group v0.8)
 
 - **Migrasi & Model (`web/`):**

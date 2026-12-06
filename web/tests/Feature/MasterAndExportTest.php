@@ -168,7 +168,7 @@ class MasterAndExportTest extends TestCase
 
         $settings = app(PlanningCalculatorService::class)->getSettings();
         $this->assertSame(10, $settings['default_lead_time_days']);
-        $this->assertSame(5, $settings['default_safety_days']);
+        $this->assertSame(0, $settings['default_safety_days']); // LT-03: Safety Days ditunda (efektif 0)
         $this->assertSame([7, 14, 30, 60], $settings['period_presets']);
     }
 }

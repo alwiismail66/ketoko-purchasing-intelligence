@@ -12,10 +12,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('planning.index'));
 
-// Slice 1: Purchase Planning -> Detail Group/SKU -> Cart + Slice 3 Excel Export
+// Slice 1 + Batch 4: Purchase Planning (Unified Worklist) -> Detail Group/Non-Group -> Cart + Excel Export
 Route::prefix('planning')->name('planning.')->group(function () {
     Route::get('/', [PlanningController::class, 'index'])->name('index');
     Route::get('/groups/{group}', [PlanningController::class, 'showGroup'])->name('groups.show');
+    Route::get('/items/{item}', [PlanningController::class, 'showItem'])->name('items.show');
 
     Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
     Route::get('/cart/export', [CartController::class, 'export'])->name('cart.export');

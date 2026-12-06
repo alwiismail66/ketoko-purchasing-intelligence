@@ -21,13 +21,20 @@ class PlanningWorkflowTest extends TestCase
     public function test_planning_pages_and_cart_render_successfully(): void
     {
         $this->get('/planning')->assertOk()->assertSee('Rencana Pembelian Produk')->assertSee('LCD Vivo Y21/Y22');
-        $this->get('/planning?tab=non_group')->assertOk()->assertSee('Tanpa Group (Perlu Review)')->assertSee('Lem B7000 50ml');
+        $this->get('/planning?tab=non_group')->assertOk()->assertSee('SKU Non-Group')->assertSee('Lem B7000 50ml');
 
         $group = ProductGroup::query()->where('name', 'LCD Vivo Y21/Y22')->firstOrFail();
         $this->get("/planning/groups/{$group->id}?branches[]=UTM&period=30")
             ->assertOk()
             ->assertSee('Perbandingan SKU Anggota')
-            ->assertSee('Isi Semua Qty Otomatis');
+            ->assertSee('Isi Semua Qty Otomatis')
+            ->assertSee('Dasar Hitungan');
+
+        $lem = KetokoItem::query()->where('ketoko_code', 'LEM-B7000-50')->firstOrFail();
+        $this->get("/planning/items/{$lem->id}?branches[]=UTM&period=30")
+            ->assertOk()
+            ->assertSee('Kebutuhan SKU Mandiri (Non-Group)')
+            ->assertSee('Dasar Hitungan');
 
         $this->get('/planning/cart')->assertOk()->assertSee('Daftar Rencana Pembelian (Cart)');
     }
@@ -52,6 +59,11 @@ class PlanningWorkflowTest extends TestCase
                 'existing_qty' => 2,
                 'proposed_qty' => 3,
                 'combined_qty' => 5,
+            ])
+            ->assertJsonStructure([
+                'existing_branch_summary',
+                'proposed_branch_summary',
+                'combined_branch_summary',
             ]);
 
         // Explicit "add" action succeeds and updates qty to 5
@@ -87,5 +99,46 @@ class PlanningWorkflowTest extends TestCase
                 'current_auto_qty' => 1,
                 'user_qty' => 5,
             ]);
+    }
+
+    public function test_reactivating_cart_item_from_closed_session_moves_it_into_active_session(): void
+    {
+        $session = \App\Models\PlanningCartSession::query()->where('status', 'active')->firstOrFail();
+        $cartItem = \App\Models\PlanningCartItem::query()->where('session_id', $session->id)->firstOrFail();
+
+        // Close entire session
+        $this->post(route('planning.cart.session-status', $session), ['status' => 'completed'])
+            ->assertRedirect();
+        $this->assertSame('completed', $session->fresh()->status);
+
+        // Reactivate the closed item -> MUST create/join an ACTIVE session so it re-enters Pipeline!
+        $this->patch(route('planning.cart.update-status', $cartItem), ['status' => 'active'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $cartItem->refresh();
+        $this->assertSame('active', $cartItem->status);
+        $this->assertSame('active', $cartItem->session->status);
+    }
+
+    public function test_excel_export_contains_full_name_and_sum_total_formulas(): void
+    {
+        $service = app(\App\Services\Export\CartExcelExportService::class);
+        $file = $service->generateTempFile('active');
+
+        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file['path']);
+        $sheet1 = $spreadsheet->getSheet(0);
+        $sheet2 = $spreadsheet->getSheet(1);
+
+        $this->assertSame('Nama Lengkap (Full Name)', $sheet1->getCell('E1')->getValue());
+        $lastRow1 = $sheet1->getHighestRow();
+        $this->assertSame('TOTAL', $sheet1->getCell("I{$lastRow1}")->getValue());
+        $this->assertStringStartsWith('=SUM(', (string) $sheet1->getCell("J{$lastRow1}")->getValue());
+
+        $lastRow2 = $sheet2->getHighestRow();
+        $this->assertSame('TOTAL', $sheet2->getCell("E{$lastRow2}")->getValue());
+        $this->assertStringStartsWith('=SUM(', (string) $sheet2->getCell("F{$lastRow2}")->getValue());
+
+        @unlink($file['path']);
     }
 }

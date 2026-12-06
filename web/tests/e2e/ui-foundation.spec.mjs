@@ -810,6 +810,35 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         await page.goto("/groups", { waitUntil: "networkidle" });
         await expect(page.locator("[data-ui-filter-panel]")).toBeVisible();
         await page.goto("/groups/create", { waitUntil: "networkidle" });
-        await expect(page.locator('input[name="safety_days_override"]')).toHaveCount(0);
+        await expect(
+            page.locator('input[name="safety_days_override"]'),
+        ).toHaveCount(0);
+    });
+
+    test("Batch 4: Worklist Gabungan /planning (8 kolom, 4 Quick Filter), Detail Non-Group Mandiri & Cart Filter/Pagination", async ({
+        page,
+    }) => {
+        await page.goto("/planning", { waitUntil: "networkidle" });
+
+        // 3 tab filter jenis kebutuhan (Semua / Product Group / SKU Non-Group)
+        await expect(page.locator(".ui-section-nav a")).toHaveCount(3);
+
+        // Buka filter panel -> 4 Quick Filter terlihat
+        await page.locator("[data-ui-filter-panel] summary").first().click();
+        const filterForm = page.locator("#planning-filter-form");
+        await expect(filterForm.getByRole("link", { name: /Risiko Tinggi/i })).toBeVisible();
+        await expect(filterForm.getByRole("link", { name: "Perlu Review", exact: true })).toBeVisible();
+
+        // Filter Non-Group lalu buka halaman Detail SKU Mandiri
+        await page.goto("/planning?needs_type=non_group", { waitUntil: "networkidle" });
+        await page.locator('.ui-data-table a:has-text("Detail SKU")').first().click();
+        await page.waitForLoadState("networkidle");
+        await expect(page.getByText("Kebutuhan SKU Mandiri (Non-Group)")).toBeVisible();
+        await expect(page.getByText(/Dasar Hitungan/i)).toBeVisible();
+
+        // Cek /planning/cart punya filter panel & table footer
+        await page.goto("/planning/cart", { waitUntil: "networkidle" });
+        await expect(page.locator("[data-ui-filter-panel]")).toBeVisible();
+        await expect(page.locator(".ui-table-footer")).toBeVisible();
     });
 });

@@ -114,7 +114,8 @@ class PlanningCalculatorServiceTest extends TestCase
 
         $this->assertSame(3, $groupBRes['cart_qty']);
         $this->assertSame(0, $groupBRes['masih_kurang']);
-        $this->assertSame('Monitor', $groupBRes['priority']);
+        // PRI-01: Stock 0 + Cart 3 -> Masih Kurang = 0, but risk Priority stays P1 (Cart is not guaranteed stock!)
+        $this->assertSame('P1', $groupBRes['priority']);
     }
 
     public function test_manual_mode_uses_largest_remainder_rounding_preserving_group_target(): void
@@ -151,5 +152,46 @@ class PlanningCalculatorServiceTest extends TestCase
         $this->assertNotNull($lem);
         $this->assertNull($lem['unit_price']);
         $this->assertSame('UNKNOWN', $lem['price_source']);
+    }
+
+    public function test_v08_multi_branch_priority_takes_highest_risk_across_branches(): void
+    {
+        // UTM Group B is Monitor (covered by A surplus), while TSBJ Group B has stock 0 & gap 3 (P1).
+        // PRI-01: Combined multi-branch priority MUST be P1 (highest risk), never downgraded!
+        $result = $this->calculator->calculate(['UTM', 'TSBJ'], 30);
+        $groupB = collect($result['groups'])->firstWhere('name', 'LCD Vivo Y22');
+        $this->assertSame('P1', $groupB['priority']);
+    }
+
+    public function test_v08_non_group_supports_manual_mode_per_branch_and_supplier_lead_time(): void
+    {
+        $utm = Branch::query()->where('code', 'UTM')->firstOrFail();
+        $lem = KetokoItem::query()->where('ketoko_code', 'LEM-B7000-50')->firstOrFail();
+
+        // Set Manual Min = 12 for LEM at UTM (NGR-02)
+        \App\Models\ItemBranchConfig::query()->updateOrCreate(
+            ['item_id' => $lem->id, 'branch_id' => $utm->id],
+            ['min_stock_mode' => 'manual', 'manual_min_stock' => 12]
+        );
+
+        $res = $this->calculator->calculate(['UTM'], 30);
+        $lemRow = $res['non_group_by_id'][$lem->id] ?? null;
+        $this->assertNotNull($lemRow);
+        $this->assertSame(12, $lemRow['min_stock']);
+        $this->assertSame('manual', $lemRow['min_stock_mode']);
+
+        // Test 5-tier Lead Time fallback (LT-01/02): Reference Product-Supplier overrides Global
+        $supplier = \App\Models\Supplier::query()->create(['name' => 'Sup Cepat', 'default_lead_time_days' => 5, 'is_active' => true]);
+        \App\Models\ItemSupplier::query()->create([
+            'item_id' => $lem->id,
+            'supplier_id' => $supplier->id,
+            'lead_time_days' => 2,
+            'is_reference' => true,
+        ]);
+
+        $res2 = $this->calculator->calculate(['UTM'], 30);
+        $lemRow2 = $res2['non_group_by_id'][$lem->id];
+        $this->assertSame(2, $lemRow2['lead_time_days']);
+        $this->assertStringContainsString('Produk–Supplier', $lemRow2['lead_time_source']);
     }
 }

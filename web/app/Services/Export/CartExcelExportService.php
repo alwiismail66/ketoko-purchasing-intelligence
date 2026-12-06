@@ -13,13 +13,13 @@ class CartExcelExportService
 {
     /**
      * Build a clean 2-sheet .xlsx workbook for the Planning Cart.
-     * Sheet 1: Daftar Rencana Pembelian (with manual columns for Supplier/Konfirmasi/Catatan)
-     * Sheet 2: Rincian Kontribusi Per Cabang
+     * Sheet 1: Daftar Rencana Pembelian (Display Name + Full Name + Brand Label + =SUM TOTAL + 3 manual columns)
+     * Sheet 2: Rincian Kontribusi Per Cabang (with =SUM TOTAL)
      */
     public function generateTempFile(string $statusFilter = 'active'): array
     {
         $query = PlanningCartItem::query()
-            ->with(['needGroup', 'fulfillingItem.enrichment.group', 'fulfillingItem.priceReferences', 'session'])
+            ->with(['needGroup', 'fulfillingItem.enrichment.group', 'fulfillingItem.enrichment.brand', 'fulfillingItem.priceReferences', 'session'])
             ->orderBy('id');
 
         if ($statusFilter !== 'all') {
@@ -41,7 +41,8 @@ class CartExcelExportService
             'No',
             'Status',
             'Kode Item',
-            'Nama SKU',
+            'Display Name',
+            'Nama Lengkap (Full Name)',
             'Merek',
             'Satuan',
             'Asal Kebutuhan (Group)',
@@ -59,7 +60,7 @@ class CartExcelExportService
         ];
 
         $sheet1->fromArray($headers1, null, 'A1');
-        $this->styleHeaderRow($sheet1, 'A1:R1');
+        $this->styleHeaderRow($sheet1, 'A1:S1');
 
         // --- SHEET 2: Rincian Per Cabang ---
         $sheet2 = $spreadsheet->createSheet();
@@ -68,7 +69,7 @@ class CartExcelExportService
         $headers2 = [
             'Cabang',
             'Kode Item',
-            'Nama SKU',
+            'Display Name',
             'Asal Kebutuhan (Group)',
             'Lintas Group?',
             'Qty Kontribusi Cabang',
@@ -112,14 +113,18 @@ class CartExcelExportService
                 default => 'Dibatalkan',
             };
 
-            $needGroupName = $ci->needGroup?->name ?? 'Tanpa Group (Per SKU)';
+            $needGroupName = $ci->needGroup?->name ?? 'Non-Group (Per SKU)';
+            $displayName = $item?->effective_display_name ?? '-';
+            $fullName = $item?->effective_full_name ?? $displayName;
+            $brandLabel = $item?->enrichment?->brand_label ?: ($item?->ketoko_brand ?: 'Belum Diketahui');
 
             $sheet1->fromArray([
                 $no++,
                 $statusLabel,
                 $item?->ketoko_code ?? '-',
-                $item?->enrichment?->display_name ?: ($item?->name ?? '-'),
-                $item?->enrichment?->product_brand ?: ($item?->ketoko_brand ?: '-'),
+                $displayName,
+                $fullName,
+                $brandLabel,
                 $item?->unit ?? 'PCS',
                 $needGroupName,
                 $ci->is_cross_group ? 'Ya' : 'Tidak',
@@ -136,12 +141,11 @@ class CartExcelExportService
             ], null, "A{$r1}");
 
             if ($unitPrice !== null) {
-                $sheet1->getStyle("M{$r1}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet1->getStyle("O{$r1}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet1->getStyle("N{$r1}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet1->getStyle("P{$r1}")->getNumberFormat()->setFormatCode('#,##0');
             }
             $r1++;
 
-            // Populate Sheet 2 (1 row per branch contribution)
             if (count($contribs) > 0) {
                 foreach ($contribs as $bCode => $bQty) {
                     $q = (int) $bQty;
@@ -152,7 +156,7 @@ class CartExcelExportService
                     $sheet2->fromArray([
                         $bCode,
                         $item?->ketoko_code ?? '-',
-                        $item?->enrichment?->display_name ?: ($item?->name ?? '-'),
+                        $displayName,
                         $needGroupName,
                         $ci->is_cross_group ? 'Ya' : 'Tidak',
                         $q,
@@ -170,7 +174,34 @@ class CartExcelExportService
             }
         }
 
-        foreach (range('A', 'R') as $col) {
+        // Dynamic =SUM(...) TOTAL rows on Sheet 1 & Sheet 2
+        if ($r1 > 2) {
+            $lastRow1 = $r1 - 1;
+            $sheet1->setCellValue("I{$r1}", 'TOTAL');
+            $sheet1->setCellValue("J{$r1}", "=SUM(J2:J{$lastRow1})");
+            $sheet1->setCellValue("P{$r1}", "=SUM(P2:P{$lastRow1})");
+            $sheet1->getStyle("A{$r1}:S{$r1}")->applyFromArray([
+                'font' => ['bold' => true, 'size' => 10],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EEF6F8']],
+            ]);
+            $sheet1->getStyle("J{$r1}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet1->getStyle("P{$r1}")->getNumberFormat()->setFormatCode('#,##0');
+        }
+
+        if ($r2 > 2) {
+            $lastRow2 = $r2 - 1;
+            $sheet2->setCellValue("E{$r2}", 'TOTAL');
+            $sheet2->setCellValue("F{$r2}", "=SUM(F2:F{$lastRow2})");
+            $sheet2->setCellValue("J{$r2}", "=SUM(J2:J{$lastRow2})");
+            $sheet2->getStyle("A{$r2}:J{$r2}")->applyFromArray([
+                'font' => ['bold' => true, 'size' => 10],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EEF6F8']],
+            ]);
+            $sheet2->getStyle("F{$r2}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet2->getStyle("J{$r2}")->getNumberFormat()->setFormatCode('#,##0');
+        }
+
+        foreach (range('A', 'S') as $col) {
             $sheet1->getColumnDimension($col)->setAutoSize(true);
         }
         foreach (range('A', 'J') as $col) {

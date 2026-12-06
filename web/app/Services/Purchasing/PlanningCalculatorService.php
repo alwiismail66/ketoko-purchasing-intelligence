@@ -4,11 +4,13 @@ namespace App\Services\Purchasing;
 
 use App\Models\AppPlanningSetting;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\KetokoImportBatch;
 use App\Models\KetokoItem;
 use App\Models\KetokoPriceReference;
 use App\Models\KetokoSalesRecord;
 use App\Models\KetokoStockSnapshot;
+use App\Models\MovementThreshold;
 use App\Models\PlanningCartItem;
 use App\Models\ProductGroup;
 use App\Models\ProductGroupSubstitution;
@@ -16,16 +18,28 @@ use Illuminate\Support\Collection;
 
 class PlanningCalculatorService
 {
+    /**
+     * PRI-01 + Operational Audit Decision (Putaran 2B):
+     * P1 -> P2 -> P3 -> Perlu Review -> Monitor -> Cukup.
+     */
     public const PRIORITY_ORDER = [
         'P1' => 1,
         'P2' => 2,
         'P3' => 3,
-        'Monitor' => 4,
-        'Cukup' => 5,
+        'Perlu Review' => 4,
+        'Monitor' => 5,
+        'Cukup' => 6,
+    ];
+
+    public const MOVEMENT_ORDER = [
+        'Cepat' => 1,
+        'Sedang' => 2,
+        'Lambat' => 3,
+        'Tanpa Penjualan' => 4,
     ];
 
     /**
-     * Load configurable planning settings (no hardcoded thresholds).
+     * Load configurable planning settings (LT-03: Safety Days ditunda / efektif 0 di baseline awal).
      */
     public function getSettings(): array
     {
@@ -34,7 +48,7 @@ class PlanningCalculatorService
 
         return [
             'default_lead_time_days' => (int) AppPlanningSetting::getValue('default_lead_time_days', 7),
-            'default_safety_days' => (int) AppPlanningSetting::getValue('default_safety_days', 3),
+            'default_safety_days' => 0, // LT-03: Safety Days ditunda (efektif 0 di baseline awal)
             'period_presets' => is_array($presets) && count($presets) > 0 ? array_map('intval', $presets) : [7, 14, 30, 60, 90],
             'movement_fast_min_daily' => (float) AppPlanningSetting::getValue('movement_fast_min_daily', 0.5),
             'movement_medium_min_daily' => (float) AppPlanningSetting::getValue('movement_medium_min_daily', 0.15),
@@ -42,7 +56,7 @@ class PlanningCalculatorService
     }
 
     /**
-     * Get latest stock & sales import metadata for freshness / stale check.
+     * Get latest completed stock & sales import metadata for freshness / stale check.
      */
     public function getFreshnessMetadata(): array
     {
@@ -69,7 +83,7 @@ class PlanningCalculatorService
     }
 
     /**
-     * Calculate complete Group planning worklist + Non-Group SKUs for given branch codes & period.
+     * Calculate complete Group + Non-Group planning worklist for given branch codes & period (v0.8 / v1.4).
      *
      * @param  array<int, string>  $branchCodes
      */
@@ -91,23 +105,26 @@ class PlanningCalculatorService
 
         $branchIds = $branches->pluck('id')->all();
         $branchCodeById = $branches->pluck('code', 'id')->all();
+        $branchCount = max(1, count($branchIds));
 
-        // Latest stock per (item_id, branch_id)
+        // Load Movement thresholds (Global + Category overrides, MOV-03..05)
+        $globalThreshold = MovementThreshold::query()->whereNull('category_id')->first();
+        $thresholdsByCategory = MovementThreshold::query()
+            ->whereNotNull('category_id')
+            ->get()
+            ->keyBy('category_id')
+            ->all();
+
         $stockByItemBranch = $this->loadLatestStockMap($branchIds);
-
-        // Sales per (item_id, branch_id) for selected period (scaled proportionally if exact period unavailable)
         $salesByItemBranch = $this->loadSalesMap($branchIds, $periodDays);
-
-        // Best price reference per item_id (supplier_price -> last_purchase -> hpp_avg -> null/UNKNOWN)
         $priceByItem = $this->loadPriceReferenceMap();
 
-        // Active Cart items (ONLY status = 'active' enter Pipeline / activeCart)
+        // Active Cart items (ONLY status = 'active' in active session enter Pipeline / activeCart)
         $activeCartItems = PlanningCartItem::query()
             ->where('status', 'active')
             ->whereHas('session', fn ($q) => $q->where('status', 'active'))
             ->get();
 
-        // Group active cart exclusively by need_group_id + branch_code (Q-PDM-GRP-12)
         [$cartByGroupBranch, $cartByGroupSkuBranch, $cartByNonGroupItemBranch] = $this->buildActiveCartMaps(
             $activeCartItems,
             $branchCodeById
@@ -116,14 +133,21 @@ class PlanningCalculatorService
         // Load active Product Groups & their items
         $groups = ProductGroup::query()
             ->where('is_active', true)
-            ->with(['category', 'branchConfigs', 'requiredModels.brand'])
+            ->with(['category.parent', 'branchConfigs', 'requiredModels.brand'])
             ->orderBy('name')
             ->get()
             ->keyBy('id');
 
         $allItems = KetokoItem::query()
             ->where('sync_status', 'active')
-            ->with(['enrichment.category', 'enrichment.brand', 'compatibilities.deviceModel.brand'])
+            ->with([
+                'enrichment.category.parent',
+                'enrichment.brand',
+                'enrichment.gradeRef',
+                'compatibilities.deviceModel.brand',
+                'branchConfigs',
+                'itemSuppliers.supplier',
+            ])
             ->orderBy('ketoko_code')
             ->get();
 
@@ -138,7 +162,6 @@ class PlanningCalculatorService
             }
         }
 
-        // Approved directed substitutions (Source -> Target)
         $substitutions = ProductGroupSubstitution::query()
             ->where('is_approved', true)
             ->get();
@@ -153,29 +176,42 @@ class PlanningCalculatorService
             foreach ($groups as $gId => $group) {
                 $members = $itemsByGroup[$gId] ?? [];
                 $bConfig = $group->branchConfigs->firstWhere('branch_id', $bId);
-
-                $leadTime = $bConfig?->lead_time_days_override
-                    ?? $group->lead_time_days_override
-                    ?? $settings['default_lead_time_days'];
-                $safetyDays = $bConfig?->safety_days_override
-                    ?? $group->safety_days_override
-                    ?? $settings['default_safety_days'];
-                $horizon = $leadTime + $safetyDays;
+                $thresholdRule = MovementThreshold::resolveForCategory($group->category, $globalThreshold, $thresholdsByCategory);
 
                 $skuStates = [];
                 $totalSales = 0;
                 $totalStock = 0;
                 $autoMinGroup = 0;
+                $hasUnknownLeadTime = false;
+                $groupLeadTimeInfo = $this->resolveGroupLeadTime($group, $bConfig, $settings);
 
                 foreach ($members as $item) {
                     $sold = $salesByItemBranch[$item->id][$bId] ?? 0;
                     $stock = $stockByItemBranch[$item->id][$bId] ?? 0;
                     $avgDaily = $sold / $periodDays;
-                    $autoMinSku = $sold > 0 ? (int) ceil($avgDaily * $horizon) : 0;
+
+                    $ltInfo = $this->resolveItemLeadTime($item, $group, $bConfig, null, $settings);
+                    $effLt = $ltInfo['days'];
+                    if ($group->min_stock_mode === 'auto' && $effLt === null && $sold > 0) {
+                        $hasUnknownLeadTime = true;
+                    }
+
+                    // LT-03: Auto Min = CEIL(avgDaily * LeadTime) with Safety Days = 0
+                    $autoMinSku = ($sold > 0 && $effLt !== null && $effLt > 0)
+                        ? (int) ceil($avgDaily * $effLt)
+                        : 0;
 
                     $totalSales += $sold;
                     $totalStock += $stock;
                     $autoMinGroup += $autoMinSku;
+
+                    $eq30Local = ($sold * 30.0) / $periodDays;
+                    $localSkuMovement = $this->classifyMovementFromEq30(
+                        $sold,
+                        $eq30Local,
+                        $thresholdRule['sku_fast'],
+                        $thresholdRule['sku_medium']
+                    );
 
                     $skuStates[$item->id] = [
                         'item' => $item,
@@ -184,12 +220,14 @@ class PlanningCalculatorService
                         'auto_min_sku' => $autoMinSku,
                         'target_sku' => $group->min_stock_mode === 'auto' ? $autoMinSku : null,
                         'no_history' => $sold === 0,
+                        'lead_time_days' => $effLt,
+                        'lead_time_source' => $ltInfo['source'],
+                        'local_movement' => $localSkuMovement,
                         'cart_qty' => $cartByGroupSkuBranch[$gId][$item->id][$bCode] ?? 0,
                         'is_purchasable' => $item->enrichment?->is_purchasable ?? true,
                     ];
                 }
 
-                // Determine Min Stock Group & Manual target distribution (Q-PDM-GRP-13 & 14)
                 $manualNoHistory = false;
                 if ($group->min_stock_mode === 'manual') {
                     $minGroup = max(0, (int) ($bConfig?->manual_min_stock ?? 0));
@@ -209,6 +247,16 @@ class PlanningCalculatorService
                 $surplusActual = max(0, $totalStock - $minGroup);
                 $residualBeforeSub = max(0, $minGroup - $totalStock - $activeCartGroup);
 
+                $eq30LocalGroup = ($totalSales * 30.0) / $periodDays;
+                $localGroupMovement = $this->classifyMovementFromEq30(
+                    $totalSales,
+                    $eq30LocalGroup,
+                    $thresholdRule['group_fast'],
+                    $thresholdRule['group_medium']
+                );
+
+                $needsReview = count($members) === 0 || $hasUnknownLeadTime;
+
                 $branchGroupStates[$bId][$gId] = [
                     'group_id' => $gId,
                     'branch_id' => $bId,
@@ -223,22 +271,37 @@ class PlanningCalculatorService
                     'substitution_coverage' => 0,
                     'substitution_sources' => [],
                     'manual_no_history' => $manualNoHistory,
-                    'lead_time_days' => $leadTime,
-                    'safety_days' => $safetyDays,
+                    'lead_time_days' => $groupLeadTimeInfo['days'],
+                    'lead_time_source' => $groupLeadTimeInfo['source'],
+                    'local_movement' => $localGroupMovement,
+                    'needs_review' => $needsReview,
+                    'review_reason' => count($members) === 0
+                        ? 'Group kosong (belum memiliki anggota SKU)'
+                        : ($hasUnknownLeadTime ? 'Lead Time belum ditentukan (UNKNOWN)' : null),
                     'skus' => $skuStates,
                 ];
             }
 
-            // --- STEP 2: Directed Substitution Allocation within SAME branch (Q-PDM-GRP-08..10) ---
+            // --- STEP 2: Directed Substitution Allocation within SAME branch (PLN-01: maximize total fulfillment first) ---
             $this->allocateSubstitutionsForBranch($branchGroupStates[$bId], $substitutions, $groups);
 
-            // --- STEP 3: Compute Masih Kurang & Group-First Auto Qty per SKU (Q-PDM-GRP-04..06) ---
+            // --- STEP 3: Compute Masih Kurang, Local Priority (PRI-01), & Group-First Auto Qty per SKU ---
             foreach ($branchGroupStates[$bId] as $gId => &$state) {
                 $masihKurang = max(
                     0,
                     $state['min_stock'] - $state['stock_qty'] - $state['cart_qty'] - $state['substitution_coverage']
                 );
                 $state['masih_kurang'] = $masihKurang;
+
+                $avgDailyGroup = $state['sold_qty'] / $periodDays;
+                $state['priority'] = $this->determinePriorityV08(
+                    $state['stock_qty'],
+                    $state['min_stock'],
+                    $state['substitution_coverage'],
+                    $avgDailyGroup,
+                    $state['lead_time_days'],
+                    $state['needs_review']
+                );
 
                 // Sort SKUs by sales DESC, ketoko_code ASC (LC-PUR-PLN-10)
                 uasort($state['skus'], function (array $a, array $b) {
@@ -281,12 +344,13 @@ class PlanningCalculatorService
             unset($state);
         }
 
-        // --- STEP 4: Aggregate across selected branches (preserving per-branch provenance) ---
+        // --- STEP 4: Aggregate across selected branches (PRI-01 highest risk, MOV-07R avg per branch) ---
         $groupRows = [];
         $totalAdvisorySpend = 0.0;
         $hasUnknownPriceInAdvisory = false;
 
         foreach ($groups as $gId => $group) {
+            $thresholdRule = MovementThreshold::resolveForCategory($group->category, $globalThreshold, $thresholdsByCategory);
             $soldSum = 0;
             $stockSum = 0;
             $minSum = 0;
@@ -295,9 +359,15 @@ class PlanningCalculatorService
             $masihKurangSum = 0;
             $hasImbalance = false;
             $manualNoHistory = false;
+            $needsReview = false;
+            $reviewReason = null;
+            $highestPriority = 'Cukup';
             $subSourcesAgg = [];
             $branchBreakdown = [];
+            $branchMovements = [];
             $skuAgg = [];
+            $effectiveLtDays = null;
+            $effectiveLtSource = 'Default Global';
 
             foreach ($branches as $branch) {
                 $bId = $branch->id;
@@ -312,6 +382,19 @@ class PlanningCalculatorService
                 $masihKurangSum += $st['masih_kurang'];
                 $hasImbalance = $hasImbalance || $st['has_composition_imbalance'];
                 $manualNoHistory = $manualNoHistory || $st['manual_no_history'];
+                if ($st['needs_review']) {
+                    $needsReview = true;
+                    $reviewReason ??= $st['review_reason'];
+                }
+                $effectiveLtDays ??= $st['lead_time_days'];
+                $effectiveLtSource = $st['lead_time_source'];
+
+                // PRI-01: Multi-branch priority = highest risk across selected branches
+                if ((self::PRIORITY_ORDER[$st['priority']] ?? 99) < (self::PRIORITY_ORDER[$highestPriority] ?? 99)) {
+                    $highestPriority = $st['priority'];
+                }
+
+                $branchMovements[$bCode] = $st['local_movement'];
 
                 foreach ($st['substitution_sources'] as $src) {
                     $key = $src['source_group_id'];
@@ -334,6 +417,10 @@ class PlanningCalculatorService
                     'cart_qty' => $st['cart_qty'],
                     'substitution_coverage' => $st['substitution_coverage'],
                     'masih_kurang' => $st['masih_kurang'],
+                    'priority' => $st['priority'],
+                    'movement' => $st['local_movement'],
+                    'lead_time_days' => $st['lead_time_days'],
+                    'lead_time_source' => $st['lead_time_source'],
                 ];
 
                 foreach ($st['skus'] as $itemId => $sku) {
@@ -343,10 +430,15 @@ class PlanningCalculatorService
                             'item' => $sku['item'],
                             'item_id' => $itemId,
                             'ketoko_code' => $sku['item']->ketoko_code,
-                            'name' => $sku['item']->enrichment?->display_name ?: $sku['item']->name,
+                            'name' => $sku['item']->effective_display_name,
+                            'full_name' => $sku['item']->effective_full_name,
                             'product_brand' => $sku['item']->enrichment?->brand_label ?: ($sku['item']->ketoko_brand ?: 'Belum Diketahui'),
+                            'grade' => $sku['item']->enrichment?->grade,
+                            'variant' => $sku['item']->enrichment?->variant,
                             'unit' => $sku['item']->unit,
                             'is_purchasable' => $sku['is_purchasable'],
+                            'lead_time_days' => $sku['lead_time_days'],
+                            'lead_time_source' => $sku['lead_time_source'],
                             'sold_qty' => 0,
                             'stock_qty' => 0,
                             'target_sku' => $group->min_stock_mode === 'manual' && $manualNoHistory ? null : 0,
@@ -356,6 +448,7 @@ class PlanningCalculatorService
                             'no_history' => true,
                             'unit_price' => $priceInfo['unit_price'],
                             'price_source' => $priceInfo['source_type'],
+                            'branch_movements' => [],
                             'branch_contributions' => [],
                         ];
                     }
@@ -372,21 +465,29 @@ class PlanningCalculatorService
                     if (! $sku['no_history']) {
                         $skuAgg[$itemId]['no_history'] = false;
                     }
+                    $skuAgg[$itemId]['branch_movements'][$bCode] = $sku['local_movement'];
                     $skuAgg[$itemId]['branch_contributions'][$bCode] = [
                         'stock_qty' => $sku['stock_qty'],
                         'sold_qty' => $sku['sold_qty'],
                         'auto_qty' => $sku['auto_qty'],
                         'masih_kurang_group' => $st['masih_kurang'],
+                        'movement' => $sku['local_movement'],
                     ];
                 }
             }
 
-            // Finalize SKU rows: movement, estimated stock, advisory spend, sorting (LC-PUR-PLN-10)
+            // Finalize SKU rows: MOV-07R combined movement, estimated stock, advisory spend
             $groupEstimatedSpend = 0.0;
             $groupHasUnknownPrice = false;
             foreach ($skuAgg as &$skuRow) {
                 $skuRow['estimated_stock'] = $skuRow['stock_qty'] + $skuRow['cart_qty'];
-                $skuRow['movement'] = $this->classifyMovement($skuRow['sold_qty'], $periodDays, $settings);
+                $eq30SkuCombined = ($skuRow['sold_qty'] * 30.0) / ($periodDays * $branchCount);
+                $skuRow['movement'] = $this->classifyMovementFromEq30(
+                    $skuRow['sold_qty'],
+                    $eq30SkuCombined,
+                    $thresholdRule['sku_fast'],
+                    $thresholdRule['sku_medium']
+                );
                 if ($skuRow['auto_qty'] > 0) {
                     if ($skuRow['unit_price'] !== null) {
                         $lineSpend = $skuRow['auto_qty'] * $skuRow['unit_price'];
@@ -412,20 +513,40 @@ class PlanningCalculatorService
                 return strcmp($a['ketoko_code'], $b['ketoko_code']);
             });
 
-            $priority = $this->determinePriority($stockSum, $minSum, $masihKurangSum);
-            $movement = $this->classifyMovement($soldSum, $periodDays, $settings);
+            // MOV-07R: Combined Group movement = SUM(Sales) * 30 / (periodDays * branchCount)
+            $eq30GroupCombined = ($soldSum * 30.0) / ($periodDays * $branchCount);
+            $movement = $this->classifyMovementFromEq30(
+                $soldSum,
+                $eq30GroupCombined,
+                $thresholdRule['group_fast'],
+                $thresholdRule['group_medium']
+            );
+
             $estimatedStock = $stockSum + $cartSum;
             $belumDiproses = $masihKurangSum > 0 && $cartSum === 0 && $subCovSum === 0;
 
             $groupRows[$gId] = [
+                'row_type' => 'group',
+                'row_id' => 'group-'.$gId,
                 'group_id' => $gId,
+                'item_id' => null,
                 'group' => $group,
                 'name' => $group->name,
-                'category_name' => $group->category?->name ?? '-',
+                'full_name' => $group->name,
+                'ketoko_code' => null,
+                'category_id' => $group->category_id,
+                'parent_category_id' => $group->category?->parent_id,
+                'category_name' => $group->category?->full_path ?? '—',
                 'min_stock_mode' => $group->min_stock_mode,
-                'priority' => $priority,
+                'priority' => $highestPriority,
+                'needs_review' => $needsReview,
+                'review_reason' => $reviewReason,
                 'sold_qty' => $soldSum,
                 'movement' => $movement,
+                'branch_movements' => $branchMovements,
+                'threshold_rule' => $thresholdRule,
+                'lead_time_days' => $effectiveLtDays,
+                'lead_time_source' => $effectiveLtSource,
                 'stock_qty' => $stockSum,
                 'min_stock' => $minSum,
                 'cart_qty' => $cartSum,
@@ -443,21 +564,7 @@ class PlanningCalculatorService
             ];
         }
 
-        // Default worklist ordering: Priority tier -> Sales DESC -> Group Name ASC
-        uasort($groupRows, function (array $a, array $b) {
-            $pa = self::PRIORITY_ORDER[$a['priority']] ?? 99;
-            $pb = self::PRIORITY_ORDER[$b['priority']] ?? 99;
-            if ($pa !== $pb) {
-                return $pa <=> $pb;
-            }
-            if ($a['sold_qty'] !== $b['sold_qty']) {
-                return $b['sold_qty'] <=> $a['sold_qty'];
-            }
-
-            return strcmp($a['name'], $b['name']);
-        });
-
-        // --- STEP 5: Non-Group SKUs (Tab "Tanpa Group — Perlu Review") ---
+        // --- STEP 5: Non-Group SKUs (NGR-01..04: Manual & Auto per branch + LT-03) ---
         $nonGroupRows = $this->calculateNonGroupItems(
             $nonGroupItems,
             $branches,
@@ -466,23 +573,53 @@ class PlanningCalculatorService
             $priceByItem,
             $cartByNonGroupItemBranch,
             $periodDays,
-            $settings
+            $settings,
+            $globalThreshold,
+            $thresholdsByCategory
         );
+
+        foreach ($nonGroupRows as $ng) {
+            if ($ng['auto_qty'] > 0) {
+                if ($ng['unit_price'] !== null) {
+                    $totalAdvisorySpend += $ng['auto_qty'] * $ng['unit_price'];
+                } else {
+                    $hasUnknownPriceInAdvisory = true;
+                }
+            }
+        }
+
+        $nonGroupById = [];
+        foreach ($nonGroupRows as $ng) {
+            $nonGroupById[$ng['item_id']] = $ng;
+        }
+
+        // Sort Group rows (PRI-01)
+        $sortedGroups = array_values($groupRows);
+        usort($sortedGroups, fn (array $a, array $b) => $this->compareWorklistRows($a, $b));
+
+        // Combined Worklist (Group + Non-Group, UX-01 / NGR-01)
+        $worklist = array_merge($sortedGroups, $nonGroupRows);
+        usort($worklist, fn (array $a, array $b) => $this->compareWorklistRows($a, $b));
 
         return [
             'branches' => $branches,
             'period_days' => $periodDays,
             'settings' => $settings,
             'freshness' => $freshness,
-            'groups' => array_values($groupRows),
+            'worklist' => $worklist,
+            'groups' => $sortedGroups,
             'groups_by_id' => $groupRows,
             'non_group_items' => $nonGroupRows,
+            'non_group_by_id' => $nonGroupById,
             'summary' => [
-                'total_groups' => count($groupRows),
-                'p1_count' => count(array_filter($groupRows, fn ($r) => $r['priority'] === 'P1')),
-                'p2_count' => count(array_filter($groupRows, fn ($r) => $r['priority'] === 'P2')),
-                'monitor_count' => count(array_filter($groupRows, fn ($r) => $r['priority'] === 'Monitor')),
-                'masih_kurang_groups' => count(array_filter($groupRows, fn ($r) => $r['masih_kurang'] > 0)),
+                'total_worklist' => count($worklist),
+                'total_groups' => count($sortedGroups),
+                'p1_count' => count(array_filter($worklist, fn ($r) => $r['priority'] === 'P1')),
+                'p2_count' => count(array_filter($worklist, fn ($r) => $r['priority'] === 'P2')),
+                'p3_count' => count(array_filter($worklist, fn ($r) => $r['priority'] === 'P3')),
+                'review_count' => count(array_filter($worklist, fn ($r) => $r['priority'] === 'Perlu Review' || ($r['needs_review'] ?? false))),
+                'monitor_count' => count(array_filter($worklist, fn ($r) => $r['priority'] === 'Monitor')),
+                'masih_kurang_groups' => count(array_filter($worklist, fn ($r) => $r['masih_kurang'] > 0)),
                 'non_group_count' => count($nonGroupRows),
                 'advisory_spend' => $totalAdvisorySpend,
                 'has_unknown_price' => $hasUnknownPriceInAdvisory,
@@ -518,7 +655,6 @@ class PlanningCalculatorService
 
     /**
      * Largest Remainder method for Manual Min Stock SKU allocation (Q-PDM-GRP-14).
-     * Tie-break: higher sold_qty, then ketoko_code ASC.
      *
      * @param  array<int, array<string, mixed>>  $skuStates
      * @return array<int, int>
@@ -573,8 +709,81 @@ class PlanningCalculatorService
     }
 
     /**
-     * Allocate physical surplus along approved directed substitutions within the same branch (Q-PDM-GRP-08..10).
-     * Uses most-constrained target first + risk priority so allocation is not row-order dependent.
+     * Resolve 5-tier Lead Time fallback (LT-01..03):
+     * 1) Reference Product-Supplier -> 2) Reference Supplier Default -> 3) Group or SKU Planning LT -> 4) Global -> 5) UNKNOWN (null).
+     *
+     * @return array{days: int|null, source: string}
+     */
+    protected function resolveItemLeadTime(
+        KetokoItem $item,
+        ?ProductGroup $group,
+        mixed $groupBranchConfig,
+        mixed $itemBranchConfig,
+        array $settings
+    ): array {
+        $refSup = $item->itemSuppliers->firstWhere('is_reference', true);
+        if ($refSup) {
+            if ($refSup->lead_time_days !== null && $refSup->lead_time_days > 0) {
+                return [
+                    'days' => (int) $refSup->lead_time_days,
+                    'source' => 'Produk–Supplier ('.($refSup->supplier?->name ?? 'Ref').')',
+                ];
+            }
+            if ($refSup->supplier?->default_lead_time_days !== null && $refSup->supplier->default_lead_time_days > 0) {
+                return [
+                    'days' => (int) $refSup->supplier->default_lead_time_days,
+                    'source' => 'Default Supplier ('.$refSup->supplier->name.')',
+                ];
+            }
+        }
+
+        if ($group !== null) {
+            if ($groupBranchConfig?->lead_time_days_override !== null && $groupBranchConfig->lead_time_days_override > 0) {
+                return ['days' => (int) $groupBranchConfig->lead_time_days_override, 'source' => 'Group (Override Cabang)'];
+            }
+            if ($group->lead_time_days_override !== null && $group->lead_time_days_override > 0) {
+                return ['days' => (int) $group->lead_time_days_override, 'source' => 'Planning Lead Time Group'];
+            }
+        } else {
+            if ($itemBranchConfig?->lead_time_days_override !== null && $itemBranchConfig->lead_time_days_override > 0) {
+                return ['days' => (int) $itemBranchConfig->lead_time_days_override, 'source' => 'SKU (Override Cabang)'];
+            }
+            if ($item->enrichment?->planning_lead_time_days !== null && $item->enrichment->planning_lead_time_days > 0) {
+                return ['days' => (int) $item->enrichment->planning_lead_time_days, 'source' => 'Planning Lead Time SKU'];
+            }
+        }
+
+        $globalLt = (int) ($settings['default_lead_time_days'] ?? 0);
+        if ($globalLt > 0) {
+            return ['days' => $globalLt, 'source' => 'Default Global'];
+        }
+
+        return ['days' => null, 'source' => 'UNKNOWN'];
+    }
+
+    /**
+     * @return array{days: int|null, source: string}
+     */
+    protected function resolveGroupLeadTime(ProductGroup $group, mixed $groupBranchConfig, array $settings): array
+    {
+        if ($groupBranchConfig?->lead_time_days_override !== null && $groupBranchConfig->lead_time_days_override > 0) {
+            return ['days' => (int) $groupBranchConfig->lead_time_days_override, 'source' => 'Group (Override Cabang)'];
+        }
+        if ($group->lead_time_days_override !== null && $group->lead_time_days_override > 0) {
+            return ['days' => (int) $group->lead_time_days_override, 'source' => 'Planning Lead Time Group'];
+        }
+        $globalLt = (int) ($settings['default_lead_time_days'] ?? 0);
+        if ($globalLt > 0) {
+            return ['days' => $globalLt, 'source' => 'Default Global'];
+        }
+
+        return ['days' => null, 'source' => 'UNKNOWN'];
+    }
+
+    /**
+     * Allocate physical surplus along approved directed substitutions within the same branch (PLN-01).
+     * Maximizes total fulfillment FIRST (most-constrained targets & least-versatile sources),
+     * then breaks ties by physical risk (stockout P1 first) & higher sales.
      *
      * @param  array<int, array<string, mixed>>  $statesByGroup
      */
@@ -592,28 +801,34 @@ class PlanningCalculatorService
             if (! isset($statesByGroup[$sId]) || ! isset($statesByGroup[$tId])) {
                 continue;
             }
+            if (($statesByGroup[$sId]['surplus_remaining'] ?? 0) <= 0 || ($statesByGroup[$tId]['residual_before_sub'] ?? 0) <= 0) {
+                continue;
+            }
             $incomingByTarget[$tId][] = $sId;
             $outgoingBySource[$sId][] = $tId;
         }
 
-        // Collect needy targets that have at least one approved source
+        if (count($incomingByTarget) === 0) {
+            return;
+        }
+
+        // PLN-01: Most-constrained targets first (fewer incoming sources) maximizes total fulfillment
+        // (e.g. A->C,D & B->C: D only has A, so D is satisfied by A first, then C is satisfied by B -> max total 5!)
         $targetIds = array_keys($incomingByTarget);
         usort($targetIds, function (int $a, int $b) use ($statesByGroup, $incomingByTarget) {
-            // 1. Physical stockout (P1 risk) first
-            $aZero = $statesByGroup[$a]['stock_qty'] === 0 ? 0 : 1;
-            $bZero = $statesByGroup[$b]['stock_qty'] === 0 ? 0 : 1;
-            if ($aZero !== $bZero) {
-                return $aZero <=> $bZero;
-            }
-
-            // 2. Most constrained target first (fewer available sources -> helps maximize total fulfillment)
             $aSrcCount = count($incomingByTarget[$a]);
             $bSrcCount = count($incomingByTarget[$b]);
             if ($aSrcCount !== $bSrcCount) {
                 return $aSrcCount <=> $bSrcCount;
             }
 
-            // 3. Higher sales, then stable group_id
+            // Tie-break by risk priority (physical stockout P1 first)
+            $aZero = $statesByGroup[$a]['stock_qty'] === 0 ? 0 : 1;
+            $bZero = $statesByGroup[$b]['stock_qty'] === 0 ? 0 : 1;
+            if ($aZero !== $bZero) {
+                return $aZero <=> $bZero;
+            }
+
             if ($statesByGroup[$a]['sold_qty'] !== $statesByGroup[$b]['sold_qty']) {
                 return $statesByGroup[$b]['sold_qty'] <=> $statesByGroup[$a]['sold_qty'];
             }
@@ -627,9 +842,9 @@ class PlanningCalculatorService
                 continue;
             }
 
-            // Prefer sources with fewer outgoing targets (save versatile sources for targets that need them)
             $sourceIds = $incomingByTarget[$tId];
             usort($sourceIds, function (int $sA, int $sB) use ($outgoingBySource, $statesByGroup) {
+                // Use least-versatile source first so versatile sources remain available for other targets
                 $degA = count($outgoingBySource[$sA] ?? []);
                 $degB = count($outgoingBySource[$sB] ?? []);
                 if ($degA !== $degB) {
@@ -664,38 +879,80 @@ class PlanningCalculatorService
         }
     }
 
-    protected function determinePriority(int $stockQty, int $minStock, int $masihKurang): string
-    {
-        if ($minStock <= 0 && $masihKurang <= 0) {
+    /**
+     * PRI-01 Risk Priority (strictly separate from Masih Kurang; Cart NEVER downgrades P1/P2 risk).
+     */
+    protected function determinePriorityV08(
+        int $stockQty,
+        int $minStock,
+        int $substitutionCoverage,
+        float $avgDailySales,
+        ?int $leadTimeDays,
+        bool $needsReview
+    ): string {
+        if ($needsReview) {
+            return 'Perlu Review';
+        }
+        if ($minStock <= 0) {
             return 'Cukup';
         }
-        if ($stockQty === 0 && $masihKurang > 0) {
-            return 'P1';
+        if ($stockQty >= $minStock) {
+            return 'Cukup';
         }
-        if ($stockQty > 0 && $stockQty < $minStock && $masihKurang > 0) {
-            return 'P2';
-        }
-        if ($stockQty < $minStock && $masihKurang === 0) {
+
+        // Physical substitution coverage in the SAME branch covers the physical gap -> Monitor
+        if ($stockQty + $substitutionCoverage >= $minStock) {
             return 'Monitor';
         }
 
-        return 'Cukup';
+        // PRI-01: Stock 0 & target > 0 -> ALWAYS P1 even if Cart covers Masih Kurang!
+        if ($stockQty === 0) {
+            return 'P1';
+        }
+
+        // PRI-01: P3 if stock is below Min, positive, AND covers estimated demand during Lead Time
+        if ($leadTimeDays !== null && $leadTimeDays > 0 && $avgDailySales > 0) {
+            $ltDemand = (int) ceil($avgDailySales * $leadTimeDays);
+            if ($stockQty >= $ltDemand) {
+                return 'P3';
+            }
+        }
+
+        return 'P2';
     }
 
-    protected function classifyMovement(int $soldQty, int $periodDays, array $settings): string
+    protected function classifyMovementFromEq30(int $soldQty, float $eq30, float $fastMin, float $medMin): string
     {
         if ($soldQty <= 0) {
             return 'Tanpa Penjualan';
         }
-        $avgDaily = $soldQty / max(1, $periodDays);
-        if ($avgDaily >= $settings['movement_fast_min_daily']) {
+        if ($eq30 >= $fastMin) {
             return 'Cepat';
         }
-        if ($avgDaily >= $settings['movement_medium_min_daily']) {
+        if ($eq30 >= $medMin) {
             return 'Sedang';
         }
 
         return 'Lambat';
+    }
+
+    protected function compareWorklistRows(array $a, array $b): int
+    {
+        $pa = self::PRIORITY_ORDER[$a['priority']] ?? 99;
+        $pb = self::PRIORITY_ORDER[$b['priority']] ?? 99;
+        if ($pa !== $pb) {
+            return $pa <=> $pb;
+        }
+        if ($a['sold_qty'] !== $b['sold_qty']) {
+            return $b['sold_qty'] <=> $a['sold_qty'];
+        }
+        $ma = self::MOVEMENT_ORDER[$a['movement']] ?? 99;
+        $mb = self::MOVEMENT_ORDER[$b['movement']] ?? 99;
+        if ($ma !== $mb) {
+            return $ma <=> $mb;
+        }
+
+        return strcmp((string) $a['name'], (string) $b['name']);
     }
 
     /**
@@ -729,9 +986,6 @@ class PlanningCalculatorService
     }
 
     /**
-     * Load latest sales batch independently per branch (supports both single multi-branch seed batch
-     * and per-branch CSV uploads from Slice 2, per LC-PUR-PLN-35).
-     *
      * @param  array<int, int>  $branchIds
      * @return array<int, array<int, int>>
      */
@@ -743,7 +997,6 @@ class PlanningCalculatorService
 
         $latestBatchByBranch = [];
         foreach ($branchIds as $bId) {
-            // Prefer branch-specific sales batch; fallback to latest multi-branch sales batch (branch_id IS NULL)
             $batchId = KetokoImportBatch::query()
                 ->where('import_type', 'sales_branch')
                 ->where('status', 'completed')
@@ -783,8 +1036,6 @@ class PlanningCalculatorService
     }
 
     /**
-     * Price priority: supplier_price -> last_purchase -> hpp_avg -> UNKNOWN (null).
-     *
      * @return array<int, array{unit_price: float|null, source_type: string}>
      */
     protected function loadPriceReferenceMap(): array
@@ -875,70 +1126,168 @@ class PlanningCalculatorService
         array $priceByItem,
         array $cartByNonGroupItemBranch,
         int $periodDays,
-        array $settings
+        array $settings,
+        ?MovementThreshold $globalThreshold,
+        array $thresholdsByCategory
     ): array {
-        $horizon = $settings['default_lead_time_days'] + $settings['default_safety_days'];
+        $branchCount = max(1, $branches->count());
         $rows = [];
 
         foreach ($nonGroupItems as $item) {
+            $category = $item->enrichment?->category;
+            $thresholdRule = MovementThreshold::resolveForCategory($category, $globalThreshold, $thresholdsByCategory);
+            $configsByBranch = $item->branchConfigs->keyBy('branch_id');
+
             $soldSum = 0;
             $stockSum = 0;
             $minSum = 0;
             $cartSum = 0;
             $masihKurangSum = 0;
+            $highestPriority = 'Cukup';
+            $needsReview = false;
+            $reviewReason = null;
+            $modesSeen = [];
             $branchContribs = [];
+            $branchMovements = [];
+            $effectiveLtDays = null;
+            $effectiveLtSource = 'Default Global';
 
             foreach ($branches as $branch) {
                 $bId = $branch->id;
                 $bCode = $branch->code;
+                $bCfg = $configsByBranch->get($bId);
+                $mode = $bCfg?->min_stock_mode ?? 'auto';
+                $modesSeen[$mode] = true;
+
                 $sold = $salesByItemBranch[$item->id][$bId] ?? 0;
                 $stock = $stockByItemBranch[$item->id][$bId] ?? 0;
-                $minSku = $sold > 0 ? (int) ceil(($sold / $periodDays) * $horizon) : 0;
+                $ltInfo = $this->resolveItemLeadTime($item, null, null, $bCfg, $settings);
+                $effLt = $ltInfo['days'];
+                $effectiveLtDays ??= $effLt;
+                $effectiveLtSource = $ltInfo['source'];
+
+                $localNeedsReview = false;
+                if ($mode === 'manual') {
+                    $minSku = max(0, (int) ($bCfg?->manual_min_stock ?? 0));
+                } else {
+                    if ($effLt === null && $sold > 0) {
+                        $localNeedsReview = true;
+                        $needsReview = true;
+                        $reviewReason = 'Lead Time belum ditentukan (UNKNOWN)';
+                    }
+                    $minSku = ($sold > 0 && $effLt !== null && $effLt > 0)
+                        ? (int) ceil(($sold / $periodDays) * $effLt)
+                        : 0;
+                }
+
                 $cart = $cartByNonGroupItemBranch[$item->id][$bCode] ?? 0;
                 $mk = max(0, $minSku - $stock - $cart);
+
+                $localPriority = $this->determinePriorityV08(
+                    $stock,
+                    $minSku,
+                    0,
+                    $sold / $periodDays,
+                    $effLt,
+                    $localNeedsReview
+                );
+                if ((self::PRIORITY_ORDER[$localPriority] ?? 99) < (self::PRIORITY_ORDER[$highestPriority] ?? 99)) {
+                    $highestPriority = $localPriority;
+                }
+
+                $eq30Local = ($sold * 30.0) / $periodDays;
+                $localMovement = $this->classifyMovementFromEq30(
+                    $sold,
+                    $eq30Local,
+                    $thresholdRule['sku_fast'],
+                    $thresholdRule['sku_medium']
+                );
+                $branchMovements[$bCode] = $localMovement;
 
                 $soldSum += $sold;
                 $stockSum += $stock;
                 $minSum += $minSku;
                 $cartSum += $cart;
                 $masihKurangSum += $mk;
+
                 $branchContribs[$bCode] = [
+                    'branch_id' => $bId,
+                    'branch_code' => $bCode,
+                    'mode' => $mode,
                     'stock_qty' => $stock,
                     'sold_qty' => $sold,
+                    'min_stock' => $minSku,
+                    'cart_qty' => $cart,
                     'auto_qty' => $mk,
+                    'masih_kurang' => $mk,
+                    'priority' => $localPriority,
+                    'movement' => $localMovement,
+                    'lead_time_days' => $effLt,
+                    'lead_time_source' => $ltInfo['source'],
                 ];
             }
 
+            $eq30Combined = ($soldSum * 30.0) / ($periodDays * $branchCount);
+            $movement = $this->classifyMovementFromEq30(
+                $soldSum,
+                $eq30Combined,
+                $thresholdRule['sku_fast'],
+                $thresholdRule['sku_medium']
+            );
+
             $priceInfo = $priceByItem[$item->id] ?? ['unit_price' => null, 'source_type' => 'UNKNOWN'];
+            $modeLabel = count($modesSeen) > 1 ? 'mixed' : (array_key_first($modesSeen) ?? 'auto');
+            $estSpend = ($masihKurangSum > 0 && $priceInfo['unit_price'] !== null)
+                ? $masihKurangSum * $priceInfo['unit_price']
+                : ($masihKurangSum > 0 ? null : 0.0);
+
             $rows[] = [
+                'row_type' => 'non_group',
+                'row_id' => 'item-'.$item->id,
+                'group_id' => null,
                 'item_id' => $item->id,
+                'item' => $item,
                 'ketoko_code' => $item->ketoko_code,
-                'name' => $item->enrichment?->display_name ?: $item->name,
-                'category_name' => $item->enrichment?->category?->name ?? ($item->ketoko_category ?: '-'),
+                'name' => $item->effective_display_name,
+                'full_name' => $item->effective_full_name,
+                'product_brand' => $item->enrichment?->brand_label ?: ($item->ketoko_brand ?: 'Belum Diketahui'),
+                'grade' => $item->enrichment?->grade,
+                'variant' => $item->enrichment?->variant,
+                'category_id' => $item->enrichment?->category_id,
+                'parent_category_id' => $category?->parent_id,
+                'category_name' => $category?->full_path ?? ($item->ketoko_category ?: '—'),
+                'min_stock_mode' => $modeLabel,
                 'unit' => $item->unit,
-                'priority' => $this->determinePriority($stockSum, $minSum, $masihKurangSum),
+                'priority' => $highestPriority,
+                'needs_review' => $needsReview,
+                'review_reason' => $reviewReason,
                 'sold_qty' => $soldSum,
-                'movement' => $this->classifyMovement($soldSum, $periodDays, $settings),
+                'movement' => $movement,
+                'branch_movements' => $branchMovements,
+                'threshold_rule' => $thresholdRule,
+                'lead_time_days' => $effectiveLtDays,
+                'lead_time_source' => $effectiveLtSource,
                 'stock_qty' => $stockSum,
                 'min_stock' => $minSum,
                 'cart_qty' => $cartSum,
+                'substitution_coverage' => 0,
+                'substitution_sources' => [],
                 'masih_kurang' => $masihKurangSum,
+                'estimated_stock' => $stockSum + $cartSum,
+                'estimated_spend' => $estSpend,
+                'has_unknown_price' => $masihKurangSum > 0 && $priceInfo['unit_price'] === null,
+                'has_composition_imbalance' => false,
+                'belum_diproses' => $masihKurangSum > 0 && $cartSum === 0,
                 'auto_qty' => $masihKurangSum,
                 'unit_price' => $priceInfo['unit_price'],
                 'price_source' => $priceInfo['source_type'],
+                'branch_breakdown' => $branchContribs,
                 'branch_contributions' => $branchContribs,
+                'skus' => [],
             ];
         }
 
-        usort($rows, function (array $a, array $b) {
-            $pa = self::PRIORITY_ORDER[$a['priority']] ?? 99;
-            $pb = self::PRIORITY_ORDER[$b['priority']] ?? 99;
-            if ($pa !== $pb) {
-                return $pa <=> $pb;
-            }
-
-            return $b['sold_qty'] <=> $a['sold_qty'];
-        });
+        usort($rows, fn (array $a, array $b) => $this->compareWorklistRows($a, $b));
 
         return $rows;
     }
