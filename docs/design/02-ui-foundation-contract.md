@@ -80,3 +80,54 @@
     - **Style C (`corner-tint`):** Gaya Monitoring/Leaderboard (blok warna sudut kanan-bawah lebih tegas untuk grid status operasional padat).
     - **Style D (`plain`):** Permukaan `--ui-surface` polos khusus angka sekunder/pelengkap.
     - **Elevasi Light vs Dark Mode:** Di Light Mode, kartu memakai border halus (`24%` tint + `--ui-border`) + drop shadow lembut; di Dark Mode, kartu memakai border lebih terang seragam (skala `*-300` `28–34%` + `--ui-border-strong`), *top-edge highlight* (`rgb(255 255 255 / 14–18%)`), dan *ambient colored glow* yang **wajib menguat** (`62–68%` border + `20–22px` glow, dilarang redup) saat hover pada kartu interaktif.
+
+---
+
+## 10. Pola Fondasi Tabel Lebar Multi-Mode & Pilih Kolom (*Updated 2026-12-06*)
+
+Diadopsi dari benchmark HRD (`attendance-v2/dashboard-non-attendance/leaderboard`) dan disahkan sebagai standar bersama untuk seluruh halaman katalog/data grid lebar (≥ 10 kolom, seperti `Katalog Ketoko`):
+
+1. **Tabel Lebar Wajib `variant="wide" frame="bleed"`:**
+   - Dilarang memakai `variant="compact"` untuk tabel lebar karena `compact` menonaktifkan fitur sticky (`sticky="none"`).
+   - Wajib memberi `data-table-column="identity"` pada kolom identitas kiri (mis. `Nama Item & Kode`) agar **sticky kiri** dengan latar solid (`var(--ui-surface)` / `var(--ui-subtle)` / `var(--ui-selected)`) dan **bayangan batas scroll horizontal** (`.pt-is-scrolled`).
+   - Wajib memberi `class="ui-col-actions"` pada kolom aksi kanan.
+   - Judul kolom (`thead th`) otomatis **sticky vertikal** (`.pt-page-sticky` + `.pt-is-head-stuck`).
+2. **Toolbar Tabel Seragam (`<section class="ui-table-panel" id="..." data-ui-table-panel>`):**
+   - Kiri: Judul + `<x-ui.info-help>` panduan kolom + sub-meta kesegaran data.
+   - Kanan (`.ui-table-toolbar-actions`):
+     - **View Presets (`.ui-segmented` + `.ui-segmented-btn`)** untuk mengganti preset kolom (disimpan di `localStorage`).
+     - **Column Visibility Picker (`.ui-column-picker-panel` + `.ui-column-picker-item`)** berupa popover opaque berisi checkbox per kolom.
+     - **`<x-ui.table-expand target="..." filterForm="..." :activeFilterCount="..." />`** (tombol Filter Drawer + Perluas Mode Fokus Layar Penuh).
+3. **Filter Panel Default Collapsed (`startClosed`):**
+   - Halaman katalog/worklist wajib menyetel `startClosed` pada `<x-ui.filter-panel>` serta menyertakan `<input type="hidden" name="per_page" value="{{ $perPage }}">` agar pilihan `Baris: 10 | 25 | 50 | 100` tidak ter-reset saat submit filter.
+4. **Halaman Katalog Master Tanpa Kartu KPI Besar:**
+   - Untuk halaman katalog/master data (seperti `Item & Compatible` dan `Katalog Ketoko`), hindari menaruh 4 kartu KPI besar di atas tabel agar data langsung tampil *above-the-fold*; gunakan Quick Filter di dalam filter panel dan ringkasan di `summary`. (Jika suatu halaman memang membutuhkan kartu KPI, wajib memakai `.ui-metrics-grid` + `<x-ui.metric-card>` — dilarang memakai class non-fondasi seperti `.ui-kpi`.)
+
+
+---
+
+## 11. Pola Feedback 3 Lapis (Toast, Inline Error Banner, Modal, & Loading State)
+
+Agar pengguna tidak pernah menghadapi kegagalan diam-diam (*silent failure*) atau pesan teknis yang membingungkan, seluruh aksi mutasi/upload wajib mengikuti pola **Feedback 3 Lapis**:
+
+1. **Toast (`AppDialogs.toast` / `[data-ui-flash-toast]`):**
+   - **Sukses (`session('success')`)**: Toast hijau di pojok kanan atas (`icon="success"`).
+   - **Gagal (`$errors->any()`)**: Layout `layouts/app.blade.php` otomatis memicu Toast merah singkat (`icon="error"`) agar perhatian mata langsung tertuju pada kegagalan.
+2. **Inline Error Banner Persisten (`.ui-notice.ui-notice--danger`):**
+   - Karena Toast hilang otomatis dalam beberapa detik, seluruh error validasi/proses (`$errors->any()`) juga **wajib** tampil persisten sebagai banner merah (`role="alert"`) dengan bahasa Indonesia yang menjelaskan **penyebab spesifik + solusi** (misalnya: ukuran file melebihi batas PHP server `upload_max_filesize`).
+3. **Modal (`AppDialogs.confirm` / `AppDialogs.error`):**
+   - Hanya dipakai untuk keputusan berisiko/destruktif (Rollback batch, Timpa file duplikat, Hapus). Dilarang memakai modal untuk error validasi ringan.
+4. **Pre-Flight Check & Loading State:**
+   - Dropzone (`[data-ui-dropzone]`) menampilkan nama + ukuran file saat dipilih, dan memberi peringatan Toast bila melewati `data-max-bytes`.
+   - Form upload wajib memasang `data-ui-loading-form` agar tombol submit berubah ke state *loading* selama pemrosesan file besar.
+
+---
+
+## 12. Pola Halaman Fokus Impor & Aside Panel Skalabel
+
+1. **1 Tujuan = 1 Halaman Fokus + Sub-Tab:**
+   - Impor dipisah per tujuan (`Stok Mutasi`, `Penjualan Cabang`, `Datasheet Item`, `Riwayat & Backup`). Setiap halaman impor memakai `<x-ui.section-nav>` dengan 2 sub-tab (`Upload File` | `Hasil & Riwayat`).
+2. **Header 1 Baris & Progressive Disclosure:**
+   - Deskripsi hero header cukup 1 baris ringkas; penjelasan panjang/proteksi ditaruh di `<x-ui.info-help>` (ikon `?` yang bisa diklik), bukan paragraf panjang di atas form/toolbar.
+3. **Aside Panel Skalabel (`.ui-branch-status-list`):**
+   - Panel kanan (*Status Cabang / Status Datasheet*) wajib memiliki `max-height` scrollable dan baris yang dapat diklik untuk langsung membuka riwayat terkait, sehingga tetap rapi walau jumlah cabang bertambah.

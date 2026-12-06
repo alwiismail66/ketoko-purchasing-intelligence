@@ -11,12 +11,44 @@ class KetokoItem extends Model
 {
     protected $fillable = [
         'ketoko_code',
+        'barcode',
+        'sku',
         'name',
         'unit',
         'ketoko_category',
+        'ketoko_sub_category',
         'ketoko_brand',
+        'rack',
+        'item_type',
+        'cost_price',
+        'sell_price',
+        'description',
+        'point',
+        'sales_commission',
+        'ketoko_min_stock',
+        'ketoko_supplier_code',
+        'uses_serial',
+        'is_consignment',
+        'sales_status',
+        'tax_type',
+        'tax_system',
+        'djp_ref_code',
+        'djp_item_option',
         'last_seen_batch_id',
+        'last_datasheet_batch_id',
+        'last_datasheet_synced_at',
         'sync_status',
+    ];
+
+    protected $casts = [
+        'cost_price' => 'decimal:2',
+        'sell_price' => 'decimal:2',
+        'point' => 'decimal:2',
+        'sales_commission' => 'decimal:2',
+        'ketoko_min_stock' => 'decimal:2',
+        'uses_serial' => 'boolean',
+        'is_consignment' => 'boolean',
+        'last_datasheet_synced_at' => 'datetime',
     ];
 
     public function enrichment(): HasOne

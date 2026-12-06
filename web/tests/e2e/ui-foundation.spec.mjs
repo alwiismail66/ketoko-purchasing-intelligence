@@ -731,25 +731,25 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
     }) => {
         await page.goto("/imports", { waitUntil: "networkidle" });
 
-        // Tab 1: Impor Rutin memiliki 2 dropzone & compact dropdown cabang
-        await expect(page.locator("[data-ui-dropzone]")).toHaveCount(2);
+        // Stok Mutasi memiliki 1 dropzone fokus
+        await expect(page.locator("[data-ui-dropzone]")).toHaveCount(1);
+
+        // Penjualan Cabang memiliki 1 dropzone & compact dropdown cabang
+        await page.goto("/imports?tab=sales", { waitUntil: "networkidle" });
+        await expect(page.locator("[data-ui-dropzone]")).toHaveCount(1);
         await expect(
             page.locator(
                 "#sales-branch + .ts-wrapper.ui-tom-select.is-compact",
             ),
         ).toBeVisible();
 
-        // Tab 2: Master & Harga
-        await page.goto("/imports?tab=master", { waitUntil: "networkidle" });
+        // Datasheet Item memiliki 1 dropzone fokus
+        await page.goto("/imports?tab=datasheet", { waitUntil: "networkidle" });
         await expect(
-            page.getByText("Laporan Daftar Item Lengkap"),
+            page.getByText("Upload Datasheet Item Ketoko (.xlsx)"),
         ).toBeVisible();
-        await expect(
-            page.getByText("Laporan Pembelian Per Item"),
-        ).toBeVisible();
-        await expect(page.getByText("Laporan Daftar Supplier")).toBeVisible();
 
-        // Tab 3: Riwayat & Backup
+        // Riwayat & Backup
         await page.goto("/imports?tab=history", { waitUntil: "networkidle" });
         await expect(page.locator("#imports-history-panel")).toBeVisible();
         await expect(page.locator(".ui-table-footer")).toBeVisible();
@@ -763,7 +763,22 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         // Sidebar memiliki tepat 7 menu utama yang ramping
         await expect(
             page.locator(".app-shell-sidebar .app-shell-navigation a"),
-        ).toHaveCount(7);
+        ).toHaveCount(11);
+
+        // Guard REG-UI: semua ikon SVG di sidebar wajib terkunci <= 24px dan label grup terlihat
+        const sidebarAudit = await page.evaluate(() => {
+            const svgs = Array.from(document.querySelectorAll('.app-shell-sidebar .app-shell-navigation svg'));
+            const oversized = svgs.filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 24 || r.height > 24;
+            }).length;
+            const groupLabels = Array.from(document.querySelectorAll('.app-shell-sidebar .app-nav-group-toggle .app-nav-label'));
+            const hiddenLabels = groupLabels.filter((el) => el.getBoundingClientRect().width <= 20).length;
+            return { svgCount: svgs.length, oversized, groupCount: groupLabels.length, hiddenLabels };
+        });
+        expect(sidebarAudit.oversized).toBe(0);
+        expect(sidebarAudit.groupCount).toBe(3);
+        expect(sidebarAudit.hiddenLabels).toBe(0);
 
         // Master Referensi memiliki 6 Tab
         await expect(page.locator(".ui-section-nav a")).toHaveCount(6);
@@ -826,19 +841,156 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         // Buka filter panel -> 4 Quick Filter terlihat
         await page.locator("[data-ui-filter-panel] summary").first().click();
         const filterForm = page.locator("#planning-filter-form");
-        await expect(filterForm.getByRole("link", { name: /Risiko Tinggi/i })).toBeVisible();
-        await expect(filterForm.getByRole("link", { name: "Perlu Review", exact: true })).toBeVisible();
+        await expect(
+            filterForm.getByRole("link", { name: /Risiko Tinggi/i }),
+        ).toBeVisible();
+        await expect(
+            filterForm.getByRole("link", { name: "Perlu Review", exact: true }),
+        ).toBeVisible();
 
         // Filter Non-Group lalu buka halaman Detail SKU Mandiri
-        await page.goto("/planning?needs_type=non_group", { waitUntil: "networkidle" });
-        await page.locator('.ui-data-table a:has-text("Detail SKU")').first().click();
+        await page.goto("/planning?needs_type=non_group", {
+            waitUntil: "networkidle",
+        });
+        await page
+            .locator('.ui-data-table a:has-text("Detail SKU")')
+            .first()
+            .click();
         await page.waitForLoadState("networkidle");
-        await expect(page.getByText("Kebutuhan SKU Mandiri (Non-Group)")).toBeVisible();
+        await expect(
+            page.getByText("Kebutuhan SKU Mandiri (Non-Group)"),
+        ).toBeVisible();
         await expect(page.getByText(/Dasar Hitungan/i)).toBeVisible();
 
         // Cek /planning/cart punya filter panel & table footer
         await page.goto("/planning/cart", { waitUntil: "networkidle" });
         await expect(page.locator("[data-ui-filter-panel]")).toBeVisible();
         await expect(page.locator(".ui-table-footer")).toBeVisible();
+        // Pastikan halaman Katalog Ketoko memakai fondasi wide sticky table, expand & column picker (REG-UI-025)
+        await page.goto("/items/ketoko", { waitUntil: "networkidle" });
+        await expect(page.locator('#ketoko-table-panel table[data-table-variant="wide"]')).toHaveCount(1);
+        await expect(page.locator('#ketoko-table-panel th[data-table-column="identity"]')).toHaveCount(1);
+        await expect(page.locator('#ketoko-table-panel [data-ui-table-expand="ketoko-table-panel"]')).toBeVisible();
+        await page.locator('#ketoko-table-panel').getByRole('button', { name: 'Kolom', exact: true }).click();
+        await expect(page.locator('#ketoko-table-panel .ui-column-picker-panel')).toBeVisible();
+    });
+
+    test("REG-UI-027: Sticky Header & Sticky Kolom Kiri (Normal + Mode Expand) serta Active Parent Sidebar di semua state", async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto("/items/ketoko?per_page=50", { waitUntil: "networkidle" });
+
+        // 1. Normal Mode: scroll vertikal & horizontal pada .ui-data-scroll
+        const normalAudit = await page.evaluate(() => {
+            const scrollEl = document.querySelector("#ketoko-table-panel .ui-data-scroll");
+            const thId = scrollEl?.querySelector('thead th[data-table-column="identity"]');
+            const thNext = thId?.nextElementSibling;
+            const tdId = scrollEl?.querySelector('tbody td[data-table-column="identity"]');
+            if (!scrollEl || !thId || !thNext || !tdId) return null;
+
+            scrollEl.scrollTop = 180;
+            scrollEl.scrollLeft = 240;
+
+            const sRect = scrollEl.getBoundingClientRect();
+            const thRect = thId.getBoundingClientRect();
+            const tdRect = tdId.getBoundingClientRect();
+            const thStyle = getComputedStyle(thId);
+            const nextStyle = getComputedStyle(thNext);
+
+            return {
+                hasOverflowSticky: scrollEl.classList.contains("pt-overflow-sticky"),
+                scrollTop: scrollEl.scrollTop,
+                scrollLeft: scrollEl.scrollLeft,
+                thTopDelta: Math.abs(thRect.top - sRect.top),
+                thLeftDelta: Math.abs(thRect.left - sRect.left),
+                tdLeftDelta: Math.abs(tdRect.left - sRect.left),
+                thZ: Number(thStyle.zIndex) || 0,
+                nextZ: Number(nextStyle.zIndex) || 0,
+            };
+        });
+
+        expect(normalAudit, "Normal table audit harus tersedia").not.toBeNull();
+        expect(normalAudit.hasOverflowSticky, "Tabel lebar harus masuk mode pt-overflow-sticky").toBe(true);
+        expect(normalAudit.scrollTop, "Tabel normal harus bisa discroll vertikal").toBeGreaterThan(50);
+        expect(normalAudit.scrollLeft, "Tabel normal harus bisa discroll horizontal").toBeGreaterThan(50);
+        expect(normalAudit.thTopDelta, "Header tabel normal wajib sticky di atas saat scroll vertikal").toBeLessThanOrEqual(3);
+        expect(normalAudit.thLeftDelta, "Header kolom identity wajib sticky di kiri saat scroll horizontal").toBeLessThanOrEqual(3);
+        expect(normalAudit.tdLeftDelta, "Sel kolom identity wajib sticky di kiri saat scroll horizontal").toBeLessThanOrEqual(3);
+        expect(normalAudit.thZ, "Header kolom identity harus di atas kolom lain (z-index)").toBeGreaterThan(normalAudit.nextZ);
+
+        // 2. Mode Expand: scroll vertikal & horizontal
+        await page.locator('#ketoko-table-panel [data-ui-table-expand="ketoko-table-panel"]').click();
+        await expect(page.locator("#ketoko-table-panel.is-table-expanded")).toBeVisible();
+
+        const expandAudit = await page.evaluate(() => {
+            const scrollEl = document.querySelector("#ketoko-table-panel .ui-data-scroll");
+            const thId = scrollEl?.querySelector('thead th[data-table-column="identity"]');
+            const thNext = thId?.nextElementSibling;
+            const tdId = scrollEl?.querySelector('tbody td[data-table-column="identity"]');
+            if (!scrollEl || !thId || !thNext || !tdId) return null;
+
+            scrollEl.scrollTop = 200;
+            scrollEl.scrollLeft = 260;
+
+            const sRect = scrollEl.getBoundingClientRect();
+            const thRect = thId.getBoundingClientRect();
+            const tdRect = tdId.getBoundingClientRect();
+            const thStyle = getComputedStyle(thId);
+            const nextStyle = getComputedStyle(thNext);
+
+            return {
+                scrollTop: scrollEl.scrollTop,
+                scrollLeft: scrollEl.scrollLeft,
+                thTopDelta: Math.abs(thRect.top - sRect.top),
+                thLeftDelta: Math.abs(thRect.left - sRect.left),
+                tdLeftDelta: Math.abs(tdRect.left - sRect.left),
+                thZ: Number(thStyle.zIndex) || 0,
+                nextZ: Number(nextStyle.zIndex) || 0,
+            };
+        });
+
+        expect(expandAudit.thTopDelta, "Header Mode Expand wajib sticky di atas").toBeLessThanOrEqual(3);
+        expect(expandAudit.thLeftDelta, "Header kolom identity Mode Expand wajib sticky di kiri").toBeLessThanOrEqual(3);
+        expect(expandAudit.tdLeftDelta, "Sel kolom identity Mode Expand wajib sticky di kiri").toBeLessThanOrEqual(3);
+        expect(expandAudit.thZ, "Header kolom identity Mode Expand wajib z-index lebih tinggi dari kolom sebelah").toBeGreaterThan(expandAudit.nextZ);
+
+        // Tutup Mode Expand
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#ketoko-table-panel.is-table-expanded")).toHaveCount(0);
+
+        // 3. Sidebar Active Parent: (a) Expanded sidebar + submenu ditutup
+        const activeParentBtn = page.locator(".app-nav-group-toggle.is-active-group").first();
+        await expect(activeParentBtn).toBeVisible();
+        await activeParentBtn.click(); // tutup accordion submenu
+        await expect(activeParentBtn).toHaveAttribute("aria-expanded", "false");
+
+        const closedSubmenuStyle = await activeParentBtn.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return { bg: s.backgroundColor, shadow: s.boxShadow };
+        });
+        expect(closedSubmenuStyle.bg, "Parent aktif saat submenu ditutup wajib punya background highlight").not.toBe("rgba(0, 0, 0, 0)");
+        expect(closedSubmenuStyle.shadow, "Parent aktif saat submenu ditutup wajib punya aksen garis kiri").not.toBe("none");
+
+        // 4. Sidebar Active Parent: (b) Collapsed rail mode (.is-shell-collapsed)
+        await page.locator("[data-shell-toggle]").click();
+        const railAudit = await page.evaluate(() => {
+            const collapsed = document.documentElement.classList.contains("is-shell-collapsed") || document.body.classList.contains("is-shell-collapsed");
+            const activeBtn = document.querySelector(".app-nav-group-toggle.is-active-group");
+            const submenu = document.querySelector(".app-nav-submenu");
+            const chevron = document.querySelector(".app-nav-chevron");
+            return {
+                collapsed,
+                bg: activeBtn ? getComputedStyle(activeBtn).backgroundColor : "",
+                shadow: activeBtn ? getComputedStyle(activeBtn).boxShadow : "",
+                submenuDisplay: submenu ? getComputedStyle(submenu).display : "none",
+                chevronDisplay: chevron ? getComputedStyle(chevron).display : "none",
+            };
+        });
+        expect(railAudit.collapsed, "Sidebar harus masuk state .is-shell-collapsed").toBe(true);
+        expect(railAudit.submenuDisplay, "Submenu harus tersembunyi di rail collapsed").toBe("none");
+        expect(railAudit.chevronDisplay, "Chevron harus tersembunyi di rail collapsed").toBe("none");
+        expect(railAudit.bg, "Parent aktif di rail collapsed wajib punya background highlight").not.toBe("rgba(0, 0, 0, 0)");
+        expect(railAudit.shadow, "Parent aktif di rail collapsed wajib punya aksen garis kiri").not.toBe("none");
     });
 });

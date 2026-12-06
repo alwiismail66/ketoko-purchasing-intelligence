@@ -328,13 +328,18 @@ function initDataTables() {
         };
 
         const updateStickyShadow = () => {
-            const rect = scrollEl.getBoundingClientRect();
-            const headerH = parseFloat(getComputedStyle(document.body).getPropertyValue('--shell-header-height')) || 60;
-            scrollEl.classList.toggle('pt-is-head-stuck', rect.top <= headerH + 2 && rect.bottom > headerH + 60);
+            if (scrollEl.classList.contains('pt-overflow-sticky') || scrollEl.closest('.is-table-expanded')) {
+                scrollEl.classList.toggle('pt-is-head-stuck', scrollEl.scrollTop > 2);
+            } else {
+                const rect = scrollEl.getBoundingClientRect();
+                const headerH = parseFloat(getComputedStyle(document.body).getPropertyValue('--shell-header-height')) || 60;
+                scrollEl.classList.toggle('pt-is-head-stuck', rect.top <= headerH + 2 && rect.bottom > headerH + 60);
+            }
         };
 
         scrollEl.addEventListener('scroll', () => {
             scrollEl.classList.toggle('pt-is-scrolled', scrollEl.scrollLeft > 2);
+            updateStickyShadow();
         }, { passive: true });
 
         window.addEventListener('scroll', updateStickyShadow, { passive: true });
@@ -362,6 +367,7 @@ function initDataTables() {
         } else {
             sessionStorage.removeItem(EXPAND_KEY);
         }
+        window.dispatchEvent(new Event('resize'));
     };
 
     document.querySelectorAll('[data-ui-table-expand]').forEach((btn) => {
@@ -819,12 +825,22 @@ function initFileDropzones() {
         const defaultMeta = metaEl.textContent.trim();
         const defaultBadge = badgeEl ? badgeEl.textContent.trim() : 'Pilih File';
 
+        const maxBytes = Number(zone.dataset.maxBytes || 0);
         const update = () => {
             const file = input.files?.[0];
             if (file) {
                 zone.classList.add('has-file');
                 titleEl.textContent = file.name;
-                metaEl.textContent = `${formatSize(file.size)} · Siap diunggah & divalidasi SHA-256`;
+                if (maxBytes > 0 && file.size > maxBytes) {
+                    metaEl.textContent = `${formatSize(file.size)} · Melebihi batas server (${formatSize(maxBytes)})`;
+                    window.AppDialogs?.toast({
+                        icon: 'warning',
+                        title: 'Ukuran File Terlalu Besar',
+                        text: `File ${formatSize(file.size)} melebihi batas upload server (${formatSize(maxBytes)}).`,
+                    });
+                } else {
+                    metaEl.textContent = `${formatSize(file.size)} · Siap diunggah & divalidasi SHA-256`;
+                }
                 if (badgeEl) badgeEl.textContent = 'Ganti File';
             } else {
                 zone.classList.remove('has-file');

@@ -30,47 +30,77 @@
         </div>
 
         <nav>
-            <div class="app-nav-section">Perencanaan</div>
+            <div class="app-nav-section">Navigasi Utama</div>
             <ul class="app-shell-navigation">
-                <li>
-                    <a href="{{ route('planning.index') }}"
-                       @if(request()->routeIs('planning.index', 'planning.groups.show')) aria-current="page" @endif
-                       title="Rencana Pembelian">
+                {{-- 1. Pembelian (2-Level Collapsible) --}}
+                <li x-data="{ open: {{ request()->routeIs('planning.*') ? 'true' : 'false' }} }">
+                    <button type="button"
+                            class="app-nav-group-toggle {{ request()->routeIs('planning.*') ? 'is-active-group' : '' }}"
+                            @click="open = !open"
+                            :aria-expanded="open.toString()"
+                            title="Pembelian">
                         <x-ui.icon name="chart" />
-                        <span class="app-nav-label">Rencana Pembelian</span>
-                    </a>
+                        <span class="app-nav-label">Pembelian</span>
+                        <svg class="app-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <ul x-show="open" class="app-nav-submenu" @if(!request()->routeIs('planning.*')) style="display:none;" @endif>
+                        <li>
+                            <a href="{{ route('planning.index') }}"
+                               @if(request()->routeIs('planning.index', 'planning.groups.show', 'planning.items.show')) aria-current="page" @endif
+                               title="Rencana Pembelian">
+                                <span class="app-nav-label">Rencana Pembelian</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('planning.cart.index') }}"
+                               @if(request()->routeIs('planning.cart.*')) aria-current="page" @endif
+                               title="Keranjang Belanja (Cart)">
+                                <span class="app-nav-label">Keranjang Belanja</span>
+                                @if(($activeCartCount ?? 0) > 0)
+                                    <span class="app-nav-badge">{{ $activeCartCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+                    </ul>
                 </li>
-                <li>
-                    <a href="{{ route('planning.cart.index') }}"
-                       @if(request()->routeIs('planning.cart.*')) aria-current="page" @endif
-                       title="Daftar Rencana (Cart)">
-                        <x-ui.icon name="cart" />
-                        <span class="app-nav-label">Daftar Rencana (Cart)</span>
-                        @if(($activeCartCount ?? 0) > 0)
-                            <span class="app-nav-badge">{{ $activeCartCount }}</span>
-                        @endif
-                    </a>
-                </li>
-            </ul>
 
-            <div class="app-nav-section">Katalog &amp; Master</div>
-            <ul class="app-shell-navigation">
-                <li>
-                    <a href="{{ route('items.index') }}"
-                       @if(request()->routeIs('items.*')) aria-current="page" @endif
-                       title="Daftar Item">
+                {{-- 2. Katalog & Produk (2-Level Collapsible) --}}
+                <li x-data="{ open: {{ request()->routeIs('items.*', 'groups.*') ? 'true' : 'false' }} }">
+                    <button type="button"
+                            class="app-nav-group-toggle {{ request()->routeIs('items.*', 'groups.*') ? 'is-active-group' : '' }}"
+                            @click="open = !open"
+                            :aria-expanded="open.toString()"
+                            title="Katalog &amp; Produk">
                         <x-ui.icon name="box" />
-                        <span class="app-nav-label">Daftar Item</span>
-                    </a>
+                        <span class="app-nav-label">Katalog &amp; Produk</span>
+                        <svg class="app-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <ul x-show="open" class="app-nav-submenu" @if(!request()->routeIs('items.*', 'groups.*')) style="display:none;" @endif>
+                        <li>
+                            <a href="{{ route('items.index') }}"
+                               @if(request()->routeIs('items.index', 'items.edit')) aria-current="page" @endif
+                               title="Item &amp; Compatible">
+                                <span class="app-nav-label">Item &amp; Compatible</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('items.ketoko') }}"
+                               @if(request()->routeIs('items.ketoko')) aria-current="page" @endif
+                               title="Katalog Ketoko (Mirror Datasheet)">
+                                <span class="app-nav-label">Katalog Ketoko</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('groups.index') }}"
+                               @if(request()->routeIs('groups.*')) aria-current="page" @endif
+                               title="Master Group">
+                                <span class="app-nav-label">Master Group</span>
+                            </a>
+                        </li>
+                    </ul>
                 </li>
-                <li>
-                    <a href="{{ route('groups.index') }}"
-                       @if(request()->routeIs('groups.*')) aria-current="page" @endif
-                       title="Product Group">
-                        <x-ui.icon name="layers" />
-                        <span class="app-nav-label">Product Group</span>
-                    </a>
-                </li>
+
+                {{-- 3. Master Referensi --}}
                 <li>
                     <a href="{{ route('brands.index') }}"
                        @if(request()->routeIs('brands.*', 'masters.*')) aria-current="page" @endif
@@ -79,18 +109,60 @@
                         <span class="app-nav-label">Master Referensi</span>
                     </a>
                 </li>
-            </ul>
 
-            <div class="app-nav-section">Data &amp; Sistem</div>
-            <ul class="app-shell-navigation">
-                <li>
-                    <a href="{{ route('imports.index') }}"
-                       @if(request()->routeIs('imports.*')) aria-current="page" @endif
-                       title="Impor Data Ketoko">
+                {{-- 4. Impor Data (2-Level Collapsible per Tujuan) --}}
+                @php
+                    $currentImportTab = match ((string) request()->query('tab', 'mutasi')) {
+                        'routine', 'mutasi' => 'mutasi',
+                        'sales' => 'sales',
+                        'master', 'datasheet' => 'datasheet',
+                        'history' => 'history',
+                        default => 'mutasi',
+                    };
+                @endphp
+                <li x-data="{ open: {{ request()->routeIs('imports.*') ? 'true' : 'false' }} }">
+                    <button type="button"
+                            class="app-nav-group-toggle {{ request()->routeIs('imports.*') ? 'is-active-group' : '' }}"
+                            @click="open = !open"
+                            :aria-expanded="open.toString()"
+                            title="Impor Data Ketoko">
                         <x-ui.icon name="upload" />
                         <span class="app-nav-label">Impor Data</span>
-                    </a>
+                        <svg class="app-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <ul x-show="open" class="app-nav-submenu" @if(!request()->routeIs('imports.*')) style="display:none;" @endif>
+                        <li>
+                            <a href="{{ route('imports.index', ['tab' => 'mutasi']) }}"
+                               @if(request()->routeIs('imports.*') && $currentImportTab === 'mutasi') aria-current="page" @endif
+                               title="Impor Stok Mutasi (.csv)">
+                                <span class="app-nav-label">Stok Mutasi</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('imports.index', ['tab' => 'sales']) }}"
+                               @if(request()->routeIs('imports.*') && $currentImportTab === 'sales') aria-current="page" @endif
+                               title="Impor Penjualan Cabang (.csv)">
+                                <span class="app-nav-label">Penjualan Cabang</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('imports.index', ['tab' => 'datasheet']) }}"
+                               @if(request()->routeIs('imports.*') && $currentImportTab === 'datasheet') aria-current="page" @endif
+                               title="Impor Datasheet Item (.xlsx)">
+                                <span class="app-nav-label">Datasheet Item</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('imports.index', ['tab' => 'history']) }}"
+                               @if(request()->routeIs('imports.*') && $currentImportTab === 'history') aria-current="page" @endif
+                               title="Semua Riwayat &amp; Backup File">
+                                <span class="app-nav-label">Riwayat &amp; Backup</span>
+                            </a>
+                        </li>
+                    </ul>
                 </li>
+
+                {{-- 5. Pengaturan --}}
                 <li>
                     <a href="{{ route('settings.index') }}"
                        @if(request()->routeIs('settings.*')) aria-current="page" @endif
@@ -183,9 +255,23 @@
                 </div>
             @endif
             @if($errors->any())
-                <div class="ui-notice ui-notice--warn mb-4">
+                <div data-ui-flash-toast data-toast-icon="error" data-toast-title="Gagal Memproses" data-toast-text="{{ $errors->first() }}" class="sr-only">
+                    {{ $errors->first() }}
+                </div>
+                <div class="ui-notice ui-notice--danger mb-4" role="alert">
                     <x-ui.icon name="alert" class="w-4 h-4 mt-0.5 shrink-0" />
-                    <span>{{ $errors->first() }}</span>
+                    <div class="space-y-1">
+                        <div class="font-semibold">Proses gagal — periksa detail berikut:</div>
+                        @if($errors->count() === 1)
+                            <div>{{ $errors->first() }}</div>
+                        @else
+                            <ul class="list-disc pl-4 space-y-0.5">
+                                @foreach($errors->all() as $err)
+                                    <li>{{ $err }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
                 </div>
             @endif
 

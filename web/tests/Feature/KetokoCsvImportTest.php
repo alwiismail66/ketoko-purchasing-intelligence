@@ -28,19 +28,22 @@ class KetokoCsvImportTest extends TestCase
     {
         $this->get('/imports')
             ->assertOk()
-            ->assertSee('Impor Data Ketoko (1 Arah)')
-            ->assertSee('Proteksi 2 Lapis')
-            ->assertSee('Impor Rutin');
+            ->assertSee('Impor Stok Mutasi')
+            ->assertSee('Upload Laporan Mutasi Item (.csv)');
 
-        $this->get('/imports?tab=master')
+        $this->get('/imports?tab=sales')
             ->assertOk()
-            ->assertSee('Laporan Daftar Item Lengkap')
-            ->assertSee('Laporan Pembelian Per Item')
-            ->assertSee('Laporan Daftar Supplier');
+            ->assertSee('Impor Penjualan Cabang')
+            ->assertSee('Upload Penjualan Per Item');
+
+        $this->get('/imports?tab=datasheet')
+            ->assertOk()
+            ->assertSee('Impor Datasheet Item Ketoko')
+            ->assertSee('Upload Datasheet Item Ketoko (.xlsx)');
 
         $this->get('/imports?tab=history')
             ->assertOk()
-            ->assertSee('Riwayat Batch');
+            ->assertSee('Riwayat & Backup Impor');
     }
 
     public function test_mutasi_import_updates_layer_1_preserves_layer_2_and_flags_missing_items(): void

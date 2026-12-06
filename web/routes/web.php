@@ -32,6 +32,7 @@ Route::prefix('imports')->name('imports.')->group(function () {
     Route::post('/mutasi', [ImportController::class, 'storeMutasi'])->name('mutasi');
     Route::post('/local-mutasi', [ImportController::class, 'importLocalMutasi'])->name('local-mutasi');
     Route::post('/sales', [ImportController::class, 'storeSales'])->name('sales');
+    Route::post('/datasheet', [ImportController::class, 'storeDatasheet'])->name('datasheet');
     Route::get('/batches/{batch}/download', [ImportController::class, 'downloadBatch'])->name('batches.download');
     Route::post('/batches/{batch}/rollback', [ImportController::class, 'rollbackBatch'])->name('batches.rollback');
 });
@@ -39,6 +40,7 @@ Route::prefix('imports')->name('imports.')->group(function () {
 // Slice 3 + Batch 3: Master Item, Penamaan v0.8, Compatible, Non-Group Planning & Supplier
 Route::prefix('items')->name('items.')->group(function () {
     Route::get('/', [ItemController::class, 'index'])->name('index');
+    Route::get('/ketoko', [ItemController::class, 'ketokoCatalog'])->name('ketoko');
     Route::get('/{item}/edit', [ItemController::class, 'edit'])->name('edit');
     Route::put('/{item}', [ItemController::class, 'update'])->name('update');
     Route::put('/{item}/planning-config', [ItemController::class, 'updatePlanningConfig'])->name('planning.update');

@@ -28,6 +28,165 @@ use Illuminate\View\View;
 
 class ItemController extends Controller
 {
+    public function ketokoCatalog(Request $request): View
+    {
+        $q = trim((string) $request->input('q', ''));
+        $branchId = (string) $request->input('branch_id', '');
+        $jenis = trim((string) $request->input('jenis', ''));
+        $merek = trim((string) $request->input('merek', ''));
+        $rak = trim((string) $request->input('rak', ''));
+        $itemType = trim((string) $request->input('item_type', ''));
+        $quality = (string) $request->input('quality', 'all');
+        $sort = (string) $request->input('sort', 'ketoko_code');
+        $dir = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $perPage = UiPagination::perPage($request, 25);
+
+        $branches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
+        $selectedBranchId = ctype_digit($branchId) ? (int) $branchId : null;
+
+        $latestStockBatch = KetokoImportBatch::query()
+            ->where('import_type', 'mutasi_stock')
+            ->where('status', 'completed')
+            ->latest('imported_at')
+            ->latest('id')
+            ->first();
+
+        $latestDatasheetBatch = KetokoImportBatch::query()
+            ->where('import_type', 'datasheet_master')
+            ->where('status', 'completed')
+            ->latest('imported_at')
+            ->latest('id')
+            ->first();
+
+        $query = KetokoItem::query()
+            ->with([
+                'enrichment.category.parent',
+                'enrichment.brand',
+                'enrichment.gradeRef',
+                'enrichment.group',
+                'compatibilities.deviceModel',
+            ])
+            ->select('ketoko_items.*');
+
+        if ($latestStockBatch) {
+            $stockSub = KetokoStockSnapshot::query()
+                ->selectRaw('COALESCE(SUM(stock_qty), 0)')
+                ->whereColumn('ketoko_stock_snapshots.item_id', 'ketoko_items.id')
+                ->where('ketoko_stock_snapshots.batch_id', $latestStockBatch->id);
+            $valSub = KetokoStockSnapshot::query()
+                ->selectRaw('COALESCE(SUM(stock_value), 0)')
+                ->whereColumn('ketoko_stock_snapshots.item_id', 'ketoko_items.id')
+                ->where('ketoko_stock_snapshots.batch_id', $latestStockBatch->id);
+
+            if ($selectedBranchId !== null) {
+                $stockSub->where('ketoko_stock_snapshots.branch_id', $selectedBranchId);
+                $valSub->where('ketoko_stock_snapshots.branch_id', $selectedBranchId);
+            }
+
+            $query->selectSub($stockSub, 'stock_total');
+            $query->selectSub($valSub, 'stock_value_total');
+        } else {
+            $query->selectRaw('0 as stock_total, 0 as stock_value_total');
+        }
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('ketoko_code', 'like', "%{$q}%")
+                    ->orWhere('barcode', 'like', "%{$q}%")
+                    ->orWhere('sku', 'like', "%{$q}%")
+                    ->orWhere('name', 'like', "%{$q}%")
+                    ->orWhere('rack', 'like', "%{$q}%")
+                    ->orWhere('description', 'like', "%{$q}%")
+                    ->orWhere('ketoko_category', 'like', "%{$q}%")
+                    ->orWhere('ketoko_brand', 'like', "%{$q}%")
+                    ->orWhereHas('enrichment', function ($e) use ($q) {
+                        $e->where('display_name', 'like', "%{$q}%")
+                            ->orWhere('full_name', 'like', "%{$q}%");
+                    })
+                    ->orWhereHas('compatibilities', function ($c) use ($q) {
+                        $c->where('claim_status', '!=', 'incompatible')
+                            ->whereHas('deviceModel', fn ($dm) => $dm->where('name', 'like', "%{$q}%"));
+                    });
+            });
+        }
+
+        if ($jenis !== '') {
+            $query->where('ketoko_category', $jenis);
+        }
+        if ($merek !== '') {
+            $query->where('ketoko_brand', $merek);
+        }
+        if ($rak !== '') {
+            $query->where('rack', 'like', "%{$rak}%");
+        }
+        if ($itemType !== '') {
+            $query->where('item_type', $itemType);
+        }
+
+        if ($quality === 'synced') {
+            $query->whereNotNull('last_datasheet_synced_at');
+        } elseif ($quality === 'no_rack') {
+            $query->where(fn ($sub) => $sub->whereNull('rack')->orWhere('rack', ''));
+        } elseif ($quality === 'no_description') {
+            $query->where(fn ($sub) => $sub->whereNull('description')->orWhere('description', ''));
+        } elseif ($quality === 'no_sell_price') {
+            $query->where(fn ($sub) => $sub->whereNull('sell_price')->orWhere('sell_price', '<=', 0));
+        } elseif ($quality === 'no_sku') {
+            $query->where(fn ($sub) => $sub->whereNull('sku')->orWhere('sku', ''));
+        }
+
+        $allowedSorts = ['ketoko_code', 'name', 'ketoko_category', 'ketoko_brand', 'rack', 'cost_price', 'sell_price', 'stock_total', 'description'];
+        if (! in_array($sort, $allowedSorts, true)) {
+            $sort = 'ketoko_code';
+        }
+        $query->orderBy($sort, $dir)->orderBy('id');
+
+        $items = $query->paginate($perPage)->withQueryString();
+
+        $totalCount = KetokoItem::query()->count();
+        $syncedCount = KetokoItem::query()->whereNotNull('last_datasheet_synced_at')->count();
+        $noRackCount = KetokoItem::query()->where(fn ($sub) => $sub->whereNull('rack')->orWhere('rack', ''))->count();
+        $noDescCount = KetokoItem::query()->where(fn ($sub) => $sub->whereNull('description')->orWhere('description', ''))->count();
+
+        $jenisOptions = KetokoItem::query()->whereNotNull('ketoko_category')->where('ketoko_category', '!=', '')->distinct()->orderBy('ketoko_category')->pluck('ketoko_category');
+        $merekOptions = KetokoItem::query()->whereNotNull('ketoko_brand')->where('ketoko_brand', '!=', '')->distinct()->orderBy('ketoko_brand')->pluck('ketoko_brand');
+        $itemTypeOptions = KetokoItem::query()->whereNotNull('item_type')->where('item_type', '!=', '')->distinct()->orderBy('item_type')->pluck('item_type');
+
+        $activeCartCount = PlanningCartItem::query()
+            ->where('status', 'active')
+            ->whereHas('session', fn ($sub) => $sub->where('status', 'active'))
+            ->count();
+
+        return view('items.ketoko', [
+            'items' => $items,
+            'branches' => $branches,
+            'filters' => [
+                'q' => $q,
+                'branch_id' => $branchId,
+                'jenis' => $jenis,
+                'merek' => $merek,
+                'rak' => $rak,
+                'item_type' => $itemType,
+                'quality' => $quality,
+                'sort' => $sort,
+                'dir' => $dir,
+            ],
+            'perPage' => $perPage,
+            'summary' => [
+                'total' => $totalCount,
+                'synced' => $syncedCount,
+                'no_rack' => $noRackCount,
+                'no_desc' => $noDescCount,
+            ],
+            'jenisOptions' => $jenisOptions,
+            'merekOptions' => $merekOptions,
+            'itemTypeOptions' => $itemTypeOptions,
+            'latestStockBatch' => $latestStockBatch,
+            'latestDatasheetBatch' => $latestDatasheetBatch,
+            'activeCartCount' => $activeCartCount,
+        ]);
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

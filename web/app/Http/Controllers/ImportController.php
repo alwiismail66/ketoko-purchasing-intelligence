@@ -24,9 +24,20 @@ class ImportController extends Controller
 
     public function index(Request $request): View
     {
-        $tab = (string) $request->input('tab', 'routine');
-        if (! in_array($tab, ['routine', 'master', 'history'], true)) {
-            $tab = 'routine';
+        $rawTab = (string) $request->input('tab', 'mutasi');
+        $tab = match ($rawTab) {
+            'routine', 'mutasi' => 'mutasi',
+            'sales' => 'sales',
+            'master', 'datasheet' => 'datasheet',
+            'history' => 'history',
+            default => 'mutasi',
+        };
+        $subView = (string) $request->input('view', 'upload');
+        if (! in_array($subView, ['upload', 'history'], true)) {
+            $subView = 'upload';
+        }
+        if ($tab === 'history') {
+            $subView = 'history';
         }
 
         $branches = Branch::query()->where('is_active', true)->orderBy('sort_order')->get();
@@ -82,7 +93,16 @@ class ImportController extends Controller
             ->latest('imported_at')
             ->latest('id');
 
-        if ($historyFilters['import_type'] !== 'all') {
+        $forcedType = match ($tab) {
+            'mutasi' => 'mutasi_stock',
+            'sales' => 'sales_branch',
+            'datasheet' => 'datasheet_master',
+            default => null,
+        };
+
+        if ($forcedType !== null) {
+            $batchesQuery->where('import_type', $forcedType);
+        } elseif ($historyFilters['import_type'] !== 'all') {
             $batchesQuery->where('import_type', $historyFilters['import_type']);
         }
         if ($historyFilters['status'] !== 'all') {
@@ -109,6 +129,14 @@ class ImportController extends Controller
         $totalArchivedBatches = KetokoImportBatch::query()->whereNotNull('archive_path')->count();
         $totalBatchesCount = KetokoImportBatch::query()->count();
 
+        $latestDatasheetBatch = KetokoImportBatch::query()
+            ->where('import_type', 'datasheet_master')
+            ->where('status', 'completed')
+            ->latest('imported_at')
+            ->latest('id')
+            ->first();
+        $syncedDatasheetCount = KetokoItem::query()->whereNotNull('last_datasheet_synced_at')->count();
+
         $localMutasiCandidates = $this->findLocalMutasiFiles();
 
         $activeCartCount = PlanningCartItem::query()
@@ -122,6 +150,7 @@ class ImportController extends Controller
 
         return view('imports.index', [
             'tab' => $tab,
+            'subView' => $subView,
             'branches' => $branches,
             'latestStockBatch' => $latestStockBatch,
             'salesFreshnessByBranch' => $salesFreshnessByBranch,
@@ -133,6 +162,8 @@ class ImportController extends Controller
             'missingReviewCount' => $missingReviewCount,
             'totalArchivedBatches' => $totalArchivedBatches,
             'totalBatchesCount' => $totalBatchesCount,
+            'latestDatasheetBatch' => $latestDatasheetBatch,
+            'syncedDatasheetCount' => $syncedDatasheetCount,
             'localMutasiCandidates' => $localMutasiCandidates,
             'defaultPeriodStart' => Carbon::now()->subDays(29)->toDateString(),
             'defaultPeriodEnd' => Carbon::now()->toDateString(),
@@ -283,13 +314,71 @@ class ImportController extends Controller
         }
     }
 
+    public function storeDatasheet(Request $request): RedirectResponse
+    {
+        $maxUpload = ini_get('upload_max_filesize') ?: '2M';
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'datasheet_file' => ['required', 'file', 'extensions:xlsx,xls,csv,txt', 'max:51200'],
+            'notes' => ['nullable', 'string', 'max:250'],
+            'force_duplicate' => ['nullable', 'boolean'],
+        ], [
+            'datasheet_file.required' => 'Pilih file Datasheet (.xlsx) terlebih dahulu sebelum mengunggah.',
+            'datasheet_file.uploaded' => "File gagal diunggah ke server. Kemungkinan ukuran file melebihi batas PHP server saat ini ({$maxUpload}).",
+            'datasheet_file.extensions' => 'Format file tidak didukung. Gunakan file ekspor /datasheet Ketoko (.xlsx, .xls, atau .csv).',
+            'datasheet_file.max' => 'Ukuran file melebihi batas maksimal 50 MB.',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->route('imports.index', ['tab' => 'datasheet'])
+                ->withErrors($validator)
+                ->withInput($request->except('datasheet_file'));
+        }
+
+        $validated = $validator->validated();
+
+        try {
+            $file = $validated['datasheet_file'];
+            $result = $this->importer->importDatasheetExcel(
+                $file->getRealPath(),
+                $file->getClientOriginalName(),
+                $validated['notes'] ?? null,
+                [
+                    'force_duplicate' => $request->boolean('force_duplicate'),
+                ]
+            );
+
+            return redirect()->route('imports.index', ['tab' => 'datasheet'])->with('success', sprintf(
+                'Impor Datasheet Ketoko selesai (arsip terkompresi aman): %d SKU diproses (%d diperbarui, %d baru). Layer 2 lokal tetap utuh.',
+                $result['total_items'],
+                $result['updated_items'],
+                $result['new_items']
+            ));
+        } catch (ImportGuardException $e) {
+            return redirect()->route('imports.index', ['tab' => 'datasheet'])
+                ->withInput($request->except('datasheet_file'))
+                ->with('import_guard', [
+                    'form' => 'datasheet',
+                    'code' => $e->guardCode,
+                    'message' => $e->getMessage(),
+                ])
+                ->withErrors(['datasheet_file' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            return redirect()->route('imports.index', ['tab' => 'datasheet'])
+                ->withErrors(['datasheet_file' => 'Gagal impor Datasheet Ketoko: '.$e->getMessage()]);
+        }
+    }
+
     public function downloadBatch(KetokoImportBatch $batch): Response|RedirectResponse
     {
         try {
             $file = $this->importer->readArchivedCsv($batch);
+            $ext = strtolower(pathinfo((string) $file['filename'], PATHINFO_EXTENSION));
+            $contentType = $ext === 'xlsx'
+                ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                : 'text/csv; charset=UTF-8';
 
             return response($file['content'], 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Type' => $contentType,
                 'Content-Disposition' => 'attachment; filename="'.addslashes($file['filename']).'"',
             ]);
         } catch (Throwable $e) {
