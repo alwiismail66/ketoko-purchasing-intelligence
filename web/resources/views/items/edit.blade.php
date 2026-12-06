@@ -275,6 +275,58 @@
                     </div>
                 </div>
 
+                @php
+                    $hasKetokoDraft = filled(old('draft_ketoko_name', $e?->draft_ketoko_name))
+                        || filled(old('draft_ketoko_barcode', $e?->draft_ketoko_barcode))
+                        || filled(old('draft_ketoko_category', $e?->draft_ketoko_category))
+                        || filled(old('draft_ketoko_brand', $e?->draft_ketoko_brand))
+                        || old('draft_ketoko_cost_price', $e?->draft_ketoko_cost_price) !== null
+                        || old('draft_ketoko_sell_price', $e?->draft_ketoko_sell_price) !== null;
+                @endphp
+                <div x-data="{ openKetokoOverride: {{ $hasKetokoDraft ? 'true' : 'false' }} }" class="pt-3 border-t border-dashed border-[var(--ui-border)] space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" @click="openKetokoOverride = !openKetokoOverride" class="text-xs font-bold text-[var(--brand-primary)] hover:underline cursor-pointer">
+                                <span x-text="openKetokoOverride ? '− Tutup Usulan Edit Kolom Default Ketoko' : '+ Usulkan Perubahan Kolom Default Ketoko (Nama, Jenis, Merek, Barcode, Harga)'"></span>
+                            </button>
+                            <x-ui.info-help
+                                id="help-ketoko-override"
+                                title="Usulan Perubahan Kolom Default Ketoko"
+                                description="Kosongkan field jika tidak ingin mengubah nilai Ketoko saat ini. Nilai yang diisi di sini disimpan di Layer 2 dan masuk ke halaman Draf Perbaikan Ketoko untuk diekspor ke /datasheet (14 kolom). KodeItem, TipeItem, dan Satuan sengaja dikunci demi keamanan transaksi." />
+                        </div>
+                        <span class="ui-sub-meta">Terkunci: Kode <code>{{ $item->ketoko_code }}</code> · Tipe <code>{{ $item->item_type ?: 'INV' }}</code> · Satuan <code>{{ $item->unit ?: 'PCS' }}</code></span>
+                    </div>
+
+                    <div x-show="openKetokoOverride" x-transition class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3.5 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-subtle)]" style="display:none;">
+                        <div class="sm:col-span-2 lg:col-span-2">
+                            <label for="dk-name" class="ui-field-label">Usulan NamaItem Ketoko</label>
+                            <input id="dk-name" type="text" name="draft_ketoko_name" value="{{ old('draft_ketoko_name', $e?->draft_ketoko_name) }}" maxlength="255" class="ui-control" placeholder="Saat ini: {{ $item->name }}">
+                        </div>
+                        <div>
+                            <label for="dk-barcode" class="ui-field-label">Usulan Barcode</label>
+                            <input id="dk-barcode" type="text" name="draft_ketoko_barcode" value="{{ old('draft_ketoko_barcode', $e?->draft_ketoko_barcode) }}" maxlength="80" class="ui-control font-mono" placeholder="Saat ini: {{ $item->barcode ?: '—' }}">
+                        </div>
+                        <div>
+                            <label for="dk-category" class="ui-field-label">Usulan Jenis (Kategori Ketoko)</label>
+                            <input id="dk-category" type="text" name="draft_ketoko_category" value="{{ old('draft_ketoko_category', $e?->draft_ketoko_category) }}" maxlength="120" class="ui-control" placeholder="Saat ini: {{ $item->ketoko_category ?: '—' }}">
+                        </div>
+                        <div>
+                            <label for="dk-brand" class="ui-field-label">Usulan Merek Ketoko</label>
+                            <input id="dk-brand" type="text" name="draft_ketoko_brand" value="{{ old('draft_ketoko_brand', $e?->draft_ketoko_brand) }}" maxlength="120" class="ui-control" placeholder="Saat ini: {{ $item->ketoko_brand ?: '—' }}">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="dk-cost" class="ui-field-label">Usulan Harga Pokok</label>
+                                <input id="dk-cost" type="number" step="0.01" min="0" name="draft_ketoko_cost_price" value="{{ old('draft_ketoko_cost_price', $e?->draft_ketoko_cost_price !== null ? (float) $e->draft_ketoko_cost_price : '') }}" class="ui-control tabular-nums" placeholder="{{ $item->cost_price !== null ? number_format((float) $item->cost_price, 0, ',', '.') : '0' }}">
+                            </div>
+                            <div>
+                                <label for="dk-sell" class="ui-field-label">Usulan Harga Jual</label>
+                                <input id="dk-sell" type="number" step="0.01" min="0" name="draft_ketoko_sell_price" value="{{ old('draft_ketoko_sell_price', $e?->draft_ketoko_sell_price !== null ? (float) $e->draft_ketoko_sell_price : '') }}" class="ui-control tabular-nums" placeholder="{{ $item->sell_price !== null ? number_format((float) $item->sell_price, 0, ',', '.') : '0' }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--ui-border)]">
                     <x-ui.button type="submit" variant="solid" tone="primary" icon="check">Simpan Identitas &amp; Penamaan</x-ui.button>
                     <x-ui.button :href="route('items.index')" variant="outline" tone="neutral" data-ui-form-leave>Kembali</x-ui.button>
@@ -297,26 +349,22 @@
 
             <form method="POST" action="{{ route('items.compatibilities.store', $item) }}" class="pb-4 border-b border-dashed border-[var(--ui-border)] space-y-3">
                 @csrf
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-                    <div>
-                        <label for="compat-device-brand-filter" class="ui-field-label">Filter Device Brand</label>
-                        <select id="compat-device-brand-filter" data-tom-select="compact" onchange="filterCompatModels()">
-                            <option value="">Semua Device Brand</option>
-                            @foreach($deviceBrands as $db)
-                                <option value="{{ $db->id }}">{{ $db->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="lg:col-span-2">
-                        <label for="compat-device-model-select" class="ui-field-label">Device Model (Bisa Pilih Banyak) *</label>
-                        <select name="device_model_ids[]" id="compat-device-model-select" multiple required data-tom-select data-placeholder="Cari &amp; pilih beberapa Model HP sekaligus...">
-                            @foreach($deviceModels as $dm)
-                                <option value="{{ $dm->id }}" data-brand-id="{{ $dm->brand_id ?? '' }}">
-                                    {{ $dm->brand_display_name }} — {{ $dm->name }}{{ $dm->model_code ? ' (' . $dm->model_code . ')' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+                @php
+                    $compatChipOptions = $deviceModels->mapWithKeys(fn ($dm) => [
+                        $dm->id => trim($dm->brand_display_name . ' — ' . $dm->name . ($dm->model_code ? ' (' . $dm->model_code . ')' : '')),
+                    ])->all();
+                @endphp
+                <x-ui.chip-select
+                    id="compat-model-chips"
+                    name="device_model_ids[]"
+                    label="Pilih Model HP Compatible (Multi-Select Chip) *"
+                    :options="$compatChipOptions"
+                    placeholder="Ketik merek, nama model, atau kode (mis. SM-A256, Y20)..."
+                    help-title="Multi-Select Compatible"
+                    help-description="Pilih beberapa Model HP sekaligus lalu simpan dalam satu klik. Model yang dipilih akan tampil sebagai chip di dalam kotak ini."
+                    empty-text="Model HP tidak ditemukan. Gunakan tombol + Tambah / Bulk Model HP di kanan atas." />
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                     <div>
                         <label for="compat-status" class="ui-field-label">Status Klaim Fitment *</label>
                         <select id="compat-status" name="claim_status" required data-tom-select="compact">
@@ -326,13 +374,13 @@
                             <option value="incompatible">Diketahui Tidak Kompatibel</option>
                         </select>
                     </div>
-                </div>
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="flex-1 min-w-[220px]">
+                    <div>
                         <label for="compat-evidence" class="ui-field-label">Sumber Bukti (Opsional)</label>
                         <input id="compat-evidence" type="text" name="evidence_source" class="ui-control" placeholder="Mis. Uji pasang teknisi">
                     </div>
-                    <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="plus">Simpan Compatible Terpilih</x-ui.button>
+                    <div>
+                        <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="plus" class="w-full justify-center">Simpan Compatible Terpilih</x-ui.button>
+                    </div>
                 </div>
             </form>
 

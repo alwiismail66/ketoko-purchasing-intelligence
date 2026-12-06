@@ -509,6 +509,12 @@ class ItemController extends Controller
             'is_purchasable' => ['nullable', 'boolean'],
             'lifecycle_status' => ['required', 'in:active,phase_out,discontinued'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'draft_ketoko_name' => ['nullable', 'string', 'max:255'],
+            'draft_ketoko_barcode' => ['nullable', 'string', 'max:80'],
+            'draft_ketoko_category' => ['nullable', 'string', 'max:120'],
+            'draft_ketoko_brand' => ['nullable', 'string', 'max:120'],
+            'draft_ketoko_cost_price' => ['nullable', 'numeric', 'min:0'],
+            'draft_ketoko_sell_price' => ['nullable', 'numeric', 'min:0'],
             'branch_racks' => ['nullable', 'array'],
             'branch_racks.*' => ['nullable', 'string', 'max:60'],
         ]);
@@ -594,6 +600,12 @@ class ItemController extends Controller
                 'is_purchasable' => $request->boolean('is_purchasable'),
                 'lifecycle_status' => $validated['lifecycle_status'],
                 'notes' => $validated['notes'] ?? null,
+                'draft_ketoko_name' => isset($validated['draft_ketoko_name']) && trim((string) $validated['draft_ketoko_name']) !== '' ? trim((string) $validated['draft_ketoko_name']) : null,
+                'draft_ketoko_barcode' => isset($validated['draft_ketoko_barcode']) && trim((string) $validated['draft_ketoko_barcode']) !== '' ? trim((string) $validated['draft_ketoko_barcode']) : null,
+                'draft_ketoko_category' => isset($validated['draft_ketoko_category']) && trim((string) $validated['draft_ketoko_category']) !== '' ? trim((string) $validated['draft_ketoko_category']) : null,
+                'draft_ketoko_brand' => isset($validated['draft_ketoko_brand']) && trim((string) $validated['draft_ketoko_brand']) !== '' ? trim((string) $validated['draft_ketoko_brand']) : null,
+                'draft_ketoko_cost_price' => array_key_exists('draft_ketoko_cost_price', $validated) && $validated['draft_ketoko_cost_price'] !== null && $validated['draft_ketoko_cost_price'] !== '' ? (float) $validated['draft_ketoko_cost_price'] : null,
+                'draft_ketoko_sell_price' => array_key_exists('draft_ketoko_sell_price', $validated) && $validated['draft_ketoko_sell_price'] !== null && $validated['draft_ketoko_sell_price'] !== '' ? (float) $validated['draft_ketoko_sell_price'] : null,
             ]
         );
 
@@ -773,7 +785,7 @@ class ItemController extends Controller
     {
         $q = trim((string) $request->input('q', ''));
         $fieldFilter = (string) $request->input('field', 'all');
-        if (! in_array($fieldFilter, ['all', 'sku', 'rack', 'description'], true)) {
+        if (! in_array($fieldFilter, ['all', 'sku', 'rack', 'description', 'master', 'price'], true)) {
             $fieldFilter = 'all';
         }
         $perPage = (int) $request->input('per_page', 25);
@@ -784,7 +796,16 @@ class ItemController extends Controller
         // Only inspect SKUs that actually have Layer 2 data (fast even with 15,000+ SKUs)
         $candidates = KetokoItem::query()
             ->where(function ($sub) {
-                $sub->whereHas('enrichment', fn ($e) => $e->whereNotNull('product_group_id')->orWhereNotNull('product_code'))
+                $sub->whereHas('enrichment', function ($e) {
+                    $e->whereNotNull('product_group_id')
+                        ->orWhereNotNull('product_code')
+                        ->orWhereNotNull('draft_ketoko_name')
+                        ->orWhereNotNull('draft_ketoko_barcode')
+                        ->orWhereNotNull('draft_ketoko_category')
+                        ->orWhereNotNull('draft_ketoko_brand')
+                        ->orWhereNotNull('draft_ketoko_cost_price')
+                        ->orWhereNotNull('draft_ketoko_sell_price');
+                })
                     ->orWhereHas('branchRacks')
                     ->orWhereHas('compatibilities', fn ($c) => $c->where('claim_status', 'verified'));
             })
@@ -814,11 +835,16 @@ class ItemController extends Controller
             'sku' => $allDiffs->filter(fn ($d) => in_array('sku', $d['changed_fields'], true))->count(),
             'rack' => $allDiffs->filter(fn ($d) => in_array('rack', $d['changed_fields'], true))->count(),
             'description' => $allDiffs->filter(fn ($d) => in_array('description', $d['changed_fields'], true))->count(),
+            'master' => $allDiffs->filter(fn ($d) => count(array_intersect(['name', 'barcode', 'category', 'brand'], $d['changed_fields'])) > 0)->count(),
+            'price' => $allDiffs->filter(fn ($d) => $d['has_price_change'])->count(),
         ];
 
-        $filtered = $fieldFilter === 'all'
-            ? $allDiffs
-            : $allDiffs->filter(fn ($d) => in_array($fieldFilter, $d['changed_fields'], true))->values();
+        $filtered = match ($fieldFilter) {
+            'all' => $allDiffs,
+            'master' => $allDiffs->filter(fn ($d) => count(array_intersect(['name', 'barcode', 'category', 'brand'], $d['changed_fields'])) > 0)->values(),
+            'price' => $allDiffs->filter(fn ($d) => $d['has_price_change'])->values(),
+            default => $allDiffs->filter(fn ($d) => in_array($fieldFilter, $d['changed_fields'], true))->values(),
+        };
 
         $page = max(1, (int) $request->input('page', 1));
         $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
@@ -860,7 +886,16 @@ class ItemController extends Controller
             $query->whereIn('id', $selectedIds);
         } else {
             $query->where(function ($sub) {
-                $sub->whereHas('enrichment', fn ($e) => $e->whereNotNull('product_group_id')->orWhereNotNull('product_code'))
+                $sub->whereHas('enrichment', function ($e) {
+                    $e->whereNotNull('product_group_id')
+                        ->orWhereNotNull('product_code')
+                        ->orWhereNotNull('draft_ketoko_name')
+                        ->orWhereNotNull('draft_ketoko_barcode')
+                        ->orWhereNotNull('draft_ketoko_category')
+                        ->orWhereNotNull('draft_ketoko_brand')
+                        ->orWhereNotNull('draft_ketoko_cost_price')
+                        ->orWhereNotNull('draft_ketoko_sell_price');
+                })
                     ->orWhereHas('branchRacks')
                     ->orWhereHas('compatibilities', fn ($c) => $c->where('claim_status', 'verified'));
             });

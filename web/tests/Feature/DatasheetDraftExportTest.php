@@ -191,4 +191,60 @@ class DatasheetDraftExportTest extends TestCase
         $compatRes->assertRedirect(route('items.edit', ['item' => $item, 'tab' => 'compatible']));
         $this->assertSame(3, ItemCompatibility::query()->where('item_id', $item->id)->where('claim_status', 'verified')->count());
     }
+
+    public function test_ketoko_default_column_overrides_appear_in_drafts_and_export_without_mutating_layer1(): void
+    {
+        $item = KetokoItem::query()->create([
+            'ketoko_code' => '030001',
+            'barcode' => '8990001',
+            'name' => 'LCD LAMA',
+            'ketoko_category' => 'LCD',
+            'ketoko_brand' => 'GENERIC',
+            'cost_price' => 50000,
+            'sell_price' => 75000,
+            'sync_status' => 'active',
+        ]);
+
+        $this->put(route('items.update', $item), [
+            'brand_state' => 'unbranded',
+            'lifecycle_status' => 'active',
+            'is_purchasable' => '1',
+            'draft_ketoko_name' => 'LCD BARU RAPI',
+            'draft_ketoko_barcode' => '8999999',
+            'draft_ketoko_category' => 'LCD FULLSET',
+            'draft_ketoko_brand' => 'OGS',
+            'draft_ketoko_cost_price' => 55000,
+            'draft_ketoko_sell_price' => 85000,
+        ])->assertRedirect();
+
+        // Layer 1 remains untouched
+        $item->refresh();
+        $this->assertSame('LCD LAMA', $item->name);
+        $this->assertSame(75000.0, (float) $item->sell_price);
+
+        // Drafts page shows Master + Perubahan Harga badge
+        $draftPage = $this->get(route('items.ketoko.drafts', ['field' => 'price']));
+        $draftPage->assertOk();
+        $draftPage->assertSee('LCD BARU RAPI');
+        $draftPage->assertSee('Perubahan Harga');
+
+        // Export contains overridden values
+        $exportRes = $this->post(route('items.ketoko.drafts.export'), ['item_ids' => [$item->id]]);
+        $exportRes->assertOk();
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'ketoko_ovr_').'.xlsx';
+        file_put_contents($tmpFile, $exportRes->getContent());
+        try {
+            $rows = IOFactory::load($tmpFile)->getActiveSheet()->toArray(null, false, false, false);
+            $this->assertSame('030001', (string) $rows[1][0]);
+            $this->assertSame('8999999', (string) $rows[1][1]);
+            $this->assertSame('LCD BARU RAPI', (string) $rows[1][3]);
+            $this->assertSame('LCD FULLSET', (string) $rows[1][4]);
+            $this->assertSame('OGS', (string) $rows[1][5]);
+            $this->assertEquals(55000, (float) $rows[1][9]);
+            $this->assertEquals(85000, (float) $rows[1][10]);
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
 }

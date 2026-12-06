@@ -46,6 +46,8 @@
                         <option value="rack" @selected($filters['field'] === 'rack')>Perubahan Rak / Group ({{ $counts['rack'] }})</option>
                         <option value="description" @selected($filters['field'] === 'description')>Perubahan Keterangan / COMP ({{ $counts['description'] }})</option>
                         <option value="sku" @selected($filters['field'] === 'sku')>Perubahan SKU ({{ $counts['sku'] }})</option>
+                        <option value="master" @selected($filters['field'] === 'master')>Master Ketoko: Nama / Barcode / Jenis / Merek ({{ $counts['master'] }})</option>
+                        <option value="price" @selected($filters['field'] === 'price')>Perubahan Harga Pokok / Jual ({{ $counts['price'] }})</option>
                     </select>
                 </div>
             </div>
@@ -94,6 +96,7 @@
                         <th>SKU (Sebelum → Sesudah)</th>
                         <th>Rak (Sebelum → Sesudah)</th>
                         <th>Keterangan / COMP (Sebelum → Sesudah)</th>
+                        <th>Master &amp; Harga (Sebelum → Sesudah)</th>
                         <th class="text-right">Aksi</th>
                     </tr>
                 </thead>
@@ -118,6 +121,12 @@
                                     @endif
                                     @if(in_array('sku', $d['changed_fields'], true))
                                         <span class="ui-chip ui-chip--warn">SKU</span>
+                                    @endif
+                                    @if(count(array_intersect(['name', 'barcode', 'category', 'brand'], $d['changed_fields'])) > 0)
+                                        <span class="ui-chip ui-chip--neutral">Master</span>
+                                    @endif
+                                    @if($d['has_price_change'])
+                                        <span class="ui-chip ui-chip--danger">Perubahan Harga</span>
                                     @endif
                                 </div>
                             </td>
@@ -145,6 +154,26 @@
                                     <span class="text-[var(--ui-muted)] whitespace-pre-line">{{ $d['current_description'] !== '' ? $d['current_description'] : '—' }}</span>
                                 @endif
                             </td>
+                            <td class="text-xs" style="min-width: 210px;">
+                                @php
+                                    $masterChanges = [];
+                                    if (in_array('name', $d['changed_fields'], true)) $masterChanges[] = ['Nama', $d['current_name'], $d['proposed_name']];
+                                    if (in_array('barcode', $d['changed_fields'], true)) $masterChanges[] = ['Barcode', $d['current_barcode'] ?: '—', $d['proposed_barcode']];
+                                    if (in_array('category', $d['changed_fields'], true)) $masterChanges[] = ['Jenis', $d['current_category'] ?: '—', $d['proposed_category']];
+                                    if (in_array('brand', $d['changed_fields'], true)) $masterChanges[] = ['Merek', $d['current_brand'] ?: '—', $d['proposed_brand']];
+                                    if (in_array('cost_price', $d['changed_fields'], true)) $masterChanges[] = ['H.Pokok', number_format((float) ($d['current_cost_price'] ?? 0), 0, ',', '.'), number_format((float) $d['proposed_cost_price'], 0, ',', '.')];
+                                    if (in_array('sell_price', $d['changed_fields'], true)) $masterChanges[] = ['H.Jual', number_format((float) ($d['current_sell_price'] ?? 0), 0, ',', '.'), number_format((float) $d['proposed_sell_price'], 0, ',', '.')];
+                                @endphp
+                                @forelse($masterChanges as [$lbl, $oldV, $newV])
+                                    <div class="mb-1">
+                                        <span class="font-semibold text-[var(--ui-muted)]">{{ $lbl }}:</span>
+                                        <span class="text-[var(--ui-muted)] line-through">{{ $oldV }}</span> →
+                                        <span class="font-semibold text-[var(--ui-text)]">{{ $newV }}</span>
+                                    </div>
+                                @empty
+                                    <span class="text-[var(--ui-muted)]">—</span>
+                                @endforelse
+                            </td>
                             <td class="text-right whitespace-nowrap">
                                 <x-ui.button :href="route('items.edit', $it)" variant="outline" tone="neutral" size="compact">
                                     Edit Lokal
@@ -153,7 +182,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-8 text-[var(--ui-muted)]">
+                            <td colspan="8" class="text-center py-8 text-[var(--ui-muted)]">
                                 Belum ada selisih perbaikan. Lengkapi Group, Lokasi Rak per cabang, atau Compatible di menu <strong>Item &amp; Compatible</strong> untuk membuat draf perbaikan.
                             </td>
                         </tr>

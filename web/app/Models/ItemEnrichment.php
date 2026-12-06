@@ -25,11 +25,19 @@ class ItemEnrichment extends Model
         'lifecycle_status',
         'planning_lead_time_days',
         'notes',
+        'draft_ketoko_name',
+        'draft_ketoko_barcode',
+        'draft_ketoko_category',
+        'draft_ketoko_brand',
+        'draft_ketoko_cost_price',
+        'draft_ketoko_sell_price',
     ];
 
     protected $casts = [
         'is_purchasable' => 'boolean',
         'planning_lead_time_days' => 'integer',
+        'draft_ketoko_cost_price' => 'decimal:2',
+        'draft_ketoko_sell_price' => 'decimal:2',
     ];
 
     public function item(): BelongsTo

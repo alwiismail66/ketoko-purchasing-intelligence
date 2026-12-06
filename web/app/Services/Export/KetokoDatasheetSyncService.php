@@ -190,24 +190,39 @@ class KetokoDatasheetSyncService
      */
     public function buildDraftDiff(KetokoItem $item): array
     {
+        $e = $item->enrichment;
         $currentSku = trim((string) ($item->sku ?? ''));
         $currentRack = trim((string) ($item->rack ?? ''));
         $currentDesc = trim(str_replace(["\r\n", "\r"], "\n", (string) ($item->description ?? '')));
+        $currentName = trim((string) ($item->name ?? ''));
+        $currentBarcode = trim((string) ($item->barcode ?? ''));
+        $currentCategory = trim((string) ($item->ketoko_category ?? ''));
+        $currentBrand = trim((string) ($item->ketoko_brand ?? ''));
+        $currentCost = $item->cost_price !== null ? (float) $item->cost_price : null;
+        $currentSell = $item->sell_price !== null ? (float) $item->sell_price : null;
 
         $proposedSku = $this->composeSku($item);
         $proposedRack = $this->composeRack($item);
         $proposedDesc = $this->composeDescription($item);
+        $proposedName = ($e && trim((string) ($e->draft_ketoko_name ?? '')) !== '') ? trim((string) $e->draft_ketoko_name) : $currentName;
+        $proposedBarcode = ($e && trim((string) ($e->draft_ketoko_barcode ?? '')) !== '') ? trim((string) $e->draft_ketoko_barcode) : $currentBarcode;
+        $proposedCategory = ($e && trim((string) ($e->draft_ketoko_category ?? '')) !== '') ? trim((string) $e->draft_ketoko_category) : $currentCategory;
+        $proposedBrand = ($e && trim((string) ($e->draft_ketoko_brand ?? '')) !== '') ? trim((string) $e->draft_ketoko_brand) : $currentBrand;
+        $proposedCost = ($e && $e->draft_ketoko_cost_price !== null) ? (float) $e->draft_ketoko_cost_price : $currentCost;
+        $proposedSell = ($e && $e->draft_ketoko_sell_price !== null) ? (float) $e->draft_ketoko_sell_price : $currentSell;
 
         $changedFields = [];
-        if ($proposedSku !== $currentSku) {
-            $changedFields[] = 'sku';
-        }
-        if ($proposedRack !== $currentRack) {
-            $changedFields[] = 'rack';
-        }
-        if ($proposedDesc !== $currentDesc) {
-            $changedFields[] = 'description';
-        }
+        if ($proposedSku !== $currentSku) $changedFields[] = 'sku';
+        if ($proposedRack !== $currentRack) $changedFields[] = 'rack';
+        if ($proposedDesc !== $currentDesc) $changedFields[] = 'description';
+        if ($proposedName !== $currentName) $changedFields[] = 'name';
+        if ($proposedBarcode !== $currentBarcode) $changedFields[] = 'barcode';
+        if ($proposedCategory !== $currentCategory) $changedFields[] = 'category';
+        if ($proposedBrand !== $currentBrand) $changedFields[] = 'brand';
+        if ($proposedCost !== $currentCost) $changedFields[] = 'cost_price';
+        if ($proposedSell !== $currentSell) $changedFields[] = 'sell_price';
+
+        $hasPriceChange = in_array('cost_price', $changedFields, true) || in_array('sell_price', $changedFields, true);
 
         return [
             'item' => $item,
@@ -217,7 +232,20 @@ class KetokoDatasheetSyncService
             'proposed_rack' => $proposedRack,
             'current_description' => $currentDesc,
             'proposed_description' => $proposedDesc,
+            'current_name' => $currentName,
+            'proposed_name' => $proposedName,
+            'current_barcode' => $currentBarcode,
+            'proposed_barcode' => $proposedBarcode,
+            'current_category' => $currentCategory,
+            'proposed_category' => $proposedCategory,
+            'current_brand' => $currentBrand,
+            'proposed_brand' => $proposedBrand,
+            'current_cost_price' => $currentCost,
+            'proposed_cost_price' => $proposedCost,
+            'current_sell_price' => $currentSell,
+            'proposed_sell_price' => $proposedSell,
             'changed_fields' => $changedFields,
+            'has_price_change' => $hasPriceChange,
             'has_changes' => count($changedFields) > 0,
         ];
     }
@@ -240,22 +268,29 @@ class KetokoDatasheetSyncService
 
         $rowNum = 2;
         foreach ($items as $item) {
-            $sku = $applyProposed ? $this->composeSku($item) : (string) ($item->sku ?? '');
-            $rack = $applyProposed ? $this->composeRack($item) : (string) ($item->rack ?? '');
-            $desc = $applyProposed ? $this->composeDescription($item) : (string) ($item->description ?? '');
+            $diff = $applyProposed ? $this->buildDraftDiff($item) : null;
+            $barcode = $diff ? $diff['proposed_barcode'] : (string) ($item->barcode ?? '');
+            $sku = $diff ? $diff['proposed_sku'] : (string) ($item->sku ?? '');
+            $name = $diff ? $diff['proposed_name'] : (string) $item->name;
+            $category = $diff ? $diff['proposed_category'] : (string) ($item->ketoko_category ?? '');
+            $brand = $diff ? $diff['proposed_brand'] : (string) ($item->ketoko_brand ?? '');
+            $rack = $diff ? $diff['proposed_rack'] : (string) ($item->rack ?? '');
+            $cost = $diff ? ($diff['proposed_cost_price'] ?? 0) : ($item->cost_price !== null ? (float) $item->cost_price : 0);
+            $sell = $diff ? ($diff['proposed_sell_price'] ?? 0) : ($item->sell_price !== null ? (float) $item->sell_price : 0);
+            $desc = $diff ? $diff['proposed_description'] : (string) ($item->description ?? '');
 
             // Explicit string for code/barcode/sku so leading zeros (e.g. 0000000000, 010033) are never stripped
             $sheet->setCellValueExplicit('A'.$rowNum, (string) $item->ketoko_code, DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('B'.$rowNum, (string) ($item->barcode ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B'.$rowNum, $barcode, DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('C'.$rowNum, $sku, DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('D'.$rowNum, (string) $item->name, DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('E'.$rowNum, (string) ($item->ketoko_category ?? ''), DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('F'.$rowNum, (string) ($item->ketoko_brand ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('D'.$rowNum, $name, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E'.$rowNum, $category, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('F'.$rowNum, $brand, DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('G'.$rowNum, $rack, DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('H'.$rowNum, (string) ($item->item_type ?: 'INV'), DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('I'.$rowNum, (string) ($item->unit ?: 'PCS'), DataType::TYPE_STRING);
-            $sheet->setCellValue('J'.$rowNum, $item->cost_price !== null ? (float) $item->cost_price : 0);
-            $sheet->setCellValue('K'.$rowNum, $item->sell_price !== null ? (float) $item->sell_price : 0);
+            $sheet->setCellValue('J'.$rowNum, (float) $cost);
+            $sheet->setCellValue('K'.$rowNum, (float) $sell);
             $sheet->setCellValueExplicit('L'.$rowNum, $desc, DataType::TYPE_STRING);
             $sheet->setCellValue('M'.$rowNum, $item->points !== null ? (float) $item->points : 0);
             $sheet->setCellValue('N'.$rowNum, $item->sales_commission !== null ? (float) $item->sales_commission : 0);
