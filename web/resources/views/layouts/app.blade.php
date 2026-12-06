@@ -91,6 +91,13 @@
                             </a>
                         </li>
                         <li>
+                            <a href="{{ route('items.ketoko.drafts') }}"
+                               @if(request()->routeIs('items.ketoko.drafts')) aria-current="page" @endif
+                               title="Draf Perbaikan &amp; Ekspor /datasheet Ketoko">
+                                <span class="app-nav-label">Draf Perbaikan Ketoko</span>
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('groups.index') }}"
                                @if(request()->routeIs('groups.*')) aria-current="page" @endif
                                title="Master Group">

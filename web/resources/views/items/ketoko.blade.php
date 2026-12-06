@@ -48,11 +48,14 @@
     title="Katalog Ketoko"
     description="Mirror 13 kolom /listitem Ketoko dengan mode Semua Kolom & Gabungan Lokal.">
     <x-slot:actions>
-        <x-ui.header-action :href="route('imports.index', ['tab' => 'master'])" :primary="true" icon="upload">
-            Impor Datasheet (.xlsx)
+        <x-ui.header-action :href="route('items.ketoko.drafts')" :primary="true" icon="download">
+            Draf Perbaikan
         </x-ui.header-action>
-        <x-ui.header-action :href="route('items.index')" :primary="false" icon="box">
-            Item &amp; Compatible
+        <x-ui.header-action :href="route('items.ketoko.export-subset', request()->query())" :primary="false" icon="download">
+            Ekspor Subset (.xlsx)
+        </x-ui.header-action>
+        <x-ui.header-action :href="route('imports.index', ['tab' => 'datasheet'])" :primary="false" icon="upload">
+            Impor Datasheet
         </x-ui.header-action>
     </x-slot:actions>
 

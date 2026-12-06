@@ -241,6 +241,29 @@
                     </div>
                 </div>
 
+                <div class="space-y-2.5 pt-3 border-t border-[var(--ui-border)]">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-[var(--ui-text)]">Lokasi Rak Fisik Per Cabang (Layer 2 Terpisah)</div>
+                            <p class="ui-sub-meta">Disimpan terpisah per cabang. Saat ekspor `/datasheet` ke Ketoko, otomatis dirakit bersama Group (`Group | KODE:RAK`).</p>
+                        </div>
+                        @if($item->rack)
+                            <span class="ui-chip ui-chip--neutral text-[11px]" title="Nilai kolom Rak mentah di Ketoko saat ini">Ketoko saat ini: {{ $item->rack }}</span>
+                        @endif
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                        @foreach($branches as $b)
+                            @php
+                                $rackVal = old("branch_racks.{$b->id}", $branchRacksByBranch->get($b->id)?->rack_code ?? '');
+                            @endphp
+                            <div>
+                                <label for="e-rack-{{ $b->id }}" class="ui-field-label">{{ $b->code }}</label>
+                                <input id="e-rack-{{ $b->id }}" type="text" name="branch_racks[{{ $b->id }}]" value="{{ $rackVal }}" maxlength="60" class="ui-control" placeholder="Mis. A7 / B8">
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 gap-3">
                     <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-subtle)] text-xs font-semibold cursor-pointer w-fit">
                         <input type="checkbox" name="is_purchasable" value="1" class="ui-checkbox" @checked(old('is_purchasable', $e?->is_purchasable ?? true))>

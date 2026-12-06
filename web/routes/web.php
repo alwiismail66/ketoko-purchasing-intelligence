@@ -41,6 +41,9 @@ Route::prefix('imports')->name('imports.')->group(function () {
 Route::prefix('items')->name('items.')->group(function () {
     Route::get('/', [ItemController::class, 'index'])->name('index');
     Route::get('/ketoko', [ItemController::class, 'ketokoCatalog'])->name('ketoko');
+    Route::get('/ketoko/drafts', [ItemController::class, 'ketokoDrafts'])->name('ketoko.drafts');
+    Route::post('/ketoko/drafts/export', [ItemController::class, 'exportKetokoDrafts'])->name('ketoko.drafts.export');
+    Route::get('/ketoko/export-subset', [ItemController::class, 'exportKetokoSubset'])->name('ketoko.export-subset');
     Route::get('/{item}/edit', [ItemController::class, 'edit'])->name('edit');
     Route::put('/{item}', [ItemController::class, 'update'])->name('update');
     Route::put('/{item}/planning-config', [ItemController::class, 'updatePlanningConfig'])->name('planning.update');

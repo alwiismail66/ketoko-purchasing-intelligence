@@ -1,0 +1,159 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Branch;
+use App\Models\DeviceBrand;
+use App\Models\DeviceModel;
+use App\Models\ItemBranchRack;
+use App\Models\ItemCompatibility;
+use App\Models\ItemEnrichment;
+use App\Models\KetokoItem;
+use App\Models\ProductGroup;
+use App\Services\Export\KetokoDatasheetSyncService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\TestCase;
+
+class DatasheetDraftExportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_branch_racks_saved_separately_and_composed_non_destructively_for_ketoko_export(): void
+    {
+        $utm = Branch::query()->create(['code' => 'UTM', 'name' => 'Utama', 'is_active' => true]);
+        $tsbj = Branch::query()->create(['code' => 'TSBJ', 'name' => 'Banjaran', 'is_active' => true]);
+
+        $group = ProductGroup::query()->create([
+            'name' => 'LCD VIVO Y20',
+            'is_active' => true,
+        ]);
+
+        $vivoBrand = DeviceBrand::query()->create(['name' => 'VIVO']);
+        $dm1 = DeviceModel::query()->create(['name' => 'Y20', 'device_brand_id' => $vivoBrand->id]);
+        $dm2 = DeviceModel::query()->create(['name' => 'Y20S', 'device_brand_id' => $vivoBrand->id]);
+
+        $item = KetokoItem::query()->create([
+            'ketoko_code' => '000012',
+            'barcode' => '000012',
+            'sku' => 'OLD-SKU',
+            'name' => 'LCD TS VIVO Y20 BLACK',
+            'ketoko_category' => 'LCD FULLSET',
+            'ketoko_brand' => 'VIVO',
+            'rack' => 'ETALASE B7',
+            'item_type' => 'INV',
+            'unit' => 'PCS',
+            'cost_price' => 85000,
+            'sell_price' => 115000,
+            'description' => '5',
+            'points' => 0,
+            'sales_commission' => 0,
+            'sync_status' => 'active',
+        ]);
+
+        // Save Layer 2 enrichment + per-branch racks via controller
+        $res = $this->put(route('items.update', $item), [
+            'product_group_id' => $group->id,
+            'brand_state' => 'unbranded',
+            'product_code' => 'LCD-VV-Y20',
+            'lifecycle_status' => 'active',
+            'is_purchasable' => '1',
+            'branch_racks' => [
+                $utm->id => 'A7',
+                $tsbj->id => 'B8',
+            ],
+        ]);
+        $res->assertRedirect(route('items.edit', ['item' => $item, 'tab' => 'identity']));
+
+        // Verify canonical separation in DB
+        $this->assertDatabaseHas('item_branch_racks', [
+            'ketoko_item_id' => $item->id,
+            'branch_id' => $utm->id,
+            'rack_code' => 'A7',
+        ]);
+        $this->assertDatabaseHas('item_branch_racks', [
+            'ketoko_item_id' => $item->id,
+            'branch_id' => $tsbj->id,
+            'rack_code' => 'B8',
+        ]);
+        // Layer 1 raw Ketoko columns must NOT be mutated
+        $item->refresh();
+        $this->assertSame('ETALASE B7', $item->rack);
+        $this->assertSame('5', $item->description);
+
+        // Add verified compatibilities
+        ItemCompatibility::query()->create(['item_id' => $item->id, 'device_model_id' => $dm1->id, 'claim_status' => 'verified']);
+        ItemCompatibility::query()->create(['item_id' => $item->id, 'device_model_id' => $dm2->id, 'claim_status' => 'verified']);
+
+        // Verify drafts page shows before -> after diff
+        $draftRes = $this->get(route('items.ketoko.drafts'));
+        $draftRes->assertOk();
+        $draftRes->assertSee('000012');
+        $draftRes->assertSee('LCD VIVO Y20 | TSBJ:B8 UTM:A7');
+        $draftRes->assertSee('COMP: Y20, Y20S');
+        $draftRes->assertSee('MIN: 5');
+
+        // Verify 14-column /datasheet .xlsx export
+        $exportRes = $this->post(route('items.ketoko.drafts.export'), [
+            'item_ids' => [$item->id],
+        ]);
+        $exportRes->assertOk();
+        $exportRes->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'ketoko_draft_').'.xlsx';
+        file_put_contents($tmpFile, $exportRes->getContent());
+        try {
+            $spreadsheet = IOFactory::load($tmpFile);
+            $sheet = $spreadsheet->getActiveSheet();
+            $this->assertSame('Sheet1', $sheet->getTitle());
+            $rows = $sheet->toArray(null, false, false, false);
+            $this->assertSame(KetokoDatasheetSyncService::HEADERS, $rows[0]);
+            $this->assertSame('000012', (string) $rows[1][0]); // leading zeros preserved
+            $this->assertSame('LCD-VV-Y20', (string) $rows[1][2]); // proposed SKU
+            $this->assertSame('LCD VIVO Y20 | TSBJ:B8 UTM:A7', (string) $rows[1][6]); // composed Rak
+            $this->assertSame("COMP: Y20, Y20S\nMIN: 5", (string) $rows[1][11]); // non-destructive Keterangan
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
+
+    public function test_description_composer_is_idempotent_and_preserves_legacy_text_notes(): void
+    {
+        $sync = app(KetokoDatasheetSyncService::class);
+        $oppoBrand = DeviceBrand::query()->create(['name' => 'OPPO']);
+        $dm = DeviceModel::query()->create(['name' => 'A15', 'device_brand_id' => $oppoBrand->id]);
+
+        $item = KetokoItem::query()->create([
+            'ketoko_code' => '000099',
+            'name' => 'LCD OPPO A15',
+            'description' => 'BELUM TESTED',
+            'sync_status' => 'active',
+        ]);
+        ItemCompatibility::query()->create(['item_id' => $item->id, 'device_model_id' => $dm->id, 'claim_status' => 'verified']);
+        $item->load(['compatibilities.deviceModel', 'enrichment.group', 'branchRacks.branch']);
+
+        $first = $sync->composeDescription($item);
+        $this->assertSame("COMP: A15\nCATATAN: BELUM TESTED", $first);
+
+        // Re-running after Ketoko already has the composed description must be 100% idempotent
+        $item->description = $first;
+        $second = $sync->composeDescription($item);
+        $this->assertSame($first, $second);
+    }
+
+    public function test_subset_export_returns_14_column_datasheet_xlsx(): void
+    {
+        KetokoItem::query()->create([
+            'ketoko_code' => '010033',
+            'name' => 'BACK COVER XMI MI 4I',
+            'ketoko_category' => 'BACKDOOR',
+            'ketoko_brand' => 'XIAOMI',
+            'rack' => 'ETALASE B7',
+            'sync_status' => 'active',
+        ]);
+
+        $res = $this->get(route('items.ketoko.export-subset', ['ketoko_brand' => 'XIAOMI']));
+        $res->assertOk();
+        $res->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+}

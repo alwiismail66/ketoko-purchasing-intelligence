@@ -73,6 +73,11 @@ class KetokoItem extends Model
         return $this->hasMany(ItemBranchConfig::class, 'item_id');
     }
 
+    public function branchRacks(): HasMany
+    {
+        return $this->hasMany(ItemBranchRack::class, 'ketoko_item_id');
+    }
+
     public function itemSuppliers(): HasMany
     {
         return $this->hasMany(ItemSupplier::class, 'item_id');

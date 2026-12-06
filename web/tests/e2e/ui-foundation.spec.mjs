@@ -763,7 +763,7 @@ test.describe("Lapis 3 UI/UX: Interaksi Komponen Fondasi Nyata", () => {
         // Sidebar memiliki tepat 7 menu utama yang ramping
         await expect(
             page.locator(".app-shell-sidebar .app-shell-navigation a"),
-        ).toHaveCount(11);
+        ).toHaveCount(12);
 
         // Guard REG-UI: semua ikon SVG di sidebar wajib terkunci <= 24px dan label grup terlihat
         const sidebarAudit = await page.evaluate(() => {

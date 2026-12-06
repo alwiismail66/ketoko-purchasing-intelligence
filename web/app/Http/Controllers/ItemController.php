@@ -365,6 +365,7 @@ class ItemController extends Controller
             'compatibilities.deviceModel.deviceBrand',
             'variantValues.type',
             'branchConfigs',
+            'branchRacks',
             'itemSuppliers.supplier',
         ]);
 
@@ -482,6 +483,7 @@ class ItemController extends Controller
             'verifiedCompatNames' => $verifiedCompatNames,
             'branches' => $branches,
             'branchConfigsByBranch' => $branchConfigsByBranch,
+            'branchRacksByBranch' => $item->branchRacks->keyBy('branch_id'),
             'suppliers' => $suppliers,
             'activeCartCount' => $activeCartCount,
             'activeCartQty' => $activeCartQty,
@@ -507,6 +509,8 @@ class ItemController extends Controller
             'is_purchasable' => ['nullable', 'boolean'],
             'lifecycle_status' => ['required', 'in:active,phase_out,discontinued'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'branch_racks' => ['nullable', 'array'],
+            'branch_racks.*' => ['nullable', 'string', 'max:60'],
         ]);
 
         $brandState = $validated['brand_state'];
@@ -592,6 +596,29 @@ class ItemController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]
         );
+
+        // Sync canonical per-branch physical rack locations (Layer 2 — terpisah dari Group)
+        if ($request->has('branch_racks')) {
+            $validBranchIds = Branch::query()->pluck('id')->all();
+            foreach ((array) ($validated['branch_racks'] ?? []) as $branchId => $rackCode) {
+                $bId = (int) $branchId;
+                if (! in_array($bId, $validBranchIds, true)) {
+                    continue;
+                }
+                $cleanRack = trim((string) $rackCode);
+                if ($cleanRack === '') {
+                    \App\Models\ItemBranchRack::query()
+                        ->where('ketoko_item_id', $item->id)
+                        ->where('branch_id', $bId)
+                        ->delete();
+                } else {
+                    \App\Models\ItemBranchRack::query()->updateOrCreate(
+                        ['ketoko_item_id' => $item->id, 'branch_id' => $bId],
+                        ['rack_code' => mb_substr($cleanRack, 0, 60)]
+                    );
+                }
+            }
+        }
 
         $msg = "Data pengayaan (Lapis 2) untuk {$item->ketoko_code} berhasil disimpan.";
         if ($oldGroupId !== $newGroupId) {
@@ -724,6 +751,157 @@ class ItemController extends Controller
 
         return redirect()->route('items.edit', ['item' => $item, 'tab' => 'compatible'])
             ->with('success', 'Relasi Compatible telah dihapus.');
+    }
+
+    public function ketokoDrafts(Request $request, \App\Services\Export\KetokoDatasheetSyncService $syncService): View
+    {
+        $q = trim((string) $request->input('q', ''));
+        $fieldFilter = (string) $request->input('field', 'all');
+        if (! in_array($fieldFilter, ['all', 'sku', 'rack', 'description'], true)) {
+            $fieldFilter = 'all';
+        }
+        $perPage = (int) $request->input('per_page', 25);
+        if (! in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+
+        // Only inspect SKUs that actually have Layer 2 data (fast even with 15,000+ SKUs)
+        $candidates = KetokoItem::query()
+            ->where(function ($sub) {
+                $sub->whereHas('enrichment', fn ($e) => $e->whereNotNull('product_group_id')->orWhereNotNull('product_code'))
+                    ->orWhereHas('branchRacks')
+                    ->orWhereHas('compatibilities', fn ($c) => $c->where('claim_status', 'verified'));
+            })
+            ->when($q !== '', function ($sub) use ($q) {
+                $sub->where(function ($s) use ($q) {
+                    $s->where('ketoko_code', 'like', "%{$q}%")
+                        ->orWhere('name', 'like', "%{$q}%")
+                        ->orWhere('sku', 'like', "%{$q}%")
+                        ->orWhere('rack', 'like', "%{$q}%");
+                });
+            })
+            ->with([
+                'enrichment.group',
+                'branchRacks.branch',
+                'compatibilities' => fn ($c) => $c->where('claim_status', 'verified')->with('deviceModel'),
+            ])
+            ->orderBy('ketoko_code')
+            ->get();
+
+        $allDiffs = $candidates
+            ->map(fn (KetokoItem $item) => $syncService->buildDraftDiff($item))
+            ->filter(fn (array $d) => $d['has_changes'])
+            ->values();
+
+        $counts = [
+            'total' => $allDiffs->count(),
+            'sku' => $allDiffs->filter(fn ($d) => in_array('sku', $d['changed_fields'], true))->count(),
+            'rack' => $allDiffs->filter(fn ($d) => in_array('rack', $d['changed_fields'], true))->count(),
+            'description' => $allDiffs->filter(fn ($d) => in_array('description', $d['changed_fields'], true))->count(),
+        ];
+
+        $filtered = $fieldFilter === 'all'
+            ? $allDiffs
+            : $allDiffs->filter(fn ($d) => in_array($fieldFilter, $d['changed_fields'], true))->values();
+
+        $page = max(1, (int) $request->input('page', 1));
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            $filtered->forPage($page, $perPage)->values(),
+            $filtered->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        [$activeCartCount, $activeCartQty] = $this->cartBadgeCounts();
+
+        return view('items.ketoko-drafts', [
+            'drafts' => $paginator,
+            'counts' => $counts,
+            'filters' => [
+                'q' => $q,
+                'field' => $fieldFilter,
+            ],
+            'perPage' => $perPage,
+            'activeCartCount' => $activeCartCount,
+            'activeCartQty' => $activeCartQty,
+        ]);
+    }
+
+    public function exportKetokoDrafts(Request $request, \App\Services\Export\KetokoDatasheetSyncService $syncService): \Illuminate\Http\Response|RedirectResponse
+    {
+        $selectedIds = array_values(array_filter(array_map('intval', (array) $request->input('item_ids', [])), fn ($id) => $id > 0));
+
+        $query = KetokoItem::query()
+            ->with([
+                'enrichment.group',
+                'branchRacks.branch',
+                'compatibilities' => fn ($c) => $c->where('claim_status', 'verified')->with('deviceModel'),
+            ])
+            ->orderBy('ketoko_code');
+
+        if (count($selectedIds) > 0) {
+            $query->whereIn('id', $selectedIds);
+        } else {
+            $query->where(function ($sub) {
+                $sub->whereHas('enrichment', fn ($e) => $e->whereNotNull('product_group_id')->orWhereNotNull('product_code'))
+                    ->orWhereHas('branchRacks')
+                    ->orWhereHas('compatibilities', fn ($c) => $c->where('claim_status', 'verified'));
+            });
+        }
+
+        $items = $query->get()->filter(fn (KetokoItem $item) => $syncService->buildDraftDiff($item)['has_changes'])->values();
+
+        if ($items->isEmpty()) {
+            return redirect()->route('items.ketoko.drafts')
+                ->withErrors(['export' => 'Tidak ada SKU dengan perubahan untuk diekspor ke /datasheet Ketoko.']);
+        }
+
+        $binary = $syncService->generateDatasheetXlsxBinary($items, true);
+        $filename = 'Datasheet-Perbaikan-Ketoko-'.Carbon::now()->format('Y-m-d_Hi').'.xlsx';
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    public function exportKetokoSubset(Request $request, \App\Services\Export\KetokoDatasheetSyncService $syncService): \Illuminate\Http\Response|RedirectResponse
+    {
+        $q = trim((string) $request->input('q', ''));
+        $rackFilter = trim((string) $request->input('rack', ''));
+        $category = trim((string) $request->input('ketoko_category', ''));
+        $brand = trim((string) $request->input('ketoko_brand', ''));
+
+        $items = KetokoItem::query()
+            ->when($q !== '', function ($sub) use ($q) {
+                $sub->where(function ($s) use ($q) {
+                    $s->where('ketoko_code', 'like', "%{$q}%")
+                        ->orWhere('name', 'like', "%{$q}%")
+                        ->orWhere('barcode', 'like', "%{$q}%")
+                        ->orWhere('sku', 'like', "%{$q}%")
+                        ->orWhere('description', 'like', "%{$q}%");
+                });
+            })
+            ->when($rackFilter !== '', fn ($sub) => $sub->where('rack', 'like', "%{$rackFilter}%"))
+            ->when($category !== '', fn ($sub) => $sub->where('ketoko_category', $category))
+            ->when($brand !== '', fn ($sub) => $sub->where('ketoko_brand', $brand))
+            ->orderBy('ketoko_code')
+            ->limit(5000)
+            ->get();
+
+        if ($items->isEmpty()) {
+            return redirect()->route('items.ketoko', $request->query())
+                ->withErrors(['export' => 'Tidak ada SKU yang cocok dengan filter saat ini untuk diekspor.']);
+        }
+
+        $binary = $syncService->generateDatasheetXlsxBinary($items, false);
+        $filename = 'Datasheet-Subset-Ketoko-'.Carbon::now()->format('Y-m-d_Hi').'.xlsx';
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
     }
 
     /**
