@@ -285,9 +285,14 @@
     {{-- TAB 2: COMPATIBLE PERANGKAT (BRD-07) --}}
     @elseif($tab === 'compatible')
         <div class="ui-card p-5 space-y-4">
-            <div>
-                <h2 class="text-sm font-bold text-[var(--ui-text)] m-0">Relasi Compatible Perangkat (Lintas Device Brand)</h2>
-                <p class="ui-sub-meta">Filter Device Brand hanya membantu pencarian model — tidak menghapus model terpilih &amp; tidak mengubah Brand Produk (BRD-07/08).</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-[var(--ui-text)] m-0">Relasi Compatible Perangkat (Lintas Device Brand)</h2>
+                    <p class="ui-sub-meta">Pilih beberapa Model HP sekaligus dalam 1 klik. Filter Device Brand hanya membantu pencarian.</p>
+                </div>
+                <x-ui.button :href="route('masters.device-models.index')" variant="outline" tone="neutral" size="compact" icon="plus">
+                    Tambah / Bulk Model HP
+                </x-ui.button>
             </div>
 
             <form method="POST" action="{{ route('items.compatibilities.store', $item) }}" class="pb-4 border-b border-dashed border-[var(--ui-border)] space-y-3">
@@ -302,10 +307,9 @@
                             @endforeach
                         </select>
                     </div>
-                    <div>
-                        <label for="compat-device-model-select" class="ui-field-label">Device Model *</label>
-                        <select name="device_model_id" id="compat-device-model-select" required data-tom-select data-placeholder="Cari Model HP...">
-                            <option value="">Pilih Model HP...</option>
+                    <div class="lg:col-span-2">
+                        <label for="compat-device-model-select" class="ui-field-label">Device Model (Bisa Pilih Banyak) *</label>
+                        <select name="device_model_ids[]" id="compat-device-model-select" multiple required data-tom-select data-placeholder="Cari &amp; pilih beberapa Model HP sekaligus...">
                             @foreach($deviceModels as $dm)
                                 <option value="{{ $dm->id }}" data-brand-id="{{ $dm->brand_id ?? '' }}">
                                     {{ $dm->brand_display_name }} — {{ $dm->name }}{{ $dm->model_code ? ' (' . $dm->model_code . ')' : '' }}
@@ -322,12 +326,14 @@
                             <option value="incompatible">Diketahui Tidak Kompatibel</option>
                         </select>
                     </div>
-                    <div>
+                </div>
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="flex-1 min-w-[220px]">
                         <label for="compat-evidence" class="ui-field-label">Sumber Bukti (Opsional)</label>
                         <input id="compat-evidence" type="text" name="evidence_source" class="ui-control" placeholder="Mis. Uji pasang teknisi">
                     </div>
+                    <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="plus">Simpan Compatible Terpilih</x-ui.button>
                 </div>
-                <x-ui.button type="submit" variant="solid" tone="primary" size="compact" icon="plus">Tambah / Perbarui Compatible</x-ui.button>
             </form>
 
             <x-ui.table variant="compact" frame="boxed" label="Daftar Relasi Compatible Item">

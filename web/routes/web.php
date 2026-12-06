@@ -84,6 +84,7 @@ Route::prefix('masters')->name('masters.')->group(function () {
 
     Route::get('/device-models', [MasterReferenceController::class, 'deviceModels'])->name('device-models.index');
     Route::post('/device-models', [MasterReferenceController::class, 'storeDeviceModel'])->name('device-models.store');
+    Route::post('/device-models/bulk', [MasterReferenceController::class, 'bulkStoreDeviceModels'])->name('device-models.bulk');
     Route::put('/device-models/{deviceModel}', [MasterReferenceController::class, 'updateDeviceModel'])->name('device-models.update');
 
     Route::get('/grades', [MasterReferenceController::class, 'grades'])->name('grades.index');

@@ -265,6 +265,54 @@ class MasterReferenceController extends Controller
         return back()->with('success', "Model HP \"{$brand->name} {$validated['name']}\" berhasil disimpan.");
     }
 
+    public function bulkStoreDeviceModels(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'brand_id' => ['required', 'integer', 'exists:brands,id'],
+            'bulk_lines' => ['required', 'string', 'max:20000'],
+        ]);
+
+        $brand = Brand::query()->findOrFail($validated['brand_id']);
+        if (! $brand->is_device_brand) {
+            return back()->withInput()->withErrors(['brand_id' => 'Pilih Master Brand yang memiliki konteks Device Brand.']);
+        }
+
+        $legacyBrand = DeviceBrand::query()->firstOrCreate(['name' => $brand->name]);
+        $lines = preg_split('/\r\n|\r|\n/', (string) $validated['bulk_lines']) ?: [];
+        $saved = 0;
+
+        foreach ($lines as $rawLine) {
+            $line = trim($rawLine);
+            if ($line === '') {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $line));
+            $name = mb_substr((string) ($parts[0] ?? ''), 0, 120);
+            if ($name === '') {
+                continue;
+            }
+            $modelCode = isset($parts[1]) && $parts[1] !== '' ? mb_substr($parts[1], 0, 80) : null;
+            $aliases = isset($parts[2]) && $parts[2] !== '' ? mb_substr($parts[2], 0, 300) : null;
+
+            DeviceModel::query()->updateOrCreate(
+                ['device_brand_id' => $legacyBrand->id, 'name' => $name],
+                [
+                    'brand_id' => $brand->id,
+                    'model_code' => $modelCode,
+                    'aliases' => $aliases,
+                    'is_active' => true,
+                ]
+            );
+            $saved++;
+        }
+
+        if ($saved === 0) {
+            return back()->withInput()->withErrors(['bulk_lines' => 'Tidak ada baris Model HP valid yang ditemukan.']);
+        }
+
+        return back()->with('success', "{$saved} Model HP untuk brand \"{$brand->name}\" berhasil disimpan sekaligus.");
+    }
+
     public function updateDeviceModel(Request $request, DeviceModel $deviceModel): RedirectResponse
     {
         $validated = $request->validate([

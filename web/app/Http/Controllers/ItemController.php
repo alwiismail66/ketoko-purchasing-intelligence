@@ -721,27 +721,43 @@ class ItemController extends Controller
     public function storeCompatibility(Request $request, KetokoItem $item): RedirectResponse
     {
         $validated = $request->validate([
-            'device_model_id' => ['required', 'integer', 'exists:device_models,id'],
+            'device_model_id' => ['nullable', 'integer', 'exists:device_models,id'],
+            'device_model_ids' => ['nullable', 'array'],
+            'device_model_ids.*' => ['integer', 'exists:device_models,id'],
             'claim_status' => ['required', 'in:verified,unverified,conditional,incompatible'],
             'evidence_source' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        ItemCompatibility::query()->updateOrCreate(
-            [
-                'item_id' => $item->id,
-                'device_model_id' => $validated['device_model_id'],
-            ],
-            [
-                'claim_status' => $validated['claim_status'],
-                'evidence_source' => $validated['evidence_source'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-                'reviewed_at' => Carbon::now(),
-            ]
-        );
+        $modelIds = array_values(array_unique(array_filter(array_merge(
+            ! empty($validated['device_model_id']) ? [(int) $validated['device_model_id']] : [],
+            array_map('intval', (array) ($validated['device_model_ids'] ?? []))
+        ), fn ($id) => $id > 0)));
+
+        if (count($modelIds) === 0) {
+            return back()->withErrors(['device_model_ids' => 'Pilih minimal satu Model HP terlebih dahulu.']);
+        }
+
+        $now = Carbon::now();
+        foreach ($modelIds as $modelId) {
+            ItemCompatibility::query()->updateOrCreate(
+                [
+                    'item_id' => $item->id,
+                    'device_model_id' => $modelId,
+                ],
+                [
+                    'claim_status' => $validated['claim_status'],
+                    'evidence_source' => $validated['evidence_source'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                    'reviewed_at' => $now,
+                ]
+            );
+        }
+
+        $count = count($modelIds);
 
         return redirect()->route('items.edit', ['item' => $item, 'tab' => 'compatible'])
-            ->with('success', 'Relasi Compatible berhasil ditambahkan/diperbarui.');
+            ->with('success', "{$count} relasi Compatible berhasil ditambahkan/diperbarui.");
     }
 
     public function destroyCompatibility(KetokoItem $item, ItemCompatibility $compatibility): RedirectResponse

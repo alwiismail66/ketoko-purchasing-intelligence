@@ -156,4 +156,39 @@ class DatasheetDraftExportTest extends TestCase
         $res->assertOk();
         $res->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
+
+    public function test_bulk_device_models_and_multi_select_compatibility_save_in_one_request(): void
+    {
+        $brand = \App\Models\Brand::query()->create([
+            'name' => 'Samsung',
+            'is_device_brand' => true,
+            'is_product_brand' => false,
+            'is_active' => true,
+        ]);
+
+        $bulkRes = $this->post(route('masters.device-models.bulk'), [
+            'brand_id' => $brand->id,
+            'bulk_lines' => "Galaxy A25 | SM-A256 | A25 5G\nGalaxy A15 | SM-A155\nGalaxy A05s",
+        ]);
+        $bulkRes->assertRedirect();
+        $bulkRes->assertSessionHas('success');
+
+        $models = DeviceModel::query()->where('brand_id', $brand->id)->orderBy('name')->get();
+        $this->assertCount(3, $models);
+        $this->assertDatabaseHas('device_models', ['name' => 'Galaxy A25', 'model_code' => 'SM-A256', 'aliases' => 'A25 5G']);
+
+        $item = KetokoItem::query()->create([
+            'ketoko_code' => '020001',
+            'name' => 'LCD SAMSUNG A-SERIES',
+            'sync_status' => 'active',
+        ]);
+
+        $compatRes = $this->post(route('items.compatibilities.store', $item), [
+            'device_model_ids' => $models->pluck('id')->all(),
+            'claim_status' => 'verified',
+            'evidence_source' => 'Uji teknisi',
+        ]);
+        $compatRes->assertRedirect(route('items.edit', ['item' => $item, 'tab' => 'compatible']));
+        $this->assertSame(3, ItemCompatibility::query()->where('item_id', $item->id)->where('claim_status', 'verified')->count());
+    }
 }

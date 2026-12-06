@@ -44,6 +44,32 @@
                 <x-ui.button type="submit" variant="solid" tone="primary" size="field" icon="plus">Tambah</x-ui.button>
             </div>
         </form>
+
+        <div x-data="{ openBulk: false }" class="pt-3 border-t border-dashed border-[var(--ui-border)]">
+            <button type="button" @click="openBulk = !openBulk" class="text-xs font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer">
+                <span x-text="openBulk ? '− Tutup Tambah Massal (Bulk Paste)' : '+ Tambah Banyak Model HP Sekaligus (Bulk Paste)'"></span>
+            </button>
+            <form x-show="openBulk" x-transition method="POST" action="{{ route('masters.device-models.bulk') }}" class="mt-3 space-y-3" style="display:none;">
+                @csrf
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+                    <div>
+                        <label for="dm-bulk-brand" class="ui-field-label">Brand HP (Device Brand) *</label>
+                        <select id="dm-bulk-brand" name="brand_id" required data-tom-select data-placeholder="Pilih Brand HP...">
+                            <option value="">Pilih Brand HP...</option>
+                            @foreach($deviceBrands as $db)
+                                <option value="{{ $db->id }}">{{ $db->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="ui-sub-meta mt-1.5">Format 1 baris = 1 model:<br><code>Nama Model | Kode Model | Alias</code><br>(Kode &amp; Alias opsional)</p>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label for="dm-bulk-lines" class="ui-field-label">Daftar Model HP (Tempel Banyak Baris) *</label>
+                        <textarea id="dm-bulk-lines" name="bulk_lines" rows="4" required class="ui-control font-mono text-xs" placeholder="Galaxy A25 | SM-A256 | A25 5G&#10;Galaxy A15 | SM-A155&#10;Galaxy A05s | SM-A057"></textarea>
+                    </div>
+                </div>
+                <x-ui.button type="submit" variant="solid" tone="primary" size="compact" icon="plus">Simpan Semua Model Sekaligus</x-ui.button>
+            </form>
+        </div>
     </div>
 
     <x-ui.filter-panel summary="Filter pencarian, Device Brand, dan status Model HP">
