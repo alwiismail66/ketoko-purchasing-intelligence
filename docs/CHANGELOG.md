@@ -2,6 +2,32 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.5] — 2026-12-10 (Transfer Picking TSGD: Upgrade Opsi A Excel/Calc & Generator 1-Klik Opsi B)
+
+- **Upgrade Template Opsi A (`docs/templates/Transfer_Picking_Workbook.xlsx` via `src/build-transfer-template.mjs`):**
+  - Menghapus angka dummy bawaan template (`K4:N5`) yang sebelumnya memicu false error `MELEBIHI STOK TSGD!`.
+  - Menerapkan **Waterfall Multi-SKU** lintas baris per `Nama Grup` (tidak lagi kirim dobel untuk grup yang memiliki 2–3 SKU di TSGD).
+  - Menambahkan **Saran Kirim Otomatis** (`K..N`) dengan aturan bertingkat: stok cukup (100% auto), parsial 1 cabang, serta konflik rebutan ≥2 cabang (*Fair-Share* min. 1 per cabang bila stok cukup, atau prioritas `UTM > TSSR > TSBS > TSBJ` dengan tanda `CEK ULANG - REBUTAN`).
+  - Memisahkan kolom **Revisi Manual (`O..R`, kuning)** dari **Final Kirim (`S..W`, hijau)** agar rumus rekomendasi tidak pernah tertimpa.
+  - Menambahkan tab **`3B_Siap_Kirim_Saja`** (rumus klasik `INDEX + MATCH` berbasis kolom indeks tersembunyi `Z:AA`) yang otomatis mengangkat hanya baris `Total Kirim > 0` ke baris paling atas tanpa perlu klik filter manual. Terverifikasi **0 error rumus** di LibreOffice Calc.
+- **Generator 1-Klik Opsi B (`src/generate-transfer-picking.mjs`, `npm run transfer:picking`):**
+  - Script lintas OS (**Linux, Windows, macOS**) yang langsung membaca 5 file MRT terbaru (`Stok Ready Gudang TSGD` + 4x `PO Khusus Grup` per cabang) dari `~/Downloads` atau folder khusus (`--dir`) tanpa copy-paste.
+  - Mendukung strategi `--strategy fast-pick` (default, stok terbesar dulu) dan `--strategy cleanup` (habiskan stok kecil dulu).
+  - Menghasilkan `output/Picking_Transfer_TSGD_YYYY-MM-DD.xlsx` berisi **3 sheet bersih & 0 baris kosong**: `1_Picking_Siap_Kirim` (17 kolom ringkas, langsung edit di kolom kuning `Kirim`, baris `CEK ULANG` di paling atas), `2_Picking_Gudang_Urut_Rak` (urut `Rak TSGD` A–Z, tersambung otomatis ke Sheet 1), dan `3_Rekap_Per_Cabang` (beserta log audit 5 file sumber).
+- **Dokumentasi Operasional:**
+  - Menambahkan **`docs/templates/SOP_Transfer_Picking_TSGD.md`** (panduan lengkap Opsi A & Opsi B, cara menjalankan dari folder mana saja, lintas OS, serta kelemahan & solusinya) dan memperbarui **`README.md`**.
+
+## [0.5.4] — 2026-12-09 (Verifikasi Faktual HPP Ketoko 2.3.1.3 & Tambahan MRT `Radar_New_Item.mrt`)
+
+- **Verifikasi Faktual HPP & `Harga Pokok` (`docs/02-ketoko-ui-map.md` §7):**
+  - Disimulasikan langsung pada domain dummy **`aetherlowe`** (Ketoko Web `2.3.1.3`, produksi tidak disentuh).
+  - Membuktikan bahwa Ketoko secara bawaan menghitung **`HPP Rata-rata (AVG)`** otomatis untuk seluruh laporan laba (`Laba Jual AVG`), terlepas dari pilihan **`Yes` / `No`** pada pop-up inline Pembelian (`"Apakah Harga Pokok akan di ubah pada master data ?"`).
+  - Membuktikan bahwa edit manual `Harga Pokok` di `Daftar Item` **tidak mengubah HPP transaksi lama maupun baru**, sedangkan alarm kasir (*"Harga Jual lebih Kecil dari Harga Pokok"*) membaca **Master `Harga Pokok`** (bukan `HPP AVG`).
+  - Mendokumentasikan aturan praktis: **Harga Naik → `Yes` + tombol `Harga Jual`**; **Harga Turun Sementara/Promo → `No`**; **Harga Turun Permanen → `Yes`**.
+- **Template MRT & Panduan Operasional (`docs/templates/`):**
+  - Menambahkan **`docs/templates/02-paket-tambahan/Radar_New_Item.mrt`** (`masuk > 0 && keluar == 0 && akhir > 0`, non-`STOP ORDER`, status `BARU MASUK` vs `RESTOCK NGENDAP`) untuk menangkap barang/grup baru yang belum tersebar ke cabang.
+  - Memperbarui **`docs/templates/Panduan_Operasional_PO_Ketoko_dan_MRT.docx`** dengan panduan `Radar_New_Item.mrt` serta aturan faktual `Yes / No` HPP saat Pembelian.
+
 ## [0.5.3] — 2026-12-06 (Batch 4 — Mesin Hitung v0.8, Worklist Gabungan /planning, Detail Non-Group Mandiri, Cart & Excel 2 Sheet)
 
 - **Mesin Hitung `PlanningCalculatorService` 100% `v0.8` (`web/`):**

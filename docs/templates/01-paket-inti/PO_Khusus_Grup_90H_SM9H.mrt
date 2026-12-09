@@ -17,23 +17,125 @@
         "Alias": "Data_Laporan",
         "Key": "data_laporan_po_grup",
         "Columns": {
-          "0": { "Name": "kodeitem", "Index": -1, "NameInSource": "kodeitem", "Alias": "kodeitem", "Type": "System.String" },
-          "1": { "Name": "namaitem", "Index": -1, "NameInSource": "namaitem", "Alias": "namaitem", "Type": "System.String" },
-          "2": { "Name": "satuan", "Index": -1, "NameInSource": "satuan", "Alias": "satuan", "Type": "System.String" },
-          "3": { "Name": "jenis", "Index": -1, "NameInSource": "jenis", "Alias": "jenis", "Type": "System.String" },
-          "4": { "Name": "rak", "Index": -1, "NameInSource": "rak", "Alias": "rak", "Type": "System.String" },
-          "5": { "Name": "awal", "Index": -1, "NameInSource": "awal", "Alias": "awal", "Type": "System.Decimal" },
-          "6": { "Name": "awal_konv", "Index": -1, "NameInSource": "awal_konv", "Alias": "awal_konv", "Type": "System.String" },
-          "7": { "Name": "awal_total", "Index": -1, "NameInSource": "awal_total", "Alias": "awal_total", "Type": "System.Decimal" },
-          "8": { "Name": "masuk", "Index": -1, "NameInSource": "masuk", "Alias": "masuk", "Type": "System.Decimal" },
-          "9": { "Name": "masuk_konv", "Index": -1, "NameInSource": "masuk_konv", "Alias": "masuk_konv", "Type": "System.String" },
-          "10": { "Name": "masuk_total", "Index": -1, "NameInSource": "masuk_total", "Alias": "masuk_total", "Type": "System.Decimal" },
-          "11": { "Name": "keluar", "Index": -1, "NameInSource": "keluar", "Alias": "keluar", "Type": "System.Decimal" },
-          "12": { "Name": "keluar_konv", "Index": -1, "NameInSource": "keluar_konv", "Alias": "keluar_konv", "Type": "System.String" },
-          "13": { "Name": "keluar_total", "Index": -1, "NameInSource": "keluar_total", "Alias": "keluar_total", "Type": "System.Decimal" },
-          "14": { "Name": "akhir", "Index": -1, "NameInSource": "akhir", "Alias": "akhir", "Type": "System.Decimal" },
-          "15": { "Name": "akhir_konv", "Index": -1, "NameInSource": "akhir_konv", "Alias": "akhir_konv", "Type": "System.String" },
-          "16": { "Name": "akhir_total", "Index": -1, "NameInSource": "akhir_total", "Alias": "akhir_total", "Type": "System.Decimal" }
+          "0": {
+            "Name": "kodeitem",
+            "Index": -1,
+            "NameInSource": "kodeitem",
+            "Alias": "kodeitem",
+            "Type": "System.String"
+          },
+          "1": {
+            "Name": "namaitem",
+            "Index": -1,
+            "NameInSource": "namaitem",
+            "Alias": "namaitem",
+            "Type": "System.String"
+          },
+          "2": {
+            "Name": "satuan",
+            "Index": -1,
+            "NameInSource": "satuan",
+            "Alias": "satuan",
+            "Type": "System.String"
+          },
+          "3": {
+            "Name": "jenis",
+            "Index": -1,
+            "NameInSource": "jenis",
+            "Alias": "jenis",
+            "Type": "System.String"
+          },
+          "4": {
+            "Name": "rak",
+            "Index": -1,
+            "NameInSource": "rak",
+            "Alias": "rak",
+            "Type": "System.String"
+          },
+          "5": {
+            "Name": "awal",
+            "Index": -1,
+            "NameInSource": "awal",
+            "Alias": "awal",
+            "Type": "System.Decimal"
+          },
+          "6": {
+            "Name": "awal_konv",
+            "Index": -1,
+            "NameInSource": "awal_konv",
+            "Alias": "awal_konv",
+            "Type": "System.String"
+          },
+          "7": {
+            "Name": "awal_total",
+            "Index": -1,
+            "NameInSource": "awal_total",
+            "Alias": "awal_total",
+            "Type": "System.Decimal"
+          },
+          "8": {
+            "Name": "masuk",
+            "Index": -1,
+            "NameInSource": "masuk",
+            "Alias": "masuk",
+            "Type": "System.Decimal"
+          },
+          "9": {
+            "Name": "masuk_konv",
+            "Index": -1,
+            "NameInSource": "masuk_konv",
+            "Alias": "masuk_konv",
+            "Type": "System.String"
+          },
+          "10": {
+            "Name": "masuk_total",
+            "Index": -1,
+            "NameInSource": "masuk_total",
+            "Alias": "masuk_total",
+            "Type": "System.Decimal"
+          },
+          "11": {
+            "Name": "keluar",
+            "Index": -1,
+            "NameInSource": "keluar",
+            "Alias": "keluar",
+            "Type": "System.Decimal"
+          },
+          "12": {
+            "Name": "keluar_konv",
+            "Index": -1,
+            "NameInSource": "keluar_konv",
+            "Alias": "keluar_konv",
+            "Type": "System.String"
+          },
+          "13": {
+            "Name": "keluar_total",
+            "Index": -1,
+            "NameInSource": "keluar_total",
+            "Alias": "keluar_total",
+            "Type": "System.Decimal"
+          },
+          "14": {
+            "Name": "akhir",
+            "Index": -1,
+            "NameInSource": "akhir",
+            "Alias": "akhir",
+            "Type": "System.Decimal"
+          },
+          "15": {
+            "Name": "akhir_konv",
+            "Index": -1,
+            "NameInSource": "akhir_konv",
+            "Alias": "akhir_konv",
+            "Type": "System.String"
+          },
+          "16": {
+            "Name": "akhir_total",
+            "Index": -1,
+            "NameInSource": "akhir_total",
+            "Alias": "akhir_total",
+            "Type": "System.Decimal"
+          }
         },
         "NameInSource": "DataReport.Data_Laporan"
       },
@@ -43,14 +145,62 @@
         "Alias": "InfoFilter",
         "Key": "info_filter_po_grup",
         "Columns": {
-          "0": { "Name": "Gudang", "Index": -1, "NameInSource": "Gudang", "Alias": "Gudang", "Type": "System.String" },
-          "1": { "Name": "GudangFilter", "Index": -1, "NameInSource": "GudangFilter", "Alias": "GudangFilter", "Type": "System.String" },
-          "2": { "Name": "Jenis", "Index": -1, "NameInSource": "Jenis", "Alias": "Jenis", "Type": "System.String" },
-          "3": { "Name": "Merek", "Index": -1, "NameInSource": "Merek", "Alias": "Merek", "Type": "System.String" },
-          "4": { "Name": "NamaLaporan", "Index": -1, "NameInSource": "NamaLaporan", "Alias": "NamaLaporan", "Type": "System.String" },
-          "5": { "Name": "Periode", "Index": -1, "NameInSource": "Periode", "Alias": "Periode", "Type": "System.String" },
-          "6": { "Name": "PeriodeSA", "Index": -1, "NameInSource": "PeriodeSA", "Alias": "PeriodeSA", "Type": "System.String" },
-          "7": { "Name": "UserLogin", "Index": -1, "NameInSource": "UserLogin", "Alias": "UserLogin", "Type": "System.String" }
+          "0": {
+            "Name": "Gudang",
+            "Index": -1,
+            "NameInSource": "Gudang",
+            "Alias": "Gudang",
+            "Type": "System.String"
+          },
+          "1": {
+            "Name": "GudangFilter",
+            "Index": -1,
+            "NameInSource": "GudangFilter",
+            "Alias": "GudangFilter",
+            "Type": "System.String"
+          },
+          "2": {
+            "Name": "Jenis",
+            "Index": -1,
+            "NameInSource": "Jenis",
+            "Alias": "Jenis",
+            "Type": "System.String"
+          },
+          "3": {
+            "Name": "Merek",
+            "Index": -1,
+            "NameInSource": "Merek",
+            "Alias": "Merek",
+            "Type": "System.String"
+          },
+          "4": {
+            "Name": "NamaLaporan",
+            "Index": -1,
+            "NameInSource": "NamaLaporan",
+            "Alias": "NamaLaporan",
+            "Type": "System.String"
+          },
+          "5": {
+            "Name": "Periode",
+            "Index": -1,
+            "NameInSource": "Periode",
+            "Alias": "Periode",
+            "Type": "System.String"
+          },
+          "6": {
+            "Name": "PeriodeSA",
+            "Index": -1,
+            "NameInSource": "PeriodeSA",
+            "Alias": "PeriodeSA",
+            "Type": "System.String"
+          },
+          "7": {
+            "Name": "UserLogin",
+            "Index": -1,
+            "NameInSource": "UserLogin",
+            "Alias": "UserLogin",
+            "Type": "System.String"
+          }
         },
         "NameInSource": "DataReport.InfoFilter"
       },
@@ -60,14 +210,62 @@
         "Alias": "InfoReport",
         "Key": "info_report_po_grup",
         "Columns": {
-          "0": { "Name": "Alamat1", "Index": -1, "NameInSource": "Alamat1", "Alias": "Alamat1", "Type": "System.String" },
-          "1": { "Name": "Alamat2", "Index": -1, "NameInSource": "Alamat2", "Alias": "Alamat2", "Type": "System.String" },
-          "2": { "Name": "Fax", "Index": -1, "NameInSource": "Fax", "Alias": "Fax", "Type": "System.String" },
-          "3": { "Name": "Logo", "Index": -1, "NameInSource": "Logo", "Alias": "Logo", "Type": "System.String" },
-          "4": { "Name": "NPWP", "Index": -1, "NameInSource": "NPWP", "Alias": "NPWP", "Type": "System.String" },
-          "5": { "Name": "NamaPerusahaan", "Index": -1, "NameInSource": "NamaPerusahaan", "Alias": "NamaPerusahaan", "Type": "System.String" },
-          "6": { "Name": "PKP", "Index": -1, "NameInSource": "PKP", "Alias": "PKP", "Type": "System.String" },
-          "7": { "Name": "Telepon", "Index": -1, "NameInSource": "Telepon", "Alias": "Telepon", "Type": "System.String" }
+          "0": {
+            "Name": "Alamat1",
+            "Index": -1,
+            "NameInSource": "Alamat1",
+            "Alias": "Alamat1",
+            "Type": "System.String"
+          },
+          "1": {
+            "Name": "Alamat2",
+            "Index": -1,
+            "NameInSource": "Alamat2",
+            "Alias": "Alamat2",
+            "Type": "System.String"
+          },
+          "2": {
+            "Name": "Fax",
+            "Index": -1,
+            "NameInSource": "Fax",
+            "Alias": "Fax",
+            "Type": "System.String"
+          },
+          "3": {
+            "Name": "Logo",
+            "Index": -1,
+            "NameInSource": "Logo",
+            "Alias": "Logo",
+            "Type": "System.String"
+          },
+          "4": {
+            "Name": "NPWP",
+            "Index": -1,
+            "NameInSource": "NPWP",
+            "Alias": "NPWP",
+            "Type": "System.String"
+          },
+          "5": {
+            "Name": "NamaPerusahaan",
+            "Index": -1,
+            "NameInSource": "NamaPerusahaan",
+            "Alias": "NamaPerusahaan",
+            "Type": "System.String"
+          },
+          "6": {
+            "Name": "PKP",
+            "Index": -1,
+            "NameInSource": "PKP",
+            "Alias": "PKP",
+            "Type": "System.String"
+          },
+          "7": {
+            "Name": "Telepon",
+            "Index": -1,
+            "NameInSource": "Telepon",
+            "Alias": "Telepon",
+            "Type": "System.String"
+          }
         },
         "NameInSource": "DataReport.InfoReport"
       }
@@ -78,7 +276,9 @@
       "Ident": "StiPage",
       "Name": "Page1",
       "Guid": "22a2b3c4d5e64789a0b1c2d3e4f50001",
-      "Interaction": { "Ident": "StiInteraction" },
+      "Interaction": {
+        "Ident": "StiInteraction"
+      },
       "Border": ";;2;;;;;solid:Black",
       "Brush": "solid:",
       "Components": {
@@ -86,29 +286,40 @@
           "Ident": "StiHeaderBand",
           "Name": "HeaderBand1",
           "ClientRectangle": "0,0.4,28.7,0.8",
-          "Interaction": { "Ident": "StiInteraction" },
+          "Interaction": {
+            "Ident": "StiInteraction"
+          },
           "Border": ";;;;;;;solid:Black",
           "Brush": "solid:240,244,248",
           "Components": {
             "0": {
               "Ident": "StiText",
-              "Name": "HdrGrup",
-              "ClientRectangle": "0,0,10.5,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Nama Grup (Rak)" },
+              "Name": "HdrCabang",
+              "ClientRectangle": "0,0,1.5,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Cabang"
+              },
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
               "Border": "All;;;;;;;solid:180,190,200",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "Type": "Expression"
+              "Type": "Expression",
+              "HorAlignment": "Center"
             },
             "1": {
               "Ident": "StiText",
-              "Name": "HdrJenis",
-              "ClientRectangle": "10.5,0,3.2,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Jenis" },
+              "Name": "HdrGrup",
+              "ClientRectangle": "1.5,0,9.0,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Nama Grup (Rak)"
+              },
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
               "Border": "All;;;;;;;solid:180,190,200",
@@ -118,11 +329,14 @@
             },
             "2": {
               "Ident": "StiText",
-              "Name": "HdrKeluar",
-              "ClientRectangle": "13.7,0,2.5,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Keluar 90H" },
-              "HorAlignment": "Right",
+              "Name": "HdrJenis",
+              "ClientRectangle": "10.5,0,3.2,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Jenis"
+              },
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
               "Border": "All;;;;;;;solid:180,190,200",
@@ -132,10 +346,14 @@
             },
             "3": {
               "Ident": "StiText",
-              "Name": "HdrSM",
-              "ClientRectangle": "16.2,0,2.5,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "SM 9 Hari" },
+              "Name": "HdrKeluar",
+              "ClientRectangle": "13.7,0,2.5,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Keluar 90H"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
@@ -146,10 +364,14 @@
             },
             "4": {
               "Ident": "StiText",
-              "Name": "HdrAkhir",
-              "ClientRectangle": "18.7,0,2.5,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Sisa Stok" },
+              "Name": "HdrSM",
+              "ClientRectangle": "16.2,0,2.5,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "SM 9 Hari"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
@@ -160,10 +382,14 @@
             },
             "5": {
               "Ident": "StiText",
-              "Name": "HdrQtyOrder",
-              "ClientRectangle": "21.2,0,2.5,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Qty Order" },
+              "Name": "HdrAkhir",
+              "ClientRectangle": "18.7,0,2.5,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Sisa Stok"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
@@ -174,10 +400,32 @@
             },
             "6": {
               "Ident": "StiText",
+              "Name": "HdrQtyOrder",
+              "ClientRectangle": "21.2,0,2.5,0.8",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Qty Order"
+              },
+              "HorAlignment": "Right",
+              "VertAlignment": "Center",
+              "Font": ";9;Bold;",
+              "Border": "All;;;;;;;solid:180,190,200",
+              "Brush": "empty",
+              "TextBrush": "solid:Black",
+              "Type": "Expression"
+            },
+            "7": {
+              "Ident": "StiText",
               "Name": "HdrEstPO",
               "ClientRectangle": "23.7,0,5.0,0.8",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "Est. PO (Rp)" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "Est. PO (Rp)"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";9;Bold;",
@@ -192,7 +440,9 @@
           "Ident": "StiGroupHeaderBand",
           "Name": "GroupHeaderBand1",
           "ClientRectangle": "0,1.6,28.7,0",
-          "Interaction": { "Ident": "StiBandInteraction" },
+          "Interaction": {
+            "Ident": "StiBandInteraction"
+          },
           "Border": ";;;;;;;solid:Black",
           "Brush": "solid:",
           "Condition": {
@@ -203,7 +453,9 @@
           "Ident": "StiDataBand",
           "Name": "DataBand1",
           "ClientRectangle": "0,2.0,28.7,0",
-          "Interaction": { "Ident": "StiBandInteraction" },
+          "Interaction": {
+            "Ident": "StiBandInteraction"
+          },
           "Border": ";;;;;;;solid:Black",
           "Brush": "solid:",
           "DataSourceName": "Data_Laporan",
@@ -221,7 +473,9 @@
           "Ident": "StiGroupFooterBand",
           "Name": "GroupFooterBand1",
           "ClientRectangle": "0,2.4,28.7,0.6",
-          "Interaction": { "Ident": "StiInteraction" },
+          "Interaction": {
+            "Ident": "StiInteraction"
+          },
           "Border": ";;;;;;;solid:Black",
           "Brush": "solid:",
           "Conditions": {
@@ -238,9 +492,29 @@
           "Components": {
             "0": {
               "Ident": "StiText",
+              "Name": "TxtCabang",
+              "ClientRectangle": "0,0,1.5,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{IIF(string.IsNullOrWhiteSpace(InfoFilter.Gudang) || Trim(InfoFilter.Gudang).StartsWith(\"s/d\"), \"SEMUA\", IIF(InfoFilter.Gudang.Contains(\"s/d\"), Trim(InfoFilter.Gudang.Substring(0, InfoFilter.Gudang.IndexOf(\"s/d\"))), Trim(InfoFilter.Gudang)))}"
+              },
+              "VertAlignment": "Center",
+              "Font": ";8;Bold;",
+              "Border": "All;;;;;;;solid:220,225,230",
+              "Brush": "empty",
+              "TextBrush": "solid:Black",
+              "Type": "Expression",
+              "HorAlignment": "Center"
+            },
+            "1": {
+              "Ident": "StiText",
               "Name": "TxtGrup",
-              "ClientRectangle": "0,0,10.5,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
+              "ClientRectangle": "1.5,0,9.0,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
               "Text": {
                 "Value": "{Data_Laporan.rak.Contains(\"|\") ? Trim(Data_Laporan.rak.Substring(0, Data_Laporan.rak.IndexOf(\"|\"))) : Trim(Data_Laporan.rak)}"
               },
@@ -251,12 +525,16 @@
               "TextBrush": "solid:Black",
               "Type": "Expression"
             },
-            "1": {
+            "2": {
               "Ident": "StiText",
               "Name": "TxtJenis",
               "ClientRectangle": "10.5,0,3.2,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Data_Laporan.jenis}" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Data_Laporan.jenis}"
+              },
               "VertAlignment": "Center",
               "Font": ";8.5;;",
               "Border": "All;;;;;;;solid:220,225,230",
@@ -264,56 +542,85 @@
               "TextBrush": "solid:Black",
               "Type": "DataColumn"
             },
-            "2": {
+            "3": {
               "Ident": "StiText",
               "Name": "TxtKeluar",
               "ClientRectangle": "13.7,0,2.5,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Sum(DataBand1, Data_Laporan.keluar)}" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Sum(DataBand1, Data_Laporan.keluar)}"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";8.5;;",
               "Border": "All;;;;;;;solid:220,225,230",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
-              "Type": "Expression"
-            },
-            "3": {
-              "Ident": "StiText",
-              "Name": "TxtSM",
-              "ClientRectangle": "16.2,0,2.5,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m)}" },
-              "HorAlignment": "Right",
-              "VertAlignment": "Center",
-              "Font": ";8.5;;",
-              "Border": "All;;;;;;;solid:220,225,230",
-              "Brush": "empty",
-              "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             },
             "4": {
               "Ident": "StiText",
-              "Name": "TxtAkhir",
-              "ClientRectangle": "18.7,0,2.5,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Sum(DataBand1, Data_Laporan.akhir)}" },
+              "Name": "TxtSM",
+              "ClientRectangle": "16.2,0,2.5,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m)}"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";8.5;;",
               "Border": "All;;;;;;;solid:220,225,230",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             },
             "5": {
               "Ident": "StiText",
+              "Name": "TxtAkhir",
+              "ClientRectangle": "18.7,0,2.5,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Sum(DataBand1, Data_Laporan.akhir)}"
+              },
+              "HorAlignment": "Right",
+              "VertAlignment": "Center",
+              "Font": ";8.5;;",
+              "Border": "All;;;;;;;solid:220,225,230",
+              "Brush": "empty",
+              "TextBrush": "solid:Black",
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
+              "Type": "Expression"
+            },
+            "6": {
+              "Ident": "StiText",
               "Name": "TxtQtyOrder",
               "ClientRectangle": "21.2,0,2.5,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
               "Text": {
                 "Value": "{IIF(Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m) > Sum(DataBand1, Data_Laporan.akhir), Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m) - Sum(DataBand1, Data_Laporan.akhir), 0m)}"
               },
@@ -323,14 +630,21 @@
               "Border": "All;;;;;;;solid:220,225,230",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             },
-            "6": {
+            "7": {
               "Ident": "StiText",
               "Name": "TxtEstPO",
               "ClientRectangle": "23.7,0,5.0,0.6",
-              "Interaction": { "Ident": "StiInteraction" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
               "Text": {
                 "Value": "{Sum(DataBand1, Data_Laporan.keluar) > 0m ? (IIF(Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m) > Sum(DataBand1, Data_Laporan.akhir), Math.Ceiling(Sum(DataBand1, Data_Laporan.keluar) / 90m * 9m) - Sum(DataBand1, Data_Laporan.akhir), 0m) * (Sum(DataBand1, Data_Laporan.keluar_total) / Sum(DataBand1, Data_Laporan.keluar))) : 0m}"
               },
@@ -340,7 +654,12 @@
               "Border": "All;;;;;;;solid:220,225,230",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             }
           }
@@ -349,7 +668,9 @@
           "Ident": "StiFooterBand",
           "Name": "FooterBand1",
           "ClientRectangle": "0,3.4,28.7,0.7",
-          "Interaction": { "Ident": "StiInteraction" },
+          "Interaction": {
+            "Ident": "StiInteraction"
+          },
           "Border": ";;;;;;;solid:Black",
           "Brush": "solid:240,244,248",
           "Components": {
@@ -357,8 +678,12 @@
               "Ident": "StiText",
               "Name": "FtrLabel",
               "ClientRectangle": "0,0,13.7,0.7",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "TOTAL MUTASI GRUP AKTIF (NON STOP ORDER)" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "TOTAL MUTASI GRUP AKTIF (NON STOP ORDER)"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";8.5;Bold;",
@@ -371,23 +696,36 @@
               "Ident": "StiText",
               "Name": "FtrKeluar",
               "ClientRectangle": "13.7,0,2.5,0.7",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Sum(DataBand1, Data_Laporan.keluar)}" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Sum(DataBand1, Data_Laporan.keluar)}"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";8.5;Bold;",
               "Border": "All;;;;;;;solid:180,190,200",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             },
             "2": {
               "Ident": "StiText",
               "Name": "FtrSMBlank",
               "ClientRectangle": "16.2,0,2.5,0.7",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": ""
+              },
               "Border": "All;;;;;;;solid:180,190,200",
               "Brush": "empty",
               "TextBrush": "solid:Black",
@@ -397,23 +735,36 @@
               "Ident": "StiText",
               "Name": "FtrAkhir",
               "ClientRectangle": "18.7,0,2.5,0.7",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "{Sum(DataBand1, Data_Laporan.akhir)}" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{Sum(DataBand1, Data_Laporan.akhir)}"
+              },
               "HorAlignment": "Right",
               "VertAlignment": "Center",
               "Font": ";8.5;Bold;",
               "Border": "All;;;;;;;solid:180,190,200",
               "Brush": "empty",
               "TextBrush": "solid:Black",
-              "TextFormat": { "Ident": "StiNumberFormatService", "NegativePattern": 1, "DecimalDigits": 0, "GroupSeparator": "," },
+              "TextFormat": {
+                "Ident": "StiNumberFormatService",
+                "NegativePattern": 1,
+                "DecimalDigits": 0,
+                "GroupSeparator": ","
+              },
               "Type": "Expression"
             },
             "4": {
               "Ident": "StiText",
               "Name": "FtrNote",
               "ClientRectangle": "21.2,0,7.5,0.7",
-              "Interaction": { "Ident": "StiInteraction" },
-              "Text": { "Value": "(Export Excel untuk SUM Qty & Est. PO)" },
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "(Export Excel untuk SUM Qty & Est. PO)"
+              },
               "HorAlignment": "Center",
               "VertAlignment": "Center",
               "Font": ";8;Italic;",
@@ -428,8 +779,15 @@
       "Orientation": "Landscape",
       "PageWidth": 29.7,
       "PageHeight": 21.0,
-      "Watermark": { "TextBrush": "solid:50,0,0,0" },
-      "Margins": { "Left": 0.5, "Right": 0.5, "Top": 0.5, "Bottom": 0.5 }
+      "Watermark": {
+        "TextBrush": "solid:50,0,0,0"
+      },
+      "Margins": {
+        "Left": 0.5,
+        "Right": 0.5,
+        "Top": 0.5,
+        "Bottom": 0.5
+      }
     }
   }
 }

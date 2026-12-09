@@ -39,6 +39,30 @@ npm run analyze
 node src/analyze-purchasing.mjs --target-days=14 --budget=25000000 --lead-time=5
 ```
 
+## Cara Pakai Cepat: Transfer Picking TSGD → 4 Cabang (`TSBJ`, `TSBS`, `TSSR`, `UTM`)
+
+Tersedia 2 mode kerja (panduan lengkap beserta kelemahan & solusinya ada di [`docs/templates/SOP_Transfer_Picking_TSGD.md`](./docs/templates/SOP_Transfer_Picking_TSGD.md)):
+
+- **Opsi A (Manual Excel/Calc untuk admin di PC mana saja):** pakai template [`docs/templates/Transfer_Picking_Workbook.xlsx`](./docs/templates/Transfer_Picking_Workbook.xlsx). Rebuild template bila perlu:
+  ```bash
+  npm run template:transfer
+  ```
+- **Opsi B (1-Klik otomatis — jalan di Linux, Windows, & macOS):** download 5 file MRT dari Ketoko (`Stok Ready Gudang TSGD` + 4x `PO Khusus Grup` per cabang), lalu jalankan:
+  ```bash
+  # Dari dalam folder proyek (default baca ~/Downloads):
+  npm run transfer:picking
+
+  # Disarankan: baca dari 1 folder khusus agar tidak tercampur file kemarin
+  npm run transfer:picking -- --dir ~/Downloads/transfer
+
+  # Strategi habiskan stok SKU kecil dulu (default: fast-pick = stok terbanyak dulu)
+  npm run transfer:picking -- --dir ~/Downloads/transfer --strategy cleanup
+
+  # Menjalankan dari folder MANA SAJA tanpa cd ke folder proyek:
+  node /home/alwi/alwi/Work/ketoko-purchasing-intelligence/src/generate-transfer-picking.mjs --dir ~/Downloads/transfer
+  ```
+  Output otomatis tersimpan di `~/Downloads/Picking_Transfer_Output/Picking_Transfer_TSGD_YYYY-MM-DD.xlsx` (folder dibuat otomatis; 17 kolom ringkas, 0 baris kosong, 3 sheet).
+
 ## Struktur Dokumen
 
 - [`AGENTS.md`](./AGENTS.md) — Aturan wajib lintas AI agent (**Antigravity**, **Codex**, dll.): protokol *strict read-only* & larangan *full scan* ulang kecuali ada update/anomali UI.

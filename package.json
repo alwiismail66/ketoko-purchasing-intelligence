@@ -7,6 +7,8 @@
   "scripts": {
     "fetch": "node src/fetch-reports.mjs",
     "analyze": "node src/analyze-purchasing.mjs",
+    "transfer:picking": "node src/generate-transfer-picking.mjs",
+    "template:transfer": "node src/build-transfer-template.mjs",
     "test:guard": "node src/test-security-guard.mjs"
   },
   "dependencies": {

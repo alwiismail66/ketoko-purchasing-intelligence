@@ -82,3 +82,35 @@ Gunakan hanya untuk referensi struktur; **jangan** scrape bulk via pagination UI
 3. Ketersediaan opsi `-- Semua Gudang --` pada dropdown `Gudang` di laporan selain `Mutasi Item`.
 4. Durasi *session timeout* login Ketoko.
 5. Granularitas permission pada `/aksesuser` (pemisahan hak Lihat/Cetak vs `Disain/Baru/Hapus` laporan).
+
+---
+
+## 7. Perilaku HPP & Harga Pokok Terverifikasi (Simulasi Dummy `aetherlowe`, 2026-12-09)
+
+Hasil uji langsung pada Ketoko Web `2.3.1.3` di domain dummy **`aetherlowe`** (bukan produksi) — **tidak perlu disimulasikan ulang** selama versi Ketoko masih `2.3.1.3`:
+
+### A. Fakta Sistem Ketoko `2.3.1.3`
+1. **Metode HPP Bawaan adalah `HPP Rata-rata (AVG)` Otomatis:**
+   - Tidak ada opsi ganti FIFO/LIFO/AVG di `Pengaturan Umum` maupun Master Item.
+   - `Daftar Item` memisahkan 2 kolom berbeda: **`Harga Pokok` (Master)** dan **`HPP Rata-rata (AVG)`**.
+   - Setiap transaksi Pembelian disimpan, Ketoko **otomatis** menghitung `HPP Rata-rata (AVG)` dengan rumus `(Stok Lama × HPP Lama + Qty Beli × Harga Baru) ÷ Total Stok` dan memakainya pada seluruh laporan laba (`Laba Jual AVG`, `Analisa Laba Jual Detail AVG`).
+2. **Pop-up Konfirmasi `Yes / No` Saat Pembelian:**
+   - Muncul saat mengedit kolom `Harga` **inline di grid Pembelian** (tidak muncul jika edit lewat modal `Detail Item` / `md-create`).
+   - Teks persis pop-up: **`Apakah Harga Pokok akan di ubah pada master data ? Harga Pokok akan disimpan setelah klik tombol Simpan.`** (`Yes` / `No`).
+3. **Hasil Uji Side-by-Side (`TESTHPP-NO` vs `TESTHPP-YES`):**
+   - Skenario: Modal awal `10.000`, jual `15.000` → Beli 10 @ `10.000` → Jual 2 (sisa 8) → Beli lagi 10 @ `20.000` (rata-rata tertimbang = `15.555,56`).
+   - **Pilih `No`:** Master `Harga Pokok` tetap `10.000`, `HPP Rata-rata (AVG)` otomatis **`15.555,56`**, HPP di `Laporan Analisa Laba Jual Detail AVG` = **`15.555,56`** (`Laba = 9.444,44` untuk jual `25.000`).
+   - **Pilih `Yes`:** Master `Harga Pokok` berubah jadi `20.000`, `HPP Rata-rata (AVG)` tetap otomatis **`15.555,56`**, HPP di `Laporan Analisa Laba Jual Detail AVG` = **`15.555,56`** (`Laba = 9.444,44` — **identik 100%, tidak merusak HPP/Laba**).
+4. **Efek Edit Manual `Harga Pokok` di `Daftar Item` (`10.000` → `15.556`):**
+   - **Tidak mengubah transaksi penjualan lama** (non-retroaktif; HPP & Laba histori tetap utuh).
+   - **Tidak dipakai sebagai HPP penjualan berikutnya** (penjualan setelah edit tetap memakai `HPP Rata-rata (AVG)` otomatis `15.555,56`, bukan angka manual `15.556`).
+   - Efek samping UI: mengubah `Harga Pokok` di `Daftar Item` otomatis menghitung ulang `Harga Jual` jika `Proc %` terisi.
+5. **Alarm Pengaman Kasir Membaca Master `Harga Pokok` (Bukan `HPP AVG`):**
+   - Opsi `Pengaturan Umum → Transaksi → Tampil Konfirmasi Harga Jual lebih Kecil dari Harga Pokok` mengecek **Master `Harga Pokok`**.
+   - Terbukti: saat jual `15.000` (HPP AVG `15.555,56`), item **`Yes`** (`Harga Pokok = 20.000`) langsung diblokir & keluar peringatan jual rugi, sedangkan item **`No`** (`Harga Pokok = 10.000`) **lolos tanpa peringatan** meski aslinya jual di bawah HPP AVG.
+
+### B. Aturan Operasional Best Practice (Pop-up `Yes / No` Pembelian)
+- **Harga beli NAIK:** Pilih **`Yes`**, lalu langsung sesuaikan harga jual via tombol **`Harga Jual`** di toolbar grid Pembelian (hemat waktu tanpa hitung rumus rata-rata manual di `Daftar Item`, HPP AVG tetap akurat, dan alarm anti-jual-rugi kasir langsung aktif).
+- **Harga beli TURUN sementara / promo (stok lama masih banyak):** Pilih **`No`** agar Master `Harga Pokok` (alarm kasir) tidak turun terlalu rendah sementara stok lama yang lebih mahal masih ada; `HPP Rata-rata (AVG)` di laporan laba tetap otomatis turun.
+- **Harga beli TURUN permanen (stok lama tipis/habis):** Pilih **`Yes`**, lalu sesuaikan harga jual via tombol **`Harga Jual`** bila ingin menurunkan harga pasar.
+- Untuk melihat modal rata-rata tertimbang kapan saja, cukup baca kolom **`HPP Rata-rata (AVG)`** di `Daftar Item` (tidak perlu hitung kalkulator manual).
