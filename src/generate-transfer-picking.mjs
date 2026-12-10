@@ -23,6 +23,13 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  ensureDayDirs,
+  expandHome,
+  getLocalDateStr,
+  resolveDayPaths,
+  resolveSafeOutputPath,
+} from './ops-paths.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
@@ -30,14 +37,18 @@ const PRIORITY_ORDER = ['UTM', 'TSSR', 'TSBS', 'TSBJ']; // Highest 90H volume fi
 
 function parseArgs(argv) {
   const args = {
-    dir: path.join(os.homedir(), 'Downloads'),
+    date: getLocalDateStr(),
+    dir: null,
     out: null,
+    overwrite: false,
     strategy: 'fast-pick', // 'fast-pick' (largest stock first) | 'cleanup' (smallest stock first)
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--dir' && argv[i + 1]) args.dir = argv[++i].replace(/^~/, os.homedir());
-    else if (a === '--out' && argv[i + 1]) args.out = argv[++i];
+    if (a === '--date' && argv[i + 1]) args.date = argv[++i].trim();
+    else if (a === '--dir' && argv[i + 1]) args.dir = path.resolve(expandHome(argv[++i]));
+    else if (a === '--out' && argv[i + 1]) args.out = path.resolve(expandHome(argv[++i]));
+    else if (a === '--overwrite') args.overwrite = true;
     else if (a === '--strategy' && argv[i + 1]) args.strategy = argv[++i];
   }
   return args;
@@ -572,9 +583,18 @@ async function writeOutputWorkbook(outPath, rows, meta) {
 
 async function main() {
   const args = parseArgs(process.argv);
-  const { tsgdFile, poByBranch } = await detectSourceFiles(args.dir);
+  const dayPaths = args.dir ? resolveDayPaths(args.date) : ensureDayDirs(args.date);
+  const inputDir = args.dir || dayPaths.inputDir;
+  if (!fs.existsSync(inputDir)) {
+    throw new Error(
+      `Folder input tidak ditemukan: ${inputDir}\n` +
+        `Taruh file export Ketoko hari ini di folder tersebut lalu jalankan ulang perintah.`
+    );
+  }
+  const { tsgdFile, poByBranch } = await detectSourceFiles(inputDir);
 
   console.log('=== FILE SUMBER TERDETEKSI OTOMATIS ===');
+  console.log(`  Dir  : ${inputDir}`);
   console.log(`  TSGD : ${tsgdFile.name}`);
   const needsByBranch = {};
   for (const b of BRANCHES) {
@@ -590,10 +610,8 @@ async function main() {
   const tsgdItems = await readStokTsgd(tsgdFile.path);
   const rows = computeAllocations(tsgdItems, needsByBranch, args.strategy);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const outPath = args.out
-    ? path.resolve(args.out.replace(/^~/, os.homedir()))
-    : path.join(os.homedir(), 'Downloads', 'Picking_Transfer_Output', `Picking_Transfer_TSGD_${today}.xlsx`);
+  const rawOutPath = args.out || path.join(dayPaths.outputDir, `01_Transfer_${args.date}.xlsx`);
+  const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
 
   await writeOutputWorkbook(outPath, rows, {
     strategy: args.strategy,

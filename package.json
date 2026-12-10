@@ -7,7 +7,12 @@
   "scripts": {
     "fetch": "node src/fetch-reports.mjs",
     "analyze": "node src/analyze-purchasing.mjs",
+    "ops:init": "node -e \"import('./src/ops-paths.mjs').then(m => { const d = process.argv[1] || m.getLocalDateStr(); console.log(m.ensureDayDirs(d)); })\"",
+    "transfer": "node src/generate-transfer-picking.mjs",
     "transfer:picking": "node src/generate-transfer-picking.mjs",
+    "po": "node src/generate-po.mjs",
+    "lost-sales": "python3 scripts/generate_lost_sales_excel.py",
+    "supplier": "node scripts/compare-supplier-list.mjs",
     "template:transfer": "node src/build-transfer-template.mjs",
     "test:guard": "node src/test-security-guard.mjs"
   },

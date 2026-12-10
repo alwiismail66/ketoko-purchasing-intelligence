@@ -42,18 +42,21 @@ npm install
 ```
 
 ### Cara Menjalankan Harian
-**Pola Terbaik (1 Folder Khusus per Sesi):**
-Buat 1 folder khusus (misalnya `~/Downloads/transfer` di Linux/macOS atau `C:\Users\<Nama>\Downloads\transfer` di Windows), masukkan **hanya 5 file hasil download hari ini** ke folder tersebut.
+**Pola Standar (Folder Harian Bersama `Ketoko_Ops`):**
+Taruh semua file ekspor Ketoko hari ini **1 kali saja** di `~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/` (Linux/macOS) atau `C:\Users\<Nama>\Downloads\Ketoko_Ops\<YYYY-MM-DD>\input\` (Windows). Folder input ini dipakai bersama oleh **Transfer Picking**, **Bikin PO**, dan **Lost Sales**.
 
 1. **Jika sedang berada di dalam folder proyek:**
    ```bash
    cd /home/alwi/alwi/Work/ketoko-purchasing-intelligence
 
-   # Baca dari 1 folder khusus (DISARANKAN):
-   npm run transfer:picking -- --dir ~/Downloads/transfer
+   # Otomatis baca ~/Downloads/Ketoko_Ops/<hari-ini>/input/ -> tulis output hari ini:
+   npm run transfer
 
-   # Atau langsung baca file terbaru di ~/Downloads:
-   npm run transfer:picking
+   # Atau untuk tanggal tertentu:
+   npm run transfer -- --date 2026-12-10
+
+   # Atau dari folder custom:
+   npm run transfer -- --dir ~/Downloads/folder_custom
    ```
 2. **Jika ingin menjalankan dari folder MANA SAJA (tanpa `cd` ke folder proyek):**
    ```bash
@@ -68,7 +71,7 @@ Buat 1 folder khusus (misalnya `~/Downloads/transfer` di Linux/macOS atau `C:\Us
    - `--strategy cleanup`: untuk grup multi-SKU, habiskan SKU stok terkecil dulu agar rak bersih dari stok tanggung.
    - `--out output/nama_file.xlsx`: menentukan nama/lokasi file output sendiri.
 
-### Cara Pakai File Hasil (`~/Downloads/Picking_Transfer_Output/Picking_Transfer_TSGD_YYYY-MM-DD.xlsx`)
+### Cara Pakai File Hasil (`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/01_Transfer_<YYYY-MM-DD>.xlsx`)
 File hasil berisi **3 sheet bersih & 0 baris kosong**:
 1. **`1_Picking_Siap_Kirim` (17 kolom ringkas):**
    - Baris **`CEK ULANG - REBUTAN`** otomatis di paling atas, diikuti `Total Kirim` & `Ready TSGD` terbesar.

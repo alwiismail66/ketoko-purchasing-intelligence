@@ -1,0 +1,1329 @@
+#!/usr/bin/env node
+/**
+ * compare-supplier-list.mjs
+ *
+ * Membandingkan daftar barang masuk dari broadcast WA supplier terhadap
+ * database master lokal (data/master/Datasheet_Master.xlsx) dan menghasilkan
+ * workbook Excel 2 sheet yang bersih di ~/Downloads/List Item Supplier/.
+ *
+ * Usage:
+ *   node scripts/compare-supplier-list.mjs \
+ *     --input /path/to/supplier_list.txt \
+ *     --supplier GMT \
+ *     [--date 2026-12-10] \
+ *     [--master data/master/Datasheet_Master.xlsx] \
+ *     [--outdir "$HOME/Downloads/List Item Supplier"]
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import ExcelJS from "exceljs";
+import {
+  ensureDayDirs,
+  expandHome,
+  getLocalDateStr,
+  resolveDatasheetMaster,
+  resolveSafeOutputPath,
+} from "../src/ops-paths.mjs";
+
+// ---------------------------------------------------------------------------
+// 1. CLI Argument Parsing
+// ---------------------------------------------------------------------------
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 2; i < argv.length; i++) {
+    const token = argv[i];
+    if (token.startsWith("--")) {
+      const key = token.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        args[key] = true;
+      } else {
+        args[key] = next;
+        i++;
+      }
+    }
+  }
+  return args;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Parser Broadcast WA Supplier
+// ---------------------------------------------------------------------------
+const BRAND_SUBHEADERS = new Set([
+  "INFINIX",
+  "OPPO",
+  "SAMSUNG",
+  "VIVO",
+  "XMI REDMI",
+  "XIAOMI",
+  "REDMI",
+  "HUAWEI",
+  "POCO",
+  "AZUS",
+  "ASUS",
+  "SONY",
+  "NOKIA",
+  "IPHONE",
+  "REALME",
+  "ITEL",
+  "TECNO",
+  "ZTE",
+]);
+
+const IGNORE_LINES_REGEX = [
+  /^_+$/,
+  /^-+$/,
+  /^=+$/,
+  /^barang\s+masukk+/i,
+  /^selamat\s+(pagi|siang|sore|malam)/i,
+  /^info\s+barang\s+masuk/i,
+  /^update\s+stok/i,
+  /^ready\s+bos/i,
+];
+
+function stripWaFormatting(line) {
+  return line
+    // Remove emojis, enclosed alphanumeric symbols (🆕), & dingbats
+    .replace(/[\u{1F100}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, " ")
+    // Remove WA bold/italic/strikethrough markers
+    .replace(/[*_~]/g, " ")
+    // Collapse whitespace
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isLikelyCategoryHeader(rawLine, cleanLine) {
+  if (!cleanLine) return false;
+  if (BRAND_SUBHEADERS.has(cleanLine.toUpperCase())) return false;
+  // Leading "- " means bullet item, not header
+  if (/^\s*[-•]\s+/.test(rawLine.replace(/[*_]/g, ""))) return false;
+
+  const upper = cleanLine.toUpperCase();
+  const isWrappedInWaMarkers =
+    /^\s*[📌🔥✨🆕]*\s*[*_]{1,2}/.test(rawLine) &&
+    /[*_]{1,2}\s*[📌🔥✨🆕🥰🛒🛍️]*\s*$/.test(rawLine);
+
+  const knownHeaders = [
+    /^NEWW?\s+TYPE/i,
+    /^LCD\b/i,
+    /^FLEX\b/i,
+    /^KEYPAD\b/i,
+    /^TOOLS?\b/i,
+    /^ALAT\s+ALAT\s+TOOLS?/i,
+    /^MIDDLE\b/i,
+    /^SIMTRAY\b/i,
+    /^UI\s+BOARD/i,
+    /^UI\s+HF\b/i,
+    /^BACK\s*COVER\b/i,
+    /^BATERAI\b/i,
+    /^BATTERY\b/i,
+    /^BEZZEL\b/i,
+    /^CASING\b/i,
+    /^HOUSING\b/i,
+    /^CAMERA\b/i,
+    /^BUZZER\b/i,
+  ];
+
+  // If line has model numbers or slash-separated phone models, it's an item, not a header
+  if (/\//.test(cleanLine) && !/^UI\s+BOARD\s*\+\s*C\/C$/i.test(cleanLine)) {
+    return false;
+  }
+  if (cleanLine.length <= 40 && (isWrappedInWaMarkers || upper === cleanLine)) {
+    if (knownHeaders.some((re) => re.test(cleanLine))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeCategoryLabel(label) {
+  const u = label.toUpperCase().replace(/\s+/g, " ").trim();
+  if (/^NEWW?\s+TYPE/.test(u)) return "NEW TYPE & QUALITY";
+  if (/^ALAT\s+ALAT\s+TOOLS?/.test(u)) return "TOOLS";
+  if (/^UI\s+BOARD/.test(u)) return "UI BOARD + C/C";
+  if (/^BATERAI/.test(u)) return u;
+  return u;
+}
+
+function parseSupplierText(rawText) {
+  const lines = rawText.split(/\r?\n/);
+  let currentCategory = "UMUM";
+  const items = [];
+  const seenNormalized = new Set();
+  let duplicateCount = 0;
+
+  for (const rawLine of lines) {
+    const clean = stripWaFormatting(rawLine);
+    if (!clean) continue;
+
+    if (IGNORE_LINES_REGEX.some((re) => re.test(clean))) continue;
+    if (BRAND_SUBHEADERS.has(clean.toUpperCase())) continue;
+
+    if (isLikelyCategoryHeader(rawLine, clean)) {
+      currentCategory = normalizeCategoryLabel(clean);
+      continue;
+    }
+
+    // Clean leading bullet "- "
+    const itemText = clean.replace(/^[-•]\s*/, "").replace(/\s+/g, " ").trim();
+    if (!itemText || itemText.length < 4) continue;
+
+    // Deduplicate exact same supplier item text
+    const dedupeKey = itemText.toLowerCase().replace(/\s+/g, " ");
+    if (seenNormalized.has(dedupeKey)) {
+      duplicateCount++;
+      continue;
+    }
+    seenNormalized.add(dedupeKey);
+
+    items.push({
+      category: currentCategory,
+      rawItem: itemText,
+    });
+  }
+
+  return { items, duplicateCount };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Domain Feature Extraction (Sparepart HP)
+// ---------------------------------------------------------------------------
+function detectPartType(text, dbJenis = "") {
+  const u = ` ${text.toUpperCase()} `;
+  const j = dbJenis.toUpperCase();
+
+  // Tools first
+  if (
+    j === "TOOL" ||
+    /\b(LEM\s+TOUCH|LEM\s+LCD|ZHANLIDA|OBENG|SCREWDRIVER|TANG\s+POTONG|OPENING\s+TOOLS|KAISI|RELIFE|PLAT\s+CETAKAN|BOARD\s+LCD\s+JC|MICROSCOPE|BLOWER|POWER\s+SUPPLY)\b/.test(
+      u
+    )
+  ) {
+    return "tool";
+  }
+
+  // LCD + Frame
+  if (
+    /\bLCD\b/.test(u) &&
+    (/\+FRAME\b/.test(u) || /\+\s*FRAME\b/.test(u) || /\bFULLSET\s+FRAME\b/.test(u))
+  ) {
+    return "lcd_frame";
+  }
+
+  // LCD regular (exclude frame/bezzel lcd & lem lcd)
+  if (
+    (j === "LCD TOUCHSCREEN" || /\bLCD\s*\+?\s*TS\b/.test(u) || /\bLCD\s+TAB\b/.test(u)) &&
+    !/\b(BEZZEL|BEZEL|DUDUKAN\s+LCD|FRAME\s+LCD)\b/.test(u)
+  ) {
+    return "lcd";
+  }
+
+  // Battery
+  if (
+    j === "BATTERY" ||
+    j === "BATT FAST MOVING" ||
+    /^\s*(BATT|BATERAI|BATRAI)\b/.test(u)
+  ) {
+    return "batt";
+  }
+
+  // Camera lens / kaca kamera
+  if (
+    j === "KACA KAMERA" ||
+    /\b(CAMERA\s+LENS|KACA\s+KAMERA|LENSA\s+KAMERA)\b/.test(u)
+  ) {
+    return "camera_lens";
+  }
+
+  // Camera module
+  if (
+    j.startsWith("KAMERA") ||
+    /^\s*(CAMERA|KAMERA|CAM)\b/.test(u)
+  ) {
+    return "camera";
+  }
+
+  // Simtray
+  if (j === "SIMTRAY" || /\bSIMTRAY\b/.test(u) || /\bSIM\s+TRAY\b/.test(u)) {
+    return "simtray";
+  }
+
+  // Keypad / Tombol luar
+  if (
+    j === "TOMBOL LUAR" ||
+    /\b(KEYPAD|TOMBOL\s+LUAR)\b/.test(u)
+  ) {
+    return "keypad";
+  }
+
+  // Back cover / backdoor
+  if (
+    j === "BACKDOOR" ||
+    /\b(B\s*COVER|BACK\s*COVER|BACKDOOR)\b/.test(u)
+  ) {
+    return "back_cover";
+  }
+
+  // Casing / housing
+  if (
+    j === "HOUSING" ||
+    /\b(CASING|HOUSING)\b/.test(u)
+  ) {
+    return "casing";
+  }
+
+  // Middle / Bezzel / Frame LCD
+  if (
+    j === "FRAME & BEZZEL" ||
+    /\b(MIDDLE|BEZZEL|BEZEL|DUDUKAN\s+LCD|TULANG\s+TENGAH)\b/.test(u) ||
+    /^\s*FRAME\b/.test(u)
+  ) {
+    return "middle_frame";
+  }
+
+  // UI Board / PCB Charger
+  if (
+    /^\s*UI\s+/.test(u) ||
+    /\b(PCB\s+CHG|PAPAN\s+CHARGER|BOARD\s+CHARGER|UI\s+BOARD|UI\s+C\/C)\b/.test(u) ||
+    /\bCON\s+T\/C\b/.test(u)
+  ) {
+    return "ui_board";
+  }
+
+  // Flex Fingerprint / Home
+  if (
+    /\b(FINGER|FINGERPRINT|FLX\s+FP|FLEX\s+FP|HOME\s+FINGER)\b/.test(u)
+  ) {
+    return "flex_finger";
+  }
+
+  // Flex Charger (C/C)
+  if (
+    /\b(FLEX\s+C\/C|FLX\s+CHG|FLEX\s+CHG|FLX\s+C\/C)\b/.test(u)
+  ) {
+    return "flex_cc";
+  }
+
+  // Flex On/Off & Volume
+  if (
+    /\b(FLEX|FLX)\b/.test(u) &&
+    /\b(ON\/OFF|ON\s+OFF|VOL|VOLUME|POWER)\b/.test(u)
+  ) {
+    return "flex_onoff";
+  }
+
+  // Flex other (vibra, nfc, board/connect, antenna, speaker)
+  if (j === "FLEXIBLE" || /\b(FLEX|FLX)\b/.test(u)) {
+    return "flex_other";
+  }
+
+  // Buzzer / Speaker mesh
+  if (j === "BUZZER" || /\b(BUZZER|SPEAKER\s+MESH|JARING\s+PENUTUP)\b/.test(u)) {
+    return "buzzer";
+  }
+
+  // Fallback for DB items with BOARD & FLX CHARGER
+  if (j === "BOARD & FLX CHARGER") {
+    return /\bFLX\b|\bFLEX\b/.test(u) ? "flex_cc" : "ui_board";
+  }
+
+  return "other";
+}
+
+function detectBrands(text) {
+  const u = ` ${text.toUpperCase()} `;
+  const brands = new Set();
+
+  if (/\b(IPH|IPHONE|IPAD|APPLE)\b/.test(u)) brands.add("iphone");
+  if (/\b(SAM|SMS|SAMSUNG)\b/.test(u)) brands.add("samsung");
+  if (/\b(OPP|OPPO|REALME|NARZO|RENO)\b/.test(u)) brands.add("oppo");
+  if (/\b(INF|INFINIX)\b/.test(u)) brands.add("infinix");
+  if (/\b(XMI|XIAOMI|REDMI|POCO|POCOPHONE|MI\d+|MIA\d+|MI\s+\d+)\b/.test(u))
+    brands.add("xiaomi");
+  if (/\b(VIVO|VIV|IQOO)\b/.test(u)) brands.add("vivo");
+  if (/\b(HUAWEI|HONOR)\b/.test(u)) brands.add("huawei");
+  if (/\b(NOK|NOKIA)\b/.test(u)) brands.add("nokia");
+  if (/\b(AZUS|ASUS|ZFN|ZF|ZENFONE)\b/.test(u)) brands.add("asus");
+  if (/\b(SNY|SONY|XPERIA)\b/.test(u)) brands.add("sony");
+  if (/\b(ITEL)\b/.test(u)) brands.add("itel");
+  if (/\b(TECNO)\b/.test(u)) brands.add("tecno");
+  if (/\b(ZTE|NUBIA)\b/.test(u)) brands.add("zte");
+
+  return brands;
+}
+
+function detectQuality(text, partType) {
+  const u = ` ${text.toUpperCase()} `;
+
+  if (partType === "lcd" || partType === "lcd_frame") {
+    if (/\bAAX\b/.test(u)) return "aax";
+    if (/\bJH\b/.test(u)) return "jh";
+    if (/\bJK\b/.test(u)) {
+      if (/\bOLED\b/.test(u)) return "jk_oled";
+      if (/\b(INC|INCELL|FHD)\b/.test(u)) return "jk_inc";
+      return "jk";
+    }
+    if (/\b(SHINESTAR|S\.STAR|SSTAR)\b/.test(u)) return "shinestar";
+    if (/\bTICTOC\b/.test(u)) return "tictoc";
+    if (/\b(OG\s*SUPER|OGS)\b/.test(u)) return "og_super";
+    if (/\b(OG\s*PLUS|OGP|OG\+)\b/.test(u)) return "og_plus";
+    if (/\b(OG\s*OLED|OLED\s*OG)\b/.test(u)) return "og_oled";
+    if (/\bGX\b/.test(u)) return "gx";
+    if (/\b(INCELL|INC)\b/.test(u)) return "incell";
+    if (/\bOLED\b/.test(u)) return "oled";
+    if (/\b(ORG|ORI|ORIGINAL)\b/.test(u)) return "org";
+    return null;
+  }
+
+  if (partType === "batt") {
+    if (/\b100A\b/.test(u)) return "ori_100a";
+    if (/\b(MAC\+|ORI\s*MAC|MACPLUS)\b/.test(u)) return "mac";
+    if (/\bBT-?ACC\b/.test(u)) return "bt_acc";
+    if (/\b(ORG|ORI|ORIGINAL)\b/.test(u)) return "org";
+    return null;
+  }
+
+  if (partType === "ui_board") {
+    if (/\b(OG\s*SUPER|OGS)\b/.test(u)) return "og_super";
+    if (/\b(MAC\+|ORI\s*MAC|MACPLUS)\b/.test(u)) return "mac";
+    if (/\b(ORG|ORI|ORIGINAL)\b/.test(u)) return "org";
+    return null;
+  }
+
+  return null;
+}
+
+const COLOR_MAP = [
+  ["rosegold", /\b(ROSE\s*GOLD|ROSEGOLD)\b/],
+  ["burgundy", /\bBURGUNDY\b/],
+  ["black", /\b(BLACK|BL|HITAM|MIDNIGHT\s+BL|MIDNIGHT\s+BLACK)\b/],
+  ["white", /\b(WHITE|PUTIH|STARLIGHT)\b/],
+  ["gold", /\b(GOLD|GOLDEN|SANDY\s+GOLD)\b/],
+  ["silver", /\bSILVER\b/],
+  ["blue", /\b(BLUE|BIRU)\b/],
+  ["green", /\b(GREEN|HIJAU|MINT)\b/],
+  ["purple", /\b(PURPLE|UNGU)\b/],
+  ["red", /\b(RED|MERAH)\b/],
+  ["grey", /\b(GREY|GRAY|ABU|GRAPHITE|COSMIC\s+GREY)\b/],
+  ["pink", /\bPINK\b/],
+  ["orange", /\bORANGE\b/],
+  ["yellow", /\bYELLOW\b/],
+  ["clear", /\b(CLEAR|BENING)\b/],
+];
+
+function detectColors(text) {
+  const u = ` ${text.toUpperCase()} `;
+  // Remove battery codes like BL-58BX, BLP-875 so "BL" isn't confused with black
+  const cleaned = u
+    .replace(/\bBL[A-Z]?-?\d+[A-Z0-9]*\b/g, " ")
+    .replace(/\bB-[A-Z0-9]+\b/g, " ");
+  const colors = new Set();
+  for (const [name, re] of COLOR_MAP) {
+    if (re.test(cleaned)) colors.add(name);
+  }
+  return colors;
+}
+
+function extractBatteryCodes(text) {
+  const u = text.toUpperCase();
+  const codes = new Set();
+  const patterns = [
+    /\b(BLP-?[A-Z0-9]{3,5})\b/g,
+    /\b(BL-?[0-9A-Z]{3,6})\b/g,
+    /\b(BN-?[0-9A-Z]{2,4})\b/g,
+    /\b(BM-?[0-9A-Z]{2,4})\b/g,
+    /\b(EB-?[A-Z0-9]{6,10})\b/g,
+    /\b(AB\d{6}[A-Z]{2})\b/g,
+    /\b(C11P\d{4})\b/g,
+    /\b(LIS\d{4}[A-Z]{4})\b/g,
+    /\b(B-[A-Z0-9]{2,3})\b/g,
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(u)) !== null) {
+      codes.add(m[1].replace(/-/g, ""));
+    }
+  }
+  return codes;
+}
+
+const STOP_WORDS = new Set([
+  "LCD",
+  "TS",
+  "FRAME",
+  "FULLSET",
+  "FLEX",
+  "FLX",
+  "FLEXI",
+  "FLEXIBLE",
+  "HOME",
+  "FINGER",
+  "FINGERPRINT",
+  "FP",
+  "ON",
+  "OFF",
+  "VOL",
+  "VOLUME",
+  "KEYPAD",
+  "TOMBOL",
+  "LUAR",
+  "MIDDLE",
+  "BEZZEL",
+  "BEZEL",
+  "DUDUKAN",
+  "TULANG",
+  "TENGAH",
+  "SIMTRAY",
+  "UI",
+  "BOARD",
+  "PCB",
+  "CHG",
+  "CHARGER",
+  "C",
+  "CON",
+  "T",
+  "HF",
+  "H",
+  "F",
+  "MIC",
+  "SIM",
+  "IC",
+  "VIBRA",
+  "NFC",
+  "ANT",
+  "ANTENNA",
+  "WIFI",
+  "SPEAKER",
+  "SENSOR",
+  "BUZZER",
+  "SET",
+  "B",
+  "COVER",
+  "BACK",
+  "BACKDOOR",
+  "CASING",
+  "HOUSING",
+  "BATT",
+  "BATERAI",
+  "BATRAI",
+  "CAMERA",
+  "KAMERA",
+  "CAM",
+  "LENS",
+  "KACA",
+  "ONLY",
+  // Brands
+  "IPH",
+  "IPHONE",
+  "SAM",
+  "SMS",
+  "SAMSUNG",
+  "OPP",
+  "OPPO",
+  "INF",
+  "INFINIX",
+  "XMI",
+  "XIAOMI",
+  "REDMI",
+  "POCO",
+  "POCOPHONE",
+  "VIVO",
+  "VIV",
+  "HUAWEI",
+  "HONOR",
+  "NOK",
+  "NOKIA",
+  "AZUS",
+  "ASUS",
+  "SNY",
+  "SONY",
+  "ITEL",
+  "TECNO",
+  "ZTE",
+  "NUBIA",
+  "REALME",
+  // Qualities & misc
+  "OG",
+  "OGS",
+  "OGP",
+  "SUPER",
+  "PLUS",
+  "OLED",
+  "SOFT",
+  "TICTOC",
+  "SHINESTAR",
+  "SSTAR",
+  "STAR",
+  "JK",
+  "AAX",
+  "JH",
+  "GX",
+  "INC",
+  "INCELL",
+  "FHD",
+  "MOVE",
+  "ORI",
+  "ORG",
+  "ORIGINAL",
+  "SIZE",
+  "NEW",
+  "MAC",
+  "MACPLUS",
+  "100A",
+  "100",
+  "UNIV",
+  "UNIVERSAL",
+  "NO",
+  "NON",
+  "BIG",
+  "SMALL",
+  "GLASS",
+  "INNER",
+  "IND",
+  "INDONESIA",
+  "INDONESIAN",
+  "VERSION",
+  "VERSI",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "0",
+  "COPY",
+  "OC",
+  "GC",
+  "ZS",
+  "LF",
+  "AA",
+  "BT",
+  "ACC",
+  // Colors
+  "BL",
+  "BLACK",
+  "WHITE",
+  "GOLD",
+  "GOLDEN",
+  "SILVER",
+  "BLUE",
+  "DARK",
+  "LIGHT",
+  "GREEN",
+  "MINT",
+  "PURPLE",
+  "RED",
+  "GRAY",
+  "GREY",
+  "GRAPHITE",
+  "PINK",
+  "ROSE",
+  "ROSEGOLD",
+  "BURGUNDY",
+  "ORANGE",
+  "YELLOW",
+  "CLEAR",
+  "MIDNIGHT",
+  "SANDY",
+  "COSMIC",
+  "SPACE",
+  "GEM",
+  "GLITTER",
+  "STARRY",
+  "STARLIGHT",
+  "NITRO",
+  "SUNSHOWER",
+  "LAKE",
+]);
+
+function extractModelTokens(text) {
+  let u = text.toUpperCase();
+  // Normalize common multi-word model names into compound tokens BEFORE splitting
+  const compounds = [
+    [/\b(\d{1,2})\s+PRO\s+MAX\b/g, "$1PROMAX"],
+    [/\b(\d{1,2})\s+PRO\b/g, "$1PRO"],
+    [/\b(\d{1,2})\s+PLUS\b/g, "$1PLUS"],
+    [/\b(\d{1,2})\s+MINI\b/g, "$1MINI"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PRO\s+MAX\b/g, "$1PROMAX"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PRO\s+PLUS\b/g, "$1PROPLUS"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PRO\b/g, "$1PRO"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PLUS\b/g, "$1PLUS"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+ULTRA\b/g, "$1ULTRA"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+LITE\b/g, "$1LITE"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PRIME\b/g, "$1PRIME"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+NEO\b/g, "$1NEO"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+FE\b/g, "$1FE"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+SE\b/g, "$1SE"],
+    [/\b([A-Z]\d{1,3}[A-Z]?)\s+PLAY\b/g, "$1PLAY"],
+    [/\bNOTE\s+(\d{1,2}[A-Z]?)\s+PRO\s+PLUS\b/g, "NOTE$1PROPLUS"],
+    [/\bNOTE\s+(\d{1,2}[A-Z]?)\s+PRO\b/g, "NOTE$1PRO"],
+    [/\bNOTE\s+(\d{1,2}[A-Z]?)\s+LITE\b/g, "NOTE$1LITE"],
+    [/\bNOTE\s+(\d{1,2}[A-Z]?)\b/g, "NOTE$1"],
+    [/\bRENO\s+(\d{1,2}[A-Z]?)\s+PRO\b/g, "RENO$1PRO"],
+    [/\bRENO\s+(\d{1,2}[A-Z]?)\b/g, "RENO$1"],
+    [/\bHOT\s+(\d{1,2}[A-Z]?)\s+PLAY\b/g, "HOT$1PLAY"],
+    [/\bHOT\s+(\d{1,2}[A-Z]?)\b/g, "HOT$1"],
+    [/\bSMART\s+(\d{1,2}[A-Z]?)\s+PLUS\b/g, "SMART$1PLUS"],
+    [/\bSMART\s+(\d{1,2}[A-Z]?)\s+HD\b/g, "SMART$1HD"],
+    [/\bSMART\s+(\d{1,2}[A-Z]?)\s+PRO\b/g, "SMART$1PRO"],
+    [/\bSMART\s+(\d{1,2}[A-Z]?)\b/g, "SMART$1"],
+    [/\bZERO\s+(\d{1,2}[A-Z]?)\b/g, "ZERO$1"],
+    [/\bZERO\s+ULTRA\b/g, "ZEROULTRA"],
+    [/\bSPARK\s+(\d{1,2}[A-Z]?)\b/g, "SPARK$1"],
+    [/\bSPARK\s+GO\s*(\d{1,4})?\b/g, "SPARKGO$1"],
+    [/\bPOVA\s+(\d{1,2}[A-Z]?)\s+PRO\b/g, "POVA$1PRO"],
+    [/\bPOVA\s+(\d{1,2}[A-Z]?)\b/g, "POVA$1"],
+    [/\bNARZO\s+(\d{1,2}[A-Z]?)\b/g, "NARZO$1"],
+    [/\bFIND\s+N(\d+)\s+FLIP\b/g, "FINDN$1FLIP"],
+    [/\bZ\s+FOLD\s*(\d+)\b/g, "ZFOLD$1"],
+    [/\bPAD\s+SE\b/g, "PADSE"],
+    [/\bPAD\s+(\d+)\b/g, "PAD$1"],
+    [/\bTAB\s+([A-Z]?\d+[A-Z]?)\s+PLUS\b/g, "TAB$1PLUS"],
+    [/\bTAB\s+([A-Z]?\d+[A-Z]?)\s+LITE\b/g, "TAB$1LITE"],
+    [/\bTAB\s+([A-Z]?\d+[A-Z]?)\b/g, "TAB$1"],
+    [/\bIPAD\s+PRO\s+([\d.]+)\b/g, "IPADPRO$1"],
+    [/\bXS\s+MAX\b/g, "XSMAX"],
+    [/\bMI\s+(\d{1,2}[A-Z]?)\s+PRO\b/g, "MI$1PRO"],
+    [/\bMI\s+(\d{1,2}[A-Z]?)\b/g, "MI$1"],
+    [/\bMAX\s+PRO\s+M(\d+)\b/g, "MAXPROM$1"],
+    [/\bMAX\s+M(\d+)\b/g, "MAXM$1"],
+    [/\bS7\s+EDGE\b/g, "S7EDGE"],
+    [/\bNOVA\s+(\d+[A-Z]?)\b/g, "NOVA$1"],
+    [/\bHONOR\s+(\d+[A-Z]?)\s+PRO\b/g, "HONOR$1PRO"],
+    [/\bHONOR\s+(\d+[A-Z]?)\s+LITE\b/g, "HONOR$1LITE"],
+    [/\bHONOR\s+(\d+[A-Z]?)\b/g, "HONOR$1"],
+    [/\bVISION\s+(\d+)\b/g, "VISION$1"],
+    [/\bBLADE\s+([A-Z]\d+)\b/g, "BLADE$1"],
+    [/\bGT\s+NEO\s+(\d+)\b/g, "GTNEO$1"],
+    [/\bGT\s+(\d+)\s+PRO\b/g, "GT$1PRO"],
+    [/\bRL-?(\d+)\b/g, "RL$1"],
+    [/\bK-?(\d{3,4})\b/g, "K$1"],
+    [/\b(B7000|T7000|E8000)\b/g, "$1"],
+    [/\b(\d+ML)\b/g, "$1"],
+  ];
+
+  for (const [re, rep] of compounds) {
+    u = u.replace(re, rep);
+  }
+
+  // Replace separators with spaces
+  u = u.replace(/[()[\]\/+,.:`"'!?]/g, " ");
+  const rawTokens = u.split(/\s+/).filter(Boolean);
+
+  const tokens = new Set();
+  for (let t of rawTokens) {
+    // Normalize hyphenated model codes like TA-1546 -> TA1546, YAL-L21 -> YALL21
+    if (/^[A-Z]{1,4}-\d/.test(t) || /^[A-Z]+-[A-Z]\d/.test(t)) {
+      t = t.replace(/-/g, "");
+    }
+    if (STOP_WORDS.has(t)) continue;
+    if (t.length < 2) continue;
+    // Skip pure years like 2017..2025 as primary model tokens
+    if (/^20(1\d|2\d)$/.test(t)) continue;
+    // Skip 4G / 5G standalone (handled separately)
+    if (t === "4G" || t === "5G") continue;
+    tokens.add(t);
+  }
+
+  // Keep standalone iPhone single/double digit models ONLY when not followed by PRO/PLUS/MINI
+  if (/\b(IPH|IPHONE)\b/.test(text.toUpperCase())) {
+    const iphClean = text
+      .toUpperCase()
+      .replace(/\b(\d{1,2})\s+(PRO\s+MAX|PRO|PLUS|MINI)\b/g, " ")
+      .replace(/\bXS\s+MAX\b/g, " ");
+    const iphNums = iphClean.match(/\b(6G|7G|8G|1[1-7]E?|X|XR|XS|6|7|8)\b/g);
+    if (iphNums) {
+      for (const n of iphNums) {
+        tokens.add(`IPH${n.replace(/G$/, "")}`);
+      }
+    }
+  }
+
+  // Keep standalone Redmi/Realme single/double digits like "REDMI 8", "REDMI 9", "REDMI 7"
+  const redmiNum = text.toUpperCase().match(/\bREDMI\s+(\d{1,2}[A-Z]?)\b/);
+  if (redmiNum) tokens.add(`REDMI${redmiNum[1]}`);
+
+  return tokens;
+}
+
+function detectNetworkGen(text) {
+  const u = text.toUpperCase();
+  const has4g = /\b4G\b/.test(u);
+  const has5g = /\b5G\b/.test(u);
+  if (has4g && has5g) return "both";
+  if (has5g) return "5g";
+  if (has4g) return "4g";
+  return null;
+}
+
+function buildFeatureRecord(name, dbJenis = "") {
+  const partType = detectPartType(name, dbJenis);
+  return {
+    name,
+    dbJenis,
+    isStopOrder: dbJenis.toUpperCase() === "STOP ORDER",
+    partType,
+    brands: detectBrands(name),
+    quality: detectQuality(name, partType),
+    colors: detectColors(name),
+    battCodes: partType === "batt" ? extractBatteryCodes(name) : new Set(),
+    models: extractModelTokens(name),
+    netGen: detectNetworkGen(name),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Matching Engine (3 Kondisi: Nama DB / Perlu Cek / Baru)
+// ---------------------------------------------------------------------------
+function arePartTypesCompatible(supType, dbType) {
+  if (supType === dbType) return true;
+  // Supplier "flex c/c" sometimes stored under ui_board or vice versa
+  if (
+    (supType === "flex_cc" && dbType === "ui_board") ||
+    (supType === "ui_board" && dbType === "flex_cc")
+  ) {
+    return true;
+  }
+  // Supplier "middle_frame" vs "casing"
+  if (supType === "middle_frame" && dbType === "casing") return true;
+  return false;
+}
+
+function hasBrandOverlap(a, b) {
+  if (a.size === 0 || b.size === 0) return true;
+  for (const x of a) {
+    if (b.has(x)) return true;
+  }
+  return false;
+}
+
+function setIntersection(a, b) {
+  const out = [];
+  for (const x of a) {
+    if (b.has(x)) out.push(x);
+  }
+  return out;
+}
+
+function isColorSensitive(partType) {
+  return (
+    partType === "simtray" ||
+    partType === "back_cover" ||
+    partType === "casing" ||
+    partType === "keypad" ||
+    partType === "middle_frame" ||
+    partType === "flex_finger"
+  );
+}
+
+function scoreMatch(sup, db) {
+  if (!arePartTypesCompatible(sup.partType, db.partType)) return null;
+  if (!hasBrandOverlap(sup.brands, db.brands)) return null;
+
+  // Special exact check for Tools (Zhanlida B7000 15ml, Kaisi 5222, Relife RL-730)
+  if (sup.partType === "tool") {
+    const overlap = setIntersection(sup.models, db.models);
+    if (overlap.length === 0) return null;
+    // Require strong token overlap for tools
+    const ratio = overlap.length / Math.max(1, sup.models.size);
+    if (overlap.length >= 2 || ratio >= 0.6) {
+      const colorOk =
+        sup.colors.size === 0 ||
+        db.colors.size === 0 ||
+        setIntersection(sup.colors, db.colors).length > 0;
+      return {
+        score: 80 + overlap.length * 10 + (colorOk ? 10 : -15),
+        exactQuality: true,
+        exactColor: colorOk,
+        overlapCount: overlap.length,
+        strongModelMatch: overlap.length >= 2 || ratio >= 0.75,
+        exactPartType: sup.partType === db.partType,
+      };
+    }
+    return null;
+  }
+
+  // Battery code match is super strong
+  let battCodeMatch = false;
+  if (sup.partType === "batt" && sup.battCodes.size > 0 && db.battCodes.size > 0) {
+    const codeOverlap = setIntersection(sup.battCodes, db.battCodes);
+    if (codeOverlap.length > 0) {
+      battCodeMatch = true;
+    }
+  }
+
+  const modelOverlap = setIntersection(sup.models, db.models);
+  if (!battCodeMatch && modelOverlap.length === 0) return null;
+
+  // Check if overlap only consists of overly generic tokens (like "PAD", "TAB", "MINI", "PRO")
+  const meaningfulOverlap = modelOverlap.filter(
+    (t) => !/^(PRO|PLUS|MAX|MINI|LITE|ULTRA|NEO|PLAY|PRIME|SE|FE|PAD|TAB|CORE|EDGE|GO|POWER|NOTE|SMART|HOT|SPARK|ZERO|RENO|FIND)$/.test(t)
+  );
+  if (!battCodeMatch && meaningfulOverlap.length === 0) return null;
+
+  // Compute model similarity score
+  const supCoverage = meaningfulOverlap.length / Math.max(1, sup.models.size);
+  const dbCoverage = meaningfulOverlap.length / Math.max(1, db.models.size);
+  let score = 0;
+
+  if (battCodeMatch) {
+    score += 75;
+  }
+  score += Math.min(60, meaningfulOverlap.length * 22);
+  score += Math.round(supCoverage * 25 + dbCoverage * 20);
+
+  // Exact partType bonus
+  const exactPartType = sup.partType === db.partType;
+  if (!exactPartType) score -= 25;
+
+  // Quality comparison
+  let exactQuality = true;
+  if (sup.partType === "lcd" || sup.partType === "lcd_frame") {
+    if (sup.quality && db.quality) {
+      if (sup.quality === db.quality) {
+        score += 30;
+      } else {
+        exactQuality = false;
+        score -= 20;
+      }
+    } else if (sup.quality && !db.quality) {
+      exactQuality = false;
+      score -= 10;
+    }
+  } else if (sup.partType === "batt") {
+    if (sup.quality && db.quality) {
+      if (sup.quality === db.quality) {
+        score += 20;
+      } else {
+        exactQuality = false;
+        score -= 10;
+      }
+    }
+  }
+
+  // Color comparison
+  let exactColor = true;
+  if (isColorSensitive(sup.partType) || sup.partType === "lcd" || sup.partType === "lcd_frame") {
+    if (sup.colors.size > 0 && db.colors.size > 0) {
+      const colorOverlap = setIntersection(sup.colors, db.colors);
+      if (colorOverlap.length > 0) {
+        score += 15;
+      } else {
+        exactColor = false;
+        score -= isColorSensitive(sup.partType) ? 20 : 12;
+      }
+    } else if (isColorSensitive(sup.partType) && sup.colors.size > 0 && db.colors.size === 0) {
+      exactColor = false;
+      score -= 10;
+    }
+  }
+
+  // 4G vs 5G conflict penalty
+  let netConflict = false;
+  if (
+    sup.netGen &&
+    db.netGen &&
+    sup.netGen !== "both" &&
+    db.netGen !== "both" &&
+    sup.netGen !== db.netGen
+  ) {
+    netConflict = true;
+    score -= 20;
+  }
+
+  // Stop order penalty (prefer active items over stop order)
+  if (db.isStopOrder) {
+    score -= 15;
+  }
+
+  const strongModelMatch =
+    battCodeMatch ||
+    meaningfulOverlap.length >= 2 ||
+    (meaningfulOverlap.length === 1 && (supCoverage >= 0.5 || dbCoverage >= 0.5));
+
+  return {
+    score,
+    exactQuality,
+    exactColor,
+    netConflict,
+    overlapCount: meaningfulOverlap.length,
+    strongModelMatch,
+    exactPartType,
+    battCodeMatch,
+  };
+}
+
+function findBestMatch(supRec, dbIndexByPart) {
+  const candidates = [];
+  for (const [dbPart, list] of dbIndexByPart.entries()) {
+    if (!arePartTypesCompatible(supRec.partType, dbPart)) continue;
+    for (const dbRec of list) {
+      const res = scoreMatch(supRec, dbRec);
+      if (res && res.score >= 35) {
+        candidates.push({ dbRec, ...res });
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    return { status: "BARU", display: "Baru", matchedDb: null };
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const best = candidates[0];
+
+  // Decide: COCOK vs PERLU CEK vs BARU
+  const isConfident =
+    best.strongModelMatch &&
+    best.exactPartType &&
+    best.exactQuality &&
+    best.exactColor &&
+    !best.netConflict &&
+    !best.dbRec.isStopOrder &&
+    best.score >= 70;
+
+  if (isConfident) {
+    return {
+      status: "ADA",
+      display: best.dbRec.name,
+      matchedDb: best.dbRec,
+      score: best.score,
+    };
+  }
+
+  // If model matches strongly (or battery code matches), flag as Perlu Cek
+  if (best.strongModelMatch && best.score >= 45) {
+    const suffix = best.dbRec.isStopOrder ? " [STOP ORDER]" : "";
+    return {
+      status: "PERLU_CEK",
+      display: `Perlu Cek: ${best.dbRec.name}${suffix}`,
+      matchedDb: best.dbRec,
+      score: best.score,
+    };
+  }
+
+  return { status: "BARU", display: "Baru", matchedDb: null };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Saran Nama Database (mengikuti konvensi Datasheet_Master.xlsx)
+// ---------------------------------------------------------------------------
+function suggestDatabaseName(rawItem, partType) {
+  let s = rawItem.toUpperCase().trim();
+
+  // Normalize part prefixes to Datasheet_Master.xlsx conventions
+  s = s
+    .replace(/^LCD\+TS\+FRAME\b/, "LCD TS + FRAME")
+    .replace(/^LCD\+TS\b/, "LCD TS")
+    .replace(/^KEYPAD\s+ON\/OFF\+VOL\b/, "TOMBOL LUAR ON/OFF + VOLUME")
+    .replace(/^KEYPAD\s+VOL\b/, "TOMBOL LUAR VOLUME")
+    .replace(/^UI\s+BOARD\+C\/C\+MIC\+HF\b/, "PCB CHG + MIC + HF")
+    .replace(/^UI\s+BOARD\+MIC\+HF\b/, "PCB CHG + MIC + HF")
+    .replace(/^UI\s+C\/C\+CON\s+SIM\b/, "PCB CHG + CON SIM")
+    .replace(/^UI\s+C\/C\b/, "PCB CHG")
+    .replace(/^FLEX\s+C\/C\b/, "FLX CHG")
+    .replace(/^FLEX\s+HOME\s+FINGERPRINT\+ON\/OFF\b/, "FLX ON/OFF + HOME FINGERPRINT")
+    .replace(/^FLEX\s+HOME\s+FINGER\s*\+ON\/OFF\b/, "FLX ON/OFF + HOME FINGERPRINT")
+    .replace(/^FLEX\s+HOME\s+FINGER\b/, "FLX FINGERPRINT")
+    .replace(/^FLEX\s+ON\/OFF\+VOL\b/, "FLX ON/OFF + VOLUME")
+    .replace(/^FLEX\s+ON\/OFF\b/, "FLX ON/OFF")
+    .replace(/^FLEX\s+VOL\b/, "FLX VOLUME")
+    .replace(/^FLEX\s+BOARD\/CONNECT\b/, "FLX BOARD")
+    .replace(/^FLEX\s+ANT\s+WIFI\b/, "FLX ANTENNA WIFI")
+    .replace(/^FLEX\s+VIBRA\b/, "FLX VIBRA")
+    .replace(/^FLEX\+NFC\b/, "FLX NFC")
+    .replace(/^FLEX\+SPEAKER\+SENSOR\b/, "FLX SPEAKER + SENSOR")
+    .replace(/^B\s+COVER\b/, "BACK COVER")
+    .replace(/^CASING\/HOUSING\b/, "CASING FULLSET HOUSING")
+    .replace(/^BEZZEL\/FRAME\s+LCD\/DUDUKAN\s+LCD\b/, "FRAME LCD / BEZZEL")
+    .replace(/^MIDDLE\s+FRAME\/TULANG\s+TENGAH\b/, "FRAME / MIDDLE")
+    .replace(/^MIDDLE\b/, "FRAME / MIDDLE")
+    .replace(/^CAMERA\s+LENS\b/, "KACA KAMERA")
+    .replace(/^CAMERA\b/, "CAM")
+    .replace(/^LEM\s+TOUCH\b/, "LEM LCD");
+
+  // Brand standardization
+  s = s
+    .replace(/\bIPH\b/g, "IPHONE")
+    .replace(/\bSMS\b/g, "SAM")
+    .replace(/\bOPP\b/g, "OPPO")
+    .replace(/\bAZUS\b/g, "ASUS")
+    .replace(/\bSNY\b/g, "SONY")
+    .replace(/\bNOK\b/g, "NOKIA")
+    .replace(/(?<!XMI\s)\bREDMI\b/g, "XMI REDMI")
+    .replace(/(?<!XMI\s)\bPOCOPHONE\b/g, "XMI POCO")
+    .replace(/(?<!XMI\s)\bPOCO\b/g, "XMI POCO");
+
+  // Color & quality standardization
+  s = s
+    .replace(/\bBL\b(?!-|\d)/g, "BLACK")
+    .replace(/\bS\.STAR\b/g, "SHINESTAR")
+    .replace(/\bOG\s+SUPER\b/g, "OGS")
+    .replace(/\bORI\s+SIZE\s+OG\s+OLED\b/g, "OLED OG")
+    .replace(/\bINCELL\b/g, "INC")
+    .replace(/``/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Remove redundant parenthetical prefix when already repeated right after, keep readable
+  return s;
+}
+
+// ---------------------------------------------------------------------------
+// 6. Excel Workbook Writer (2 Sheets, 3 Columns Each, Clean Styling)
+// ---------------------------------------------------------------------------
+async function writeOutputWorkbook({
+  outputPath,
+  supplierName,
+  results,
+}) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Ketoko Purchasing Intelligence";
+  wb.created = new Date();
+
+  const headerFill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF1E3A5F" },
+  };
+  const headerFont = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+  const bodyFont = { size: 10.5, color: { argb: "FF1F2937" } };
+  const borderThin = {
+    top: { style: "thin", color: { argb: "FFE5E7EB" } },
+    left: { style: "thin", color: { argb: "FFE5E7EB" } },
+    bottom: { style: "thin", color: { argb: "FFE5E7EB" } },
+    right: { style: "thin", color: { argb: "FFE5E7EB" } },
+  };
+
+  const fillBaru = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFD1FAE5" }, // soft green
+  };
+  const fontBaru = { size: 10.5, bold: true, color: { argb: "FF065F46" } };
+
+  const fillCek = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFFEF3C7" }, // soft yellow
+  };
+  const fontCek = { size: 10.5, color: { argb: "FF92400E" } };
+
+  // --- Sheet 1: Barang Baru (Bersih) ---
+  const wsBaru = wb.addWorksheet("Barang Baru", {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  wsBaru.columns = [
+    { header: "Kategori", key: "category", width: 24 },
+    { header: "Item Supplier", key: "rawItem", width: 58 },
+    { header: "Saran Nama Database", key: "suggestedName", width: 58 },
+  ];
+
+  wsBaru.getRow(1).eachCell((cell) => {
+    cell.fill = headerFill;
+    cell.font = headerFont;
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.border = borderThin;
+  });
+  wsBaru.getRow(1).height = 24;
+
+  const onlyBaru = results.filter((r) => r.match.status === "BARU");
+  for (const r of onlyBaru) {
+    const row = wsBaru.addRow({
+      category: r.category,
+      rawItem: r.rawItem,
+      suggestedName: r.suggestedName,
+    });
+    row.eachCell((cell) => {
+      cell.font = bodyFont;
+      cell.border = borderThin;
+      cell.alignment = { vertical: "middle", wrapText: false };
+    });
+    row.height = 20;
+  }
+  wsBaru.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, onlyBaru.length + 1), column: 3 },
+  };
+
+  // --- Sheet 2: Full List <Supplier> ---
+  const fullSheetName = `Full List ${supplierName}`.slice(0, 31);
+  const wsFull = wb.addWorksheet(fullSheetName, {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  wsFull.columns = [
+    { header: "Kategori", key: "category", width: 24 },
+    { header: "Item Supplier", key: "rawItem", width: 58 },
+    { header: "Database Kita", key: "dbStatus", width: 58 },
+  ];
+
+  wsFull.getRow(1).eachCell((cell) => {
+    cell.fill = headerFill;
+    cell.font = headerFont;
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.border = borderThin;
+  });
+  wsFull.getRow(1).height = 24;
+
+  for (const r of results) {
+    const row = wsFull.addRow({
+      category: r.category,
+      rawItem: r.rawItem,
+      dbStatus: r.match.display,
+    });
+    row.eachCell((cell, colNumber) => {
+      cell.font = bodyFont;
+      cell.border = borderThin;
+      cell.alignment = { vertical: "middle", wrapText: false };
+      if (colNumber === 3) {
+        if (r.match.status === "BARU") {
+          cell.fill = fillBaru;
+          cell.font = fontBaru;
+        } else if (r.match.status === "PERLU_CEK") {
+          cell.fill = fillCek;
+          cell.font = fontCek;
+        }
+      }
+    });
+    row.height = 20;
+  }
+  wsFull.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, results.length + 1), column: 3 },
+  };
+
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  await wb.xlsx.writeFile(outputPath);
+}
+
+// ---------------------------------------------------------------------------
+// 7. Main
+// ---------------------------------------------------------------------------
+async function main() {
+  const args = parseArgs(process.argv);
+  const supplierName = String(args.supplier || args.name || "Supplier").trim();
+  const dateStr = String(args.date || getLocalDateStr()).trim();
+  const dayPaths = ensureDayDirs(dateStr);
+  const inputDir = args.dir ? path.resolve(expandHome(args.dir)) : dayPaths.inputDir;
+  const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
+  const outDir = args.outdir ? path.resolve(expandHome(args.outdir)) : dayPaths.outputDir;
+
+  if (!masterPath || !fs.existsSync(masterPath)) {
+    console.error(`Master datasheet tidak ditemukan di _master/, input/, maupun data/master/Datasheet_Master.xlsx`);
+    process.exit(1);
+  }
+
+  let rawText = "";
+  let inputFileUsed = "(stdin)";
+  if (args.input) {
+    inputFileUsed = path.resolve(expandHome(args.input));
+    rawText = fs.readFileSync(inputFileUsed, "utf8");
+  } else if (!process.stdin.isTTY) {
+    rawText = fs.readFileSync(0, "utf8");
+  } else if (fs.existsSync(inputDir)) {
+    const txtFiles = fs
+      .readdirSync(inputDir)
+      .filter((f) => f.toLowerCase().endsWith(".txt") && !/lost[\s_-]*sales/i.test(f))
+      .map((f) => {
+        const full = path.join(inputDir, f);
+        return { name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const supRegex = new RegExp(supplierName.replace(/[^A-Za-z0-9]+/g, ".*"), "i");
+    const picked = txtFiles.find((f) => supRegex.test(f.name)) || txtFiles[0];
+    if (picked) {
+      inputFileUsed = picked.path;
+      rawText = fs.readFileSync(picked.path, "utf8");
+    }
+  }
+
+  if (!rawText.trim()) {
+    console.error(
+      `Input teks supplier kosong. Taruh file .txt di ${inputDir} atau kirim via --input <file.txt> / stdin.`
+    );
+    process.exit(1);
+  }
+
+  // Load Master Datasheet
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(masterPath);
+  const ws = wb.worksheets[0];
+
+  const dbIndexByPart = new Map();
+  let totalDbItems = 0;
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const nama = String(row.getCell(4).value || "").trim();
+    const jenis = String(row.getCell(5).value || "").trim();
+    if (!nama) continue;
+    totalDbItems++;
+    const rec = buildFeatureRecord(nama, jenis);
+    if (!dbIndexByPart.has(rec.partType)) {
+      dbIndexByPart.set(rec.partType, []);
+    }
+    dbIndexByPart.get(rec.partType).push(rec);
+  }
+
+  // Parse Supplier Broadcast
+  const { items, duplicateCount } = parseSupplierText(rawText);
+
+  // Match each item
+  const results = items.map((item) => {
+    const supRec = buildFeatureRecord(item.rawItem, "");
+    const match = findBestMatch(supRec, dbIndexByPart);
+    return {
+      category: item.category,
+      rawItem: item.rawItem,
+      partType: supRec.partType,
+      suggestedName: suggestDatabaseName(item.rawItem, supRec.partType),
+      match,
+    };
+  });
+
+  const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
+  const rawOutputFile = args.out
+    ? path.resolve(expandHome(args.out))
+    : path.join(outDir, `04_Supplier_${safeSupplier}_${dateStr}.xlsx`);
+  const outputFile = resolveSafeOutputPath(rawOutputFile, Boolean(args.overwrite));
+
+  await writeOutputWorkbook({
+    outputPath: outputFile,
+    supplierName,
+    results,
+  });
+
+  const countAda = results.filter((r) => r.match.status === "ADA").length;
+  const countCek = results.filter((r) => r.match.status === "PERLU_CEK").length;
+  const countBaru = results.filter((r) => r.match.status === "BARU").length;
+
+  console.log(
+    JSON.stringify(
+      {
+        masterFile: masterPath,
+        totalDbItems,
+        supplierName,
+        totalSupplierItemsUnique: results.length,
+        duplicatesRemoved: duplicateCount,
+        summary: {
+          sudahAda: countAda,
+          perluCek: countCek,
+          barangBaru: countBaru,
+        },
+        outputFile,
+      },
+      null,
+      2
+    )
+  );
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

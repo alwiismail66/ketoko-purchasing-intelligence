@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve repo root even when invoked via symlink (e.g. ~/.local/bin/ketoko)
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+REPO_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+
+cmd="${1:-help}"
+if [[ $# -gt 0 ]]; then
+  shift
+fi
+
+case "$cmd" in
+  init)
+    date_arg=""
+    if [[ "${1:-}" == "--date" && -n "${2:-}" ]]; then
+      date_arg="$2"
+    elif [[ -n "${1:-}" ]]; then
+      date_arg="$1"
+    fi
+    node -e "import('${REPO_ROOT}/src/ops-paths.mjs').then(m => { const d = process.argv[1] || m.getLocalDateStr(); const p = m.ensureDayDirs(d); console.log('Folder harian siap:'); console.log('  Input  :', p.inputDir); console.log('  Output :', p.outputDir); console.log('  Master :', p.masterDir); });" "$date_arg"
+    ;;
+  transfer)
+    exec node "${REPO_ROOT}/src/generate-transfer-picking.mjs" "$@"
+    ;;
+  po)
+    exec node "${REPO_ROOT}/src/generate-po.mjs" "$@"
+    ;;
+  lost-sales)
+    exec python3 "${REPO_ROOT}/scripts/generate_lost_sales_excel.py" "$@"
+    ;;
+  supplier)
+    exec node "${REPO_ROOT}/scripts/compare-supplier-list.mjs" "$@"
+    ;;
+  help|-h|--help)
+    cat <<'EOF'
+ketoko — CLI Harian Ketoko Purchasing Intelligence (bisa dijalankan dari folder mana saja)
+
+Perintah:
+  ketoko init [YYYY-MM-DD]            Buat folder harian ~/Downloads/Ketoko_Ops/<tgl>/{input,output}
+  ketoko transfer [opsi]              Generate 01_Transfer_<tgl>.xlsx
+  ketoko po [opsi]                    Generate 02_PO_<tgl>.xlsx
+  ketoko lost-sales --input <json>    Generate 03_Lost_Sales_<tgl>.xlsx
+  ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx
+
+Opsi umum (berlaku di semua perintah):
+  --date YYYY-MM-DD                   Proses tanggal tertentu (default: hari ini)
+  --overwrite                         Timpa file lama (default: aman, otomatis bikin _v2, _v3)
+
+Opsi khusus:
+  ketoko po --budget 10000000         Ubah pagu budget awal (Rp)
+  ketoko transfer --strategy cleanup  Habiskan stok tanggung dulu (default: fast-pick)
+EOF
+    ;;
+  *)
+    echo "Perintah tidak dikenal: $cmd" >&2
+    echo "Ketik 'ketoko help' untuk melihat daftar perintah." >&2
+    exit 1
+    ;;
+esac

@@ -69,3 +69,20 @@ Berlaku untuk seluruh perubahan UI/UX di `web/`:
    - `cd web && npm run verify:ui` (`vite build` + `audit:ui` + **Playwright Chromium nyata**), dan
    - `cd web && php artisan test`.
 3. **Dilarang Mengasumsikan Playwright Lulus:** Jika Playwright gagal atau terkendala environment/selector/bug browser, wajib diperbaiki sampai benar-benar jalan dan hijau sebelum selesai.
+
+---
+
+## 7. Standar Ruang Kerja Harian (`Ketoko_Ops`) & 4 Generator CLI
+
+Seluruh alur kerja harian (Transfer Picking, Rencana PO, Analisa Lost Sales, dan Perbandingan List Supplier) wajib menggunakan struktur folder harian bersama (**Opsi B**) di **`~/Downloads/Ketoko_Ops/`** (panduan lengkap di **`docs/09-ketoko-ops-daily-workflow.md`**):
+- **`~/Downloads/Ketoko_Ops/_master/Datasheet_Master.xlsx`** (opsional jika ada versi lebih baru; otomatis dibandingkan `mtime`-nya dengan `data/master/Datasheet_Master.xlsx`).
+- **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/`** — 1 folder input bersama untuk semua file mentah hari itu (tanpa copas ulang).
+- **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/`** — semua hasil kerja hari itu dengan prefix terpisah:
+  - `01_Transfer_<YYYY-MM-DD>.xlsx` (`npm run transfer`)
+  - `02_PO_<YYYY-MM-DD>.xlsx` (`npm run po`)
+  - `03_Lost_Sales_<YYYY-MM-DD>.xlsx` (`npm run lost-sales`)
+  - `04_Supplier_<Supplier>_<YYYY-MM-DD>.xlsx` (`npm run supplier -- --name <Supplier>`)
+
+Khusus untuk **Perbandingan List Supplier vs Datasheet Master**:
+1. Wajib ikuti SOP di **`docs/06-supplier-list-comparison-sop.md`** dan gunakan script **`scripts/compare-supplier-list.mjs`**.
+2. Output wajib memiliki tepat **2 sheet** (`Barang Baru` dan `Full List <Supplier>`) dan **3 kolom** per sheet (anti *over-engineering*), menggunakan 3 kondisi di kolom `Database Kita` (`<Nama DB>` / `Perlu Cek: <Nama DB>` / `Baru`).
