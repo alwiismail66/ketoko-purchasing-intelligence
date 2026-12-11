@@ -26,6 +26,7 @@ import {
   resolveDatasheetMaster,
   resolveSafeOutputPath,
 } from "../src/ops-paths.mjs";
+import { loadDeviceMaster } from "../src/device-master.mjs";
 
 // ---------------------------------------------------------------------------
 // 1. CLI Argument Parsing
@@ -1306,6 +1307,8 @@ async function writeOutputWorkbook({
     { header: "_Jenis", key: "jenis", width: 18, hidden: true },
     { header: "_Merek", key: "merek", width: 14, hidden: true },
     { header: "_PickIdx", key: "pickIdx", width: 10, hidden: true },
+    { header: "Tahun Rilis", key: "releaseYear", width: 13 },
+    { header: "Fase Device", key: "deviceLifecycle", width: 15 },
   ];
 
   wsBaru.getRow(1).eachCell((cell) => {
@@ -1336,6 +1339,8 @@ async function writeOutputWorkbook({
       jenis: r.ketokoJenis,
       merek: r.ketokoMerek,
       pickIdx: { formula: `IF(UPPER(TRIM(A${rowNum}))="Y",COUNTIF($A$2:A${rowNum},"Y"),"")` },
+      releaseYear: r.releaseYear || "",
+      deviceLifecycle: r.deviceLifecycle || "",
     });
     row.eachCell((cell, colNumber) => {
       cell.font = bodyFont;
@@ -1348,13 +1353,27 @@ async function writeOutputWorkbook({
       } else if (colNumber === 2 && r.isLostSales) {
         cell.fill = fillLostSales;
         cell.font = fontLostSales;
+      } else if (colNumber === 10) {
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+      } else if (colNumber === 11) {
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        if (r.deviceLifecycle === "NEW" || r.deviceLifecycle === "PRIME") {
+          cell.fill = fillBaru;
+          cell.font = { size: 10, bold: true, color: { argb: "FF166534" } };
+        } else if (r.deviceLifecycle === "MATURE") {
+          cell.fill = fillCek;
+          cell.font = { size: 10, bold: true, color: { argb: "FF92400E" } };
+        } else if (r.deviceLifecycle === "LEGACY") {
+          cell.fill = fillLostSales;
+          cell.font = { size: 10, bold: true, color: { argb: "FF991B1B" } };
+        }
       }
     });
     row.height = 20;
   }
   wsBaru.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: Math.max(1, onlyBaru.length + 1), column: 6 },
+    to: { row: Math.max(1, onlyBaru.length + 1), column: 11 },
   };
 
   // --- Sheet 2: Full List <Supplier> (Tetap 3 Kolom Bersih) ---
@@ -1475,22 +1494,22 @@ async function writeOutputWorkbook({
 // ---------------------------------------------------------------------------
 // 6B. Mode --export: Cetak File Murni Tanpa Rumus (04B_Import_Ketoko_*.xlsx)
 // ---------------------------------------------------------------------------
-async function runExportMode({ args, supplierName, dateStr, outDir }) {
+async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir = null }) {
   let sourceFile = args.file ? path.resolve(expandHome(args.file)) : null;
-  if (!sourceFile && fs.existsSync(outDir)) {
+  if (!sourceFile) {
     const safeSup = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
-    const candidates = fs
-      .readdirSync(outDir)
-      .filter((f) => {
+    const searchDirs = [outDir, legacyOutDir].filter((d, i, arr) => d && arr.indexOf(d) === i && fs.existsSync(d));
+    const candidates = [];
+    for (const d of searchDirs) {
+      for (const f of fs.readdirSync(d)) {
         const l = f.toLowerCase();
-        if (!l.endsWith(".xlsx") || !l.startsWith("04_supplier_")) return false;
-        if (supplierName !== "Supplier") {
-          return l.includes(`04_supplier_${safeSup.toLowerCase()}_`);
-        }
-        return true;
-      })
-      .map((f) => ({ name: f, path: path.join(outDir, f), mtimeMs: fs.statSync(path.join(outDir, f)).mtimeMs }))
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+        if (!l.endsWith(".xlsx") || !l.startsWith("04_supplier_") || f.startsWith(".~lock.") || f.startsWith("~$")) continue;
+        if (supplierName !== "Supplier" && !l.includes(`04_supplier_${safeSup.toLowerCase()}_`)) continue;
+        const full = path.join(d, f);
+        candidates.push({ name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs });
+      }
+    }
+    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
     if (candidates.length > 0) sourceFile = candidates[0].path;
   }
 
@@ -1601,10 +1620,10 @@ async function main() {
   const dateStr = String(args.date || getLocalDateStr()).trim();
   const dayPaths = ensureDayDirs(dateStr);
   const inputDir = args.dir ? path.resolve(expandHome(args.dir)) : dayPaths.inputDir;
-  const outDir = args.outdir ? path.resolve(expandHome(args.outdir)) : dayPaths.outputDir;
+  const outDir = args.outdir ? path.resolve(expandHome(args.outdir)) : dayPaths.outputDirs.supplier;
 
   if (args.export) {
-    await runExportMode({ args, supplierName, dateStr, outDir });
+    await runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir: dayPaths.outputDir });
     return;
   }
 
@@ -1694,16 +1713,23 @@ async function main() {
     };
   });
 
-  // Optional Cross-Check with 03_Lost_Sales_<date>.xlsx in outputDir (run BEFORE writing Excel so Lost Sales items are flagged & sorted top)
+  // Optional Cross-Check with 03_Lost_Sales_<date>.xlsx in output/03_lost_sales/ or legacy outputDir
   let lostSalesMatches = [];
   let lostSalesFile = null;
-  if (fs.existsSync(outDir)) {
-    const lsFiles = fs
-      .readdirSync(outDir)
-      .filter((f) => /^03_Lost_Sales_.*\.xlsx$/i.test(f))
-      .map((f) => ({ name: f, path: path.join(outDir, f), mtimeMs: fs.statSync(path.join(outDir, f)).mtimeMs }))
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    if (lsFiles.length > 0) {
+  const lsSearchDirs = [dayPaths.outputDirs.lostSales, dayPaths.outputDir, outDir].filter(
+    (d, i, arr) => d && arr.indexOf(d) === i && fs.existsSync(d)
+  );
+  const lsFiles = [];
+  for (const d of lsSearchDirs) {
+    for (const f of fs.readdirSync(d)) {
+      if (/^03_Lost_Sales_.*\.xlsx$/i.test(f) && !f.startsWith('.~lock.') && !f.startsWith('~$')) {
+        const full = path.join(d, f);
+        lsFiles.push({ name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs });
+      }
+    }
+  }
+  lsFiles.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  if (lsFiles.length > 0) {
       lostSalesFile = lsFiles[0].name;
       try {
         const lsWb = new ExcelJS.Workbook();
@@ -1744,6 +1770,16 @@ async function main() {
         // Ignore if Lost Sales workbook format differs
       }
     }
+
+  // Enrich setiap item dengan Tahun Rilis & Fase Device dari Device_Master
+  const deviceMaster = await loadDeviceMaster();
+  for (const r of results) {
+    const dmRes = deviceMaster.matchText(
+      `${r.rawItem || ""} ${r.suggestedName || ""}`,
+      r.keterangan || ""
+    );
+    r.releaseYear = dmRes.latestYear || "";
+    r.deviceLifecycle = dmRes.lifecycle || (dmRes.matched ? "" : "Unmapped");
   }
 
   const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");

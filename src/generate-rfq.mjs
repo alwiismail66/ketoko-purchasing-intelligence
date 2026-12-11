@@ -116,22 +116,24 @@ function safeSlug(s) {
   return str(s).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'ALL';
 }
 
-function findLatestPoFile(outputDir) {
-  if (!fs.existsSync(outputDir)) return null;
-  const matches = fs
-    .readdirSync(outputDir)
-    .filter(
-      (f) =>
+function findLatestPoFile(dayPaths) {
+  const dirsToCheck = [dayPaths.outputDirs?.po, dayPaths.outputDir].filter(Boolean);
+  const matches = [];
+  for (const dir of dirsToCheck) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (
         f.toLowerCase().endsWith('.xlsx') &&
         !f.startsWith('.~lock.') &&
         !f.startsWith('~$') &&
         /^02_PO_/i.test(f)
-    )
-    .map((f) => {
-      const full = path.join(outputDir, f);
-      return { name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs };
-    })
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      ) {
+        const full = path.join(dir, f);
+        matches.push({ name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs });
+      }
+    }
+  }
+  matches.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return matches[0] || null;
 }
 
@@ -405,11 +407,11 @@ async function main() {
   const dayPaths = ensureDayDirs(args.date);
   const poFile = args.po
     ? { name: path.basename(args.po), path: args.po }
-    : findLatestPoFile(dayPaths.outputDir);
+    : findLatestPoFile(dayPaths);
 
   if (!poFile || !fs.existsSync(poFile.path)) {
     throw new Error(
-      `File PO tidak ditemukan di ${dayPaths.outputDir}.\n` +
+      `File PO tidak ditemukan di ${dayPaths.outputDirs.po} (atau ${dayPaths.outputDir}).\n` +
         `Jalankan 'ketoko po' dulu, pilih "Y" di Sheet 1, lalu Save.`
     );
   }
@@ -452,7 +454,7 @@ async function main() {
     }
 
     const supTag = args.supplier ? `_${safeSlug(args.supplier)}` : '';
-    const rawOut = path.join(dayPaths.outputDir, `02B_RFQ_SISA${supTag}_${args.date}.xlsx`);
+    const rawOut = path.join(dayPaths.outputDirs.rfq, `02B_RFQ_SISA${supTag}_${args.date}.xlsx`);
     const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
     const label = args.supplier ? `SISA ORDER -> ${args.supplier}` : 'SISA ORDER (ESTAFET)';
 
@@ -462,7 +464,7 @@ async function main() {
     console.log(`  Item Sisa     : ${sortedSisa.length} item (${sortedSisa.reduce((s, x) => s + x.qtyOrder, 0)} pcs)`);
     console.log(`  Output File   : ${outPath}`);
     if (args.wa) {
-      const txtPath = outPath.replace(/\.xlsx$/i, '.txt');
+      const txtPath = resolveSafeOutputPath(outPath.replace(/\.xlsx$/i, '.txt'), args.overwrite);
       fs.writeFileSync(txtPath, formatWaText(sortedSisa, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
       console.log(`  Teks WA       : ${txtPath}`);
     }
@@ -487,7 +489,7 @@ async function main() {
   console.log('\n=== HASIL FILE RFQ SIAP KIRIM SUPPLIER ===');
   for (const [supLabel, rawItems] of groups.entries()) {
     const items = sortRfqItems(rawItems);
-    const rawOut = path.join(dayPaths.outputDir, `02B_RFQ_${safeSlug(supLabel)}_${args.date}.xlsx`);
+    const rawOut = path.join(dayPaths.outputDirs.rfq, `02B_RFQ_${safeSlug(supLabel)}_${args.date}.xlsx`);
     const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
     await writeCleanRfqWorkbook(outPath, items, {
       title: `PERMINTAAN STOK / ORDER — ${supLabel}`,
@@ -496,7 +498,7 @@ async function main() {
     const totalQty = items.reduce((s, x) => s + x.qtyOrder, 0);
     console.log(`  [${supLabel}] ${items.length} item (${totalQty} pcs) -> ${outPath}`);
     if (args.wa) {
-      const txtPath = outPath.replace(/\.xlsx$/i, '.txt');
+      const txtPath = resolveSafeOutputPath(outPath.replace(/\.xlsx$/i, '.txt'), args.overwrite);
       fs.writeFileSync(txtPath, formatWaText(items, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
       console.log(`    Teks WA -> ${txtPath}`);
     }

@@ -37,6 +37,8 @@ import {
   readReturDetailed,
   readSalesDetailed,
 } from './sales-reader.mjs';
+import { loadDeviceMaster } from './device-master.mjs';
+import { checkFileFreshness, checkPeriodGuardStrict, enforceGuards } from './input-guard.mjs';
 
 function parseArgs(argv) {
   const args = {
@@ -46,6 +48,7 @@ function parseArgs(argv) {
     master: null,
     topTabs: 5,
     overwrite: false,
+    force: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -55,6 +58,7 @@ function parseArgs(argv) {
     else if (a === '--master' && argv[i + 1]) args.master = argv[++i];
     else if (a === '--top-tabs' && argv[i + 1]) args.topTabs = Math.max(0, Number(argv[++i]) || 5);
     else if (a === '--overwrite') args.overwrite = true;
+    else if (a === '--force') args.force = true;
   }
   return args;
 }
@@ -97,7 +101,7 @@ function styleHeaderRow(ws, rowIdx, headers) {
   });
 }
 
-function aggregateTopSales(salesRows, returData) {
+function aggregateTopSales(salesRows, returData, deviceMaster) {
   const grupMap = new Map(); // `${jenis}::${grup}` -> agg
   const skuMap = new Map();  // `${jenis}::${kode}` -> agg
 
@@ -136,22 +140,74 @@ function aggregateTopSales(salesRows, returData) {
     if (STORE_BRANCHES.includes(r.branch)) s.branches[r.branch] += r.qty;
   }
 
-  // Kurangkan retur di level grup & SKU
+  // Kurangkan retur di level grup & SKU + enrich dengan Device_Master
   const grupList = [];
   for (const g of grupMap.values()) {
     const ret = returData.byGrup.get(g.grup) || { qty: 0, omzet: 0 };
     const netQty = Math.max(0, g.grossQty - ret.qty);
     const netOmzet = Math.max(0, g.grossOmzet - ret.omzet);
-    grupList.push({ ...g, returQty: ret.qty, netQty, netOmzet });
+    const dm = deviceMaster ? deviceMaster.matchText(g.grup) : null;
+    grupList.push({
+      ...g,
+      returQty: ret.qty,
+      netQty,
+      netOmzet,
+      releaseYear: dm?.latestYear || '',
+      lifecycle: dm?.lifecycle || (dm?.matched ? '' : ''),
+    });
   }
 
   const skuList = [];
+  const deviceAggMap = new Map(); // device_id -> agg lintas semua kategori
   for (const s of skuMap.values()) {
     const ret = returData.byKode.get(s.kode) || { qty: 0, omzet: 0 };
     const netQty = Math.max(0, s.grossQty - ret.qty);
     const netOmzet = Math.max(0, s.grossOmzet - ret.omzet);
-    skuList.push({ ...s, returQty: ret.qty, netQty, netOmzet });
+    const dm = deviceMaster ? deviceMaster.matchText(`${s.nama} ${s.grup}`) : null;
+    skuList.push({
+      ...s,
+      returQty: ret.qty,
+      netQty,
+      netOmzet,
+      releaseYear: dm?.latestYear || '',
+      lifecycle: dm?.lifecycle || '',
+      primaryDevice: dm?.primary?.display || '',
+    });
+
+    if (dm?.primary && netQty > 0) {
+      const p = dm.primary;
+      if (!deviceAggMap.has(p.device_id)) {
+        deviceAggMap.set(p.device_id, {
+          deviceId: p.device_id,
+          brand: p.brand,
+          device: p.display,
+          modelCodes: p.model_codes.join(' | '),
+          releaseYear: p.release_year || '',
+          lifecycle: p.lifecycle || '',
+          netQty: 0,
+          netOmzet: 0,
+          skuCount: 0,
+          byCat: new Map(),
+        });
+      }
+      const d = deviceAggMap.get(p.device_id);
+      d.netQty += netQty;
+      d.netOmzet += netOmzet;
+      d.skuCount += 1;
+      d.byCat.set(s.jenis, (d.byCat.get(s.jenis) || 0) + netQty);
+    }
   }
+
+  const deviceList = [...deviceAggMap.values()]
+    .map((d) => ({
+      ...d,
+      catSummary: [...d.byCat.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([k, v]) => `${k} (${v})`)
+        .join(', '),
+    }))
+    .sort((a, b) => b.netQty - a.netQty || b.netOmzet - a.netOmzet);
 
   // Ringkasan per kategori
   const catMap = new Map();
@@ -200,10 +256,10 @@ function aggregateTopSales(salesRows, returData) {
     return b.netOmzet - a.netOmzet;
   });
 
-  return { categories, grupList, skuList };
+  return { categories, grupList, skuList, deviceList };
 }
 
-async function writeWorkbook(outPath, { categories, grupList, skuList }, { salesFile, returFile, salesPeriod, topTabs }) {
+async function writeWorkbook(outPath, { categories, grupList, skuList, deviceList = [] }, { salesFile, returFile, salesPeriod, topTabs }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Ketoko Purchasing Intelligence';
   wb.created = new Date();
@@ -272,13 +328,55 @@ async function writeWorkbook(outPath, { categories, grupList, skuList }, { sales
   s1.columns = [{ width: 7 }, { width: 28 }, { width: 12 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 18 }, { width: 13 }];
   s1.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastCatRow, column: 8 } };
 
+  // 2B. Top Per Device (Agregasi lintas semua kategori sparepart per tipe HP)
+  if (deviceList.length > 0) {
+    const sDev = wb.addWorksheet('2B_Top_Per_Device', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
+    usedNames.add('2B_TOP_PER_DEVICE');
+    sDev.getCell('A1').value = `TOP TIPE HP PALING LAKU LINTAS SEMUA KATEGORI SPAREPART (${deviceList.length} model HP terdeteksi dari Device_Master)`;
+    sDev.mergeCells('A1:I1');
+    sDev.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
+    styleHeaderRow(sDev, 2, [
+      'Rank', 'Brand', 'Model HP', 'Model Code', 'Tahun Rilis', 'Fase', 'Total Net Qty', 'Omzet Net (Rp)', 'Top Kategori Terjual',
+    ]);
+    deviceList.forEach((d, idx) => {
+      const r = 3 + idx;
+      const row = sDev.getRow(r);
+      row.height = 20;
+      row.getCell(1).value = idx + 1;
+      row.getCell(2).value = d.brand;
+      row.getCell(3).value = d.device;
+      row.getCell(4).value = d.modelCodes;
+      row.getCell(5).value = d.releaseYear;
+      row.getCell(6).value = d.lifecycle;
+      row.getCell(7).value = d.netQty;
+      row.getCell(8).value = d.netOmzet;
+      row.getCell(9).value = d.catSummary;
+      for (let col = 1; col <= 9; col++) {
+        const cell = row.getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: col === 7 };
+        cell.border = BORDER_THIN;
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: col === 1 || col === 5 || col === 6 ? 'center' : col === 7 || col === 8 ? 'right' : 'left',
+        };
+      }
+      row.getCell(7).numFmt = '#,##0';
+      row.getCell(8).numFmt = '#,##0';
+    });
+    sDev.columns = [
+      { width: 7 }, { width: 12 }, { width: 24 }, { width: 20 },
+      { width: 12 }, { width: 11 }, { width: 14 }, { width: 18 }, { width: 48 },
+    ];
+    sDev.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, deviceList.length + 2), column: 9 } };
+  }
+
   // 2. Top Per Kategori (Semua Grup)
   const s2 = wb.addWorksheet('2_Top_Per_Kategori', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
   usedNames.add('2_TOP_PER_KATEGORI');
-  s2.getCell('A1').value = 'Gunakan AutoFilter di kolom A (Kategori) untuk memfilter kategori tertentu — otomatis urut Rank #1 terbanyak.';
-  s2.mergeCells('A1:J1');
+  s2.getCell('A1').value = 'Gunakan AutoFilter di kolom A (Kategori), K (Tahun Rilis), atau L (Fase) — otomatis urut Rank #1 terbanyak.';
+  s2.mergeCells('A1:L1');
   s2.getCell('A1').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-  styleHeaderRow(s2, 2, ['Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', 'Omzet Net (Rp)']);
+  styleHeaderRow(s2, 2, ['Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase']);
 
   grupList.forEach((g, idx) => {
     const r = 3 + idx;
@@ -294,20 +392,22 @@ async function writeWorkbook(outPath, { categories, grupList, skuList }, { sales
     row.getCell(8).value = g.branches.UTM;
     row.getCell(9).value = g.returQty;
     row.getCell(10).value = g.netOmzet;
+    row.getCell(11).value = g.releaseYear || '';
+    row.getCell(12).value = g.lifecycle || '';
 
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 12; col++) {
       const cell = row.getCell(col);
       cell.font = { name: 'Calibri', size: 10, bold: col === 4 };
       cell.border = BORDER_THIN;
-      cell.alignment = { vertical: 'middle', horizontal: col === 2 ? 'center' : col <= 3 ? 'left' : 'right' };
+      cell.alignment = { vertical: 'middle', horizontal: col === 2 || col >= 11 ? 'center' : col <= 3 ? 'left' : 'right' };
     }
     for (let col = 4; col <= 10; col++) row.getCell(col).numFmt = '#,##0';
   });
   s2.columns = [
     { width: 22 }, { width: 7 }, { width: 42 }, { width: 11 },
-    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 17 },
+    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 17 }, { width: 12 }, { width: 11 },
   ];
-  s2.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, grupList.length + 2), column: 10 } };
+  s2.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, grupList.length + 2), column: 12 } };
 
   // 3. Detail Per SKU
   const s3 = wb.addWorksheet('3_Top_Detail_SKU', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
@@ -404,6 +504,28 @@ async function main() {
   }
 
   const salesPeriod = evaluatePeriodGuard(salesFile.periodeText, 90);
+  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, 90) : null;
+
+  const guardErrors = [];
+  const guardWarnings = [];
+  const pCheck = checkPeriodGuardStrict(salesPeriod, 90, 'Laporan Jual Per Item');
+  if (!pCheck.ok) {
+    if (pCheck.blocking) guardErrors.push(pCheck.message);
+    else guardWarnings.push(pCheck.message);
+  }
+  if (returPeriod) {
+    const rCheck = checkPeriodGuardStrict(returPeriod, 90, 'Laporan Retur Jual');
+    if (!rCheck.ok) {
+      if (rCheck.blocking) guardErrors.push(rCheck.message);
+      else guardWarnings.push(rCheck.message);
+    }
+  }
+  const fw1 = checkFileFreshness(salesFile, args.date, 'Laporan Jual', 1);
+  if (fw1) guardWarnings.push(fw1);
+  const fw2 = checkFileFreshness(returFile, args.date, 'Laporan Retur', 1);
+  if (fw2) guardWarnings.push(fw2);
+  enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
+
   const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
   const masterByKode = await loadDatasheetMeta(masterPath);
   const salesData = await readSalesDetailed(salesFile.path, masterByKode);
@@ -415,8 +537,11 @@ async function main() {
   console.log(`  Retur Jual : ${returFile ? `${returFile.name} (${returData.rowCount} baris)` : '(tidak ada -> Retur = 0)'}`);
   console.log(`  Master     : ${masterPath || '(tidak ada)'}`);
 
-  const agg = aggregateTopSales(salesData.rows, returData);
-  const rawOut = args.out || path.join(dayPaths.outputDir, `05_Top_Sales_${args.date}.xlsx`);
+  const deviceMaster = await loadDeviceMaster();
+  console.log(`  Devices    : ${deviceMaster.sourcePath || '(tidak ada)'} (${deviceMaster.count} model)`);
+
+  const agg = aggregateTopSales(salesData.rows, returData, deviceMaster);
+  const rawOut = args.out || path.join(dayPaths.outputDirs.analisa, `05_Top_Sales_${args.date}.xlsx`);
   const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
   const topTabNames = await writeWorkbook(outPath, agg, {
     salesFile,

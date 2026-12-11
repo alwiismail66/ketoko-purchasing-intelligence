@@ -15,6 +15,8 @@
     "lost-sales": "python3 scripts/generate_lost_sales_excel.py",
     "supplier": "node scripts/compare-supplier-list.mjs",
     "top-sales": "node src/generate-top-sales.mjs",
+    "devices": "node src/build-device-master.mjs",
+    "audit": "node src/generate-catalog-audit.mjs",
     "template:transfer": "node src/build-transfer-template.mjs",
     "test:guard": "node src/test-security-guard.mjs"
   },

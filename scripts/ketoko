@@ -18,7 +18,7 @@ case "$cmd" in
     elif [[ -n "${1:-}" ]]; then
       date_arg="$1"
     fi
-    node -e "import('${REPO_ROOT}/src/ops-paths.mjs').then(m => { const d = process.argv[1] || m.getLocalDateStr(); const p = m.ensureDayDirs(d); console.log('Folder harian siap:'); console.log('  Input  :', p.inputDir); console.log('  Output :', p.outputDir); console.log('  Master :', p.masterDir); });" "$date_arg"
+    node -e "import('${REPO_ROOT}/src/ops-paths.mjs').then(m => { const d = process.argv[1] || m.getLocalDateStr(); const p = m.ensureDayDirs(d); console.log('Folder harian siap:'); console.log('  Input  :', p.inputDir); console.log('  Output :', p.outputDir); console.log('    - 01_transfer/   (Transfer Picking)'); console.log('    - 02_po_rfq/     (PO & RFQ)'); console.log('    - 03_lost_sales/ (Lost Sales)'); console.log('    - 04_supplier/   (List Supplier & Import)'); console.log('    - 05_analisa/    (Top Sales & Audit Katalog)'); console.log('  Master :', p.masterDir); });" "$date_arg"
     ;;
   transfer)
     exec node "${REPO_ROOT}/src/generate-transfer-picking.mjs" "$@"
@@ -38,6 +38,12 @@ case "$cmd" in
   top-sales)
     exec node "${REPO_ROOT}/src/generate-top-sales.mjs" "$@"
     ;;
+  devices)
+    exec node "${REPO_ROOT}/src/build-device-master.mjs" "$@"
+    ;;
+  audit)
+    exec node "${REPO_ROOT}/src/generate-catalog-audit.mjs" "$@"
+    ;;
   help|-h|--help)
     cat <<'EOF'
 ketoko — CLI Harian Ketoko Purchasing Intelligence (bisa dijalankan dari folder mana saja)
@@ -49,12 +55,15 @@ Perintah:
   ketoko rfq [opsi]                   Export RFQ bersih siap kirim supplier (02B_RFQ_*.xlsx)
   ketoko lost-sales --input <json>    Generate 03_Lost_Sales_<tgl>.xlsx
   ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx
-  ketoko top-sales [opsi]             Generate 05_Top_Sales_<tgl>.xlsx (terlaris per kategori + Top 5 tab) (3 sheet + Pilih Y)
+  ketoko top-sales [opsi]             Generate 05_Top_Sales_<tgl>.xlsx (terlaris per kategori + 2B_Top_Per_Device)
+  ketoko devices [--overwrite]        Buat / sync ~/Downloads/Ketoko_Ops/_master/Device_Master.xlsx
+  ketoko audit [opsi]                 Generate 06_Audit_Katalog_<tgl>.xlsx (Kandidat STOP ORDER + Full Datasheet + Matriks HP)
   ketoko supplier --name <Nama> --export  Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus
 
 Opsi umum (berlaku di semua perintah):
   --date YYYY-MM-DD                   Proses tanggal tertentu (default: hari ini)
-  --overwrite                         Timpa file lama (default: aman, otomatis bikin _v2, _v3)
+  --overwrite                         Timpa file lama langsung (default: aman, arsipkan versi lama ke output/_history/)
+  --force                             Tetap generate meski Guardrail mendeteksi cabang kurang / filter periode meleset ekstrem
 
 Opsi khusus:
   ketoko po --budget 10000000         Ubah pagu budget awal (Rp)

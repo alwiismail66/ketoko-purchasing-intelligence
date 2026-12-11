@@ -18,11 +18,15 @@ import datetime
 import json
 import os
 import re
+import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 from xml.sax.saxutils import escape
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from device_master_py import DeviceMaster
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -453,6 +457,31 @@ def write_workbook(sheets, out_path: Path):
 # ---------------------------------------------------------------------------
 # Report Builder (7-Sheet Standard Format)
 # ---------------------------------------------------------------------------
+def archive_or_version_path(p: Path, overwrite: bool, history_dir: Path = None) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if overwrite or not p.exists():
+        return p
+    target_history = history_dir or (p.parent.parent / "_history" if p.parent.name == "03_lost_sales" else p.parent / "_history")
+    try:
+        target_history.mkdir(parents=True, exist_ok=True)
+        stem, suffix = p.stem, p.suffix
+        v = 1
+        dest = target_history / f"{stem}_v{v}{suffix}"
+        while dest.exists():
+            v += 1
+            dest = target_history / f"{stem}_v{v}{suffix}"
+        p.rename(dest)
+        return p
+    except OSError:
+        stem, suffix = p.stem, p.suffix
+        v = 2
+        while True:
+            cand = p.with_name(f"{stem}_v{v}{suffix}")
+            if not cand.exists():
+                return cand
+            v += 1
+
+
 def resolve_output_path(output_arg: str, periode: str, overwrite: bool, output_dir: Path = None) -> Path:
     if output_arg:
         p = Path(output_arg).expanduser()
@@ -461,15 +490,7 @@ def resolve_output_path(output_arg: str, periode: str, overwrite: bool, output_d
         target_dir = output_dir if output_dir else DEFAULT_DOWNLOADS
         target_dir.mkdir(parents=True, exist_ok=True)
         p = target_dir / f"03_Lost_Sales_{slug}.xlsx"
-    if not overwrite and p.exists():
-        stem, suffix = p.stem, p.suffix
-        v = 2
-        while True:
-            cand = p.with_name(f"{stem}_v{v}{suffix}")
-            if not cand.exists():
-                return cand
-            v += 1
-    return p
+    return archive_or_version_path(p, overwrite)
 
 
 def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: Path, process_dir: Path = None):
@@ -547,8 +568,9 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
     if has_po:
         rek_header.append("Qty PO")
         rek_widths.append(12)
-    rek_header.extend(["Rekomendasi Beli", "Keterangan"])
-    rek_widths.extend([20, 42])
+    rek_header.extend(["Rekomendasi Beli", "Keterangan", "Tahun Rilis", "Fase Device"])
+    rek_widths.extend([20, 42, 12, 14])
+    device_master = DeviceMaster.load()
 
     rek_rows = [rek_header]
     pic_proses_rows = [["No", "Kode Item", "Nama Request (Lost Sales)", "Nama Grup (Rak)", "Cabang Peminta", "Frekuensi", "Status"]]
@@ -635,12 +657,17 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
         group_info_map[name] = (kode_str, rak_disp, pic_st)
         pic_all_rows.append([(no, 3), (kode_str, 3), req_str, rak_disp, br_str, (d["count"], 4), pic_st])
 
+        dm_res = device_master.match_text(f"{name} {' '.join(d['req_items'])}")
+        dm_yr = dm_res["latest_year"] if dm_res["latest_year"] else ""
+        dm_lc = dm_res["lifecycle"] or ("Unmapped" if not dm_res["matched"] else "")
+        dm_lc_style = 5 if dm_lc in ("NEW", "PRIME") else (6 if dm_lc == "MATURE" else (2 if dm_lc == "LEGACY" else 3))
+
         row = [(no, 3), name, (d["count"], 4)]
         if has_stok:
             row.append((stok_qty, 3))
         if has_po:
             row.append((po_qty, 3))
-        row.extend([rek_beli, ket])
+        row.extend([rek_beli, ket, (dm_yr, 3), (dm_lc, dm_lc_style)])
         rek_rows.append(row)
 
     sheets = []
@@ -726,12 +753,16 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
             b_counts[it]["count"] += 1
             if r.get("note"):
                 b_counts[it]["notes"].add(r["note"].strip())
-    b_rows = [["No", "Nama Item", "Frekuensi", "Keterangan"]]
+    b_rows = [["No", "Nama Item", "Frekuensi", "Keterangan", "Tahun Rilis", "Fase Device"]]
     for idx, (it, d) in enumerate(sorted(b_counts.items(), key=lambda x: (-x[1]["count"], x[0])), 1):
         ket_txt = "; ".join(sorted(d["notes"])) if d["notes"] else "Baru"
         ket_cell = (ket_txt, 6) if d["notes"] else (ket_txt, 2)
-        b_rows.append([(idx, 3), it, (d["count"], 4), ket_cell])
-    sheets.append(("Item_Baru_B", b_rows, [6, 40, 12, 48], 1, True, 1))
+        dm_res = device_master.match_text(it)
+        dm_yr = dm_res["latest_year"] if dm_res["latest_year"] else ""
+        dm_lc = dm_res["lifecycle"] or ("Unmapped" if not dm_res["matched"] else "")
+        dm_lc_style = 5 if dm_lc in ("NEW", "PRIME") else (6 if dm_lc == "MATURE" else (2 if dm_lc == "LEGACY" else 3))
+        b_rows.append([(idx, 3), it, (d["count"], 4), ket_cell, (dm_yr, 3), (dm_lc, dm_lc_style)])
+    sheets.append(("Item_Baru_B", b_rows, [6, 40, 12, 48, 12, 14], 1, True, 1))
 
     # 4-7. Per Cabang (includes Kode Item & Nama Grup (Rak) + synced Status, sorted A-Z by Nama Item)
     for br, sname in BRANCH_SHEETS:
@@ -811,10 +842,12 @@ def main():
     day_dir = DEFAULT_OPS_ROOT / date_str
     if args.snapshot_dir:
         snap_dir = Path(args.snapshot_dir).expanduser()
-        out_dir = snap_dir.parent / "output" if snap_dir.name == "input" else snap_dir
+        out_root = snap_dir.parent / "output" if snap_dir.name == "input" else snap_dir
+        out_dir = out_root / "03_lost_sales" if snap_dir.name == "input" else snap_dir
     else:
         snap_dir = day_dir / "input"
-        out_dir = day_dir / "output"
+        out_root = day_dir / "output"
+        out_dir = out_root / "03_lost_sales"
         DEFAULT_OPS_MASTER_DIR.mkdir(parents=True, exist_ok=True)
         snap_dir.mkdir(parents=True, exist_ok=True)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -826,26 +859,21 @@ def main():
     payload["periode"] = periode
 
     out_path = resolve_output_path(args.output, periode, args.overwrite, out_dir)
-    proc_dir = Path(args.process_dir).expanduser() if args.process_dir else out_path.parent
+    if args.process_dir:
+        proc_dir = Path(args.process_dir).expanduser()
+    else:
+        rfq_dir = out_root / "02_po_rfq"
+        proc_dir = rfq_dir if rfq_dir.exists() and any(rfq_dir.glob("02C_*.txt")) else out_root
     sheets, pic_sheets = build_report(payload, ds_path, stok_path, po_path, proc_dir)
     write_workbook(sheets, out_path)
     print(f"OK: {out_path} ({len(sheets)} sheets)")
 
     # Always generate 03B_On_Proses_Lost_Sales_<periode>.xlsx automatically by default
     if args.pic_output:
-        pic_path = Path(args.pic_output).expanduser()
+        pic_path = archive_or_version_path(Path(args.pic_output).expanduser(), args.overwrite)
     else:
         slug = periode.replace("/", "-").replace(" ", "_") if periode else datetime.date.today().isoformat()
-        pic_path = out_path.parent / f"03B_On_Proses_Lost_Sales_{slug}.xlsx"
-        if not args.overwrite and pic_path.exists():
-            stem, suffix = pic_path.stem, pic_path.suffix
-            v = 2
-            while True:
-                cand = pic_path.with_name(f"{stem}_v{v}{suffix}")
-                if not cand.exists():
-                    pic_path = cand
-                    break
-                v += 1
+        pic_path = archive_or_version_path(out_path.parent / f"03B_On_Proses_Lost_Sales_{slug}.xlsx", args.overwrite)
     write_workbook(pic_sheets, pic_path)
     print(f"OK (PIC): {pic_path} ({len(pic_sheets)} sheets)")
     print(f"  Input Dir     : {snap_dir}")

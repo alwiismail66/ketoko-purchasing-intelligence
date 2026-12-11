@@ -4,14 +4,17 @@
  * Struktur standar lintas PC (Linux / Windows / macOS):
  *   ~/Downloads/Ketoko_Ops/
  *   ├── _master/
- *   │   └── Datasheet_Master.xlsx      (opsional; dibandingkan dengan data/master/Datasheet_Master.xlsx)
+ *   │   ├── Datasheet_Master.xlsx      (opsional; dibandingkan dengan data/master/Datasheet_Master.xlsx)
+ *   │   └── Device_Master.xlsx
  *   └── <YYYY-MM-DD>/
  *       ├── input/                     (1 folder input harian bersama untuk semua script)
- *       └── output/                    (semua hasil kerja hari itu, dipisah dengan prefix jelas)
- *           ├── 01_Transfer_<YYYY-MM-DD>.xlsx
- *           ├── 02_PO_<YYYY-MM-DD>.xlsx
- *           ├── 03_Lost_Sales_<YYYY-MM-DD>.xlsx
- *           └── 04_Supplier_<NamaSupplier>_<YYYY-MM-DD>.xlsx
+ *       └── output/                    (dikelompokkan per tujuan; versi lama otomatis pindah ke _history/)
+ *           ├── 01_transfer/           -> 01_Transfer_<YYYY-MM-DD>.xlsx
+ *           ├── 02_po_rfq/             -> 02_PO_<YYYY-MM-DD>.xlsx, 02B_RFQ_*.xlsx/.txt
+ *           ├── 03_lost_sales/         -> 03_Lost_Sales_<YYYY-MM-DD>.xlsx
+ *           ├── 04_supplier/           -> 04_Supplier_<Nama>_<YYYY-MM-DD>.xlsx, 04B_Import_Ketoko_*.xlsx
+ *           ├── 05_analisa/            -> 05_Top_Sales_<YYYY-MM-DD>.xlsx, 06_Audit_Katalog_<YYYY-MM-DD>.xlsx
+ *           └── _history/              -> arsip otomatis versi sebelumnya saat re-generate (tanpa --overwrite)
  */
 
 import fs from 'node:fs';
@@ -21,6 +24,16 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..');
+
+export const OUTPUT_SUBDIRS = {
+  transfer: '01_transfer',
+  po: '02_po_rfq',
+  rfq: '02_po_rfq',
+  lostSales: '03_lost_sales',
+  supplier: '04_supplier',
+  analisa: '05_analisa',
+  history: '_history',
+};
 
 export function expandHome(p) {
   if (!p) return p;
@@ -51,7 +64,16 @@ export function resolveDayPaths(dateStr = getLocalDateStr()) {
   const dayDir = path.join(opsRoot, dateStr);
   const inputDir = path.join(dayDir, 'input');
   const outputDir = path.join(dayDir, 'output');
-  return { opsRoot, masterDir, dateStr, dayDir, inputDir, outputDir };
+  const outputDirs = {
+    transfer: path.join(outputDir, OUTPUT_SUBDIRS.transfer),
+    po: path.join(outputDir, OUTPUT_SUBDIRS.po),
+    rfq: path.join(outputDir, OUTPUT_SUBDIRS.rfq),
+    lostSales: path.join(outputDir, OUTPUT_SUBDIRS.lostSales),
+    supplier: path.join(outputDir, OUTPUT_SUBDIRS.supplier),
+    analisa: path.join(outputDir, OUTPUT_SUBDIRS.analisa),
+    history: path.join(outputDir, OUTPUT_SUBDIRS.history),
+  };
+  return { opsRoot, masterDir, dateStr, dayDir, inputDir, outputDir, outputDirs };
 }
 
 export function ensureDayDirs(dateStr = getLocalDateStr()) {
@@ -59,6 +81,9 @@ export function ensureDayDirs(dateStr = getLocalDateStr()) {
   fs.mkdirSync(paths.masterDir, { recursive: true });
   fs.mkdirSync(paths.inputDir, { recursive: true });
   fs.mkdirSync(paths.outputDir, { recursive: true });
+  for (const key of ['transfer', 'po', 'lostSales', 'supplier', 'analisa']) {
+    fs.mkdirSync(paths.outputDirs[key], { recursive: true });
+  }
   return paths;
 }
 
@@ -111,18 +136,58 @@ export function resolveDatasheetMaster({ inputDir = null, explicitPath = null } 
 }
 
 /**
- * Safe-by-default output path resolver:
- * Jika file sudah ada dan overwrite === false, otomatis tambah _v2, _v3, dst.
+ * Resolve output directory for a specific purpose key ('transfer' | 'po' | 'rfq' | 'lostSales' | 'supplier' | 'analisa'),
+ * ensuring the directory exists.
  */
-export function resolveSafeOutputPath(targetPath, overwrite = false) {
+export function ensureOutputSubdir(dayPaths, key) {
+  const dir = dayPaths?.outputDirs?.[key] || dayPaths?.outputDir;
+  if (dir) fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * Safe-by-default output path resolver with automatic `_history/` archiving:
+ * - Jika `overwrite === true` atau file belum ada -> langsung kembalikan `targetPath`.
+ * - Jika file sudah ada dan `overwrite === false`:
+ *   Pindahkan file lama ke `<outputDir>/_history/<stem>_v1<ext>` (atau `_v2`, `_v3`, dst.)
+ *   sehingga file terbaru SELALU punya nama bersih yang sama di folder tujuan.
+ * - Jika pemindahan gagal (misal file terkunci di Windows), fallback aman ke `_v2` di folder yang sama.
+ */
+export function resolveSafeOutputPath(targetPath, overwrite = false, { historyDir = null } = {}) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   if (overwrite || !fs.existsSync(targetPath)) return targetPath;
+
   const dir = path.dirname(targetPath);
   const ext = path.extname(targetPath);
   const stem = path.basename(targetPath, ext);
-  let v = 2;
-  while (true) {
-    const cand = path.join(dir, `${stem}_v${v}${ext}`);
-    if (!fs.existsSync(cand)) return cand;
-    v++;
+
+  // Tentukan folder _history: pakai parameter, atau sibling `_history` bila di dalam subfolder output
+  let targetHistoryDir = historyDir;
+  if (!targetHistoryDir) {
+    const parentBase = path.basename(dir);
+    const isPurposeSubdir = Object.values(OUTPUT_SUBDIRS).includes(parentBase) && parentBase !== OUTPUT_SUBDIRS.history;
+    targetHistoryDir = isPurposeSubdir
+      ? path.join(path.dirname(dir), OUTPUT_SUBDIRS.history)
+      : path.join(dir, OUTPUT_SUBDIRS.history);
+  }
+
+  try {
+    fs.mkdirSync(targetHistoryDir, { recursive: true });
+    let v = 1;
+    let archiveDest = path.join(targetHistoryDir, `${stem}_v${v}${ext}`);
+    while (fs.existsSync(archiveDest)) {
+      v++;
+      archiveDest = path.join(targetHistoryDir, `${stem}_v${v}${ext}`);
+    }
+    fs.renameSync(targetPath, archiveDest);
+    return targetPath;
+  } catch {
+    // Fallback jika file sedang terkunci oleh Excel/Windows
+    let v = 2;
+    while (true) {
+      const cand = path.join(dir, `${stem}_v${v}${ext}`);
+      if (!fs.existsSync(cand)) return cand;
+      v++;
+    }
   }
 }

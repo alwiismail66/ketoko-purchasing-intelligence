@@ -33,6 +33,16 @@ import {
   resolveDayPaths,
   resolveSafeOutputPath,
 } from './ops-paths.mjs';
+import { loadDeviceMaster } from './device-master.mjs';
+import {
+  checkBranchCompleteness,
+  checkFileFreshness,
+  checkPeriodGuardStrict,
+  checkSalesVsMutasiSanity,
+  checkZeroStockFilter,
+  enforceGuards,
+  selectNewestCandidate,
+} from './input-guard.mjs';
 
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
 
@@ -45,6 +55,7 @@ function parseArgs(argv) {
     lostSales: null,
     lostSalesDays: 14,
     overwrite: false,
+    force: false,
     periode: 90,
     sm: 9,
     batasLaris: 10,
@@ -59,6 +70,7 @@ function parseArgs(argv) {
     else if (a === '--lost-sales' && argv[i + 1]) args.lostSales = path.resolve(expandHome(argv[++i]));
     else if (a === '--lost-sales-days' && argv[i + 1]) args.lostSalesDays = Math.max(1, Number(argv[++i]) || 14);
     else if (a === '--overwrite') args.overwrite = true;
+    else if (a === '--force') args.force = true;
     else if (a === '--periode' && argv[i + 1]) args.periode = Number(argv[++i]) || 90;
     else if (a === '--sm' && argv[i + 1]) args.sm = Number(argv[++i]) || 9;
     else if (a === '--batas-laris' && argv[i + 1]) args.batasLaris = Number(argv[++i]) || 10;
@@ -105,42 +117,66 @@ async function detectSourceFiles(dir) {
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
-  const tsgdFile = entries.find((e) => /stok\s+ready\s+gudang\s+tsgd/i.test(e.name)) || null;
-  const outstandingPoFile =
-    entries.find((e) => /outstanding\s+po/i.test(e.name)) ||
-    entries.find((e) => /pesanan\s+pembelian/i.test(e.name)) ||
-    null;
+  const duplicateWarnings = [];
+  const tsgdRes = selectNewestCandidate(
+    entries.filter((e) => /stok\s+ready\s+gudang\s+tsgd/i.test(e.name)),
+    'Stok Ready TSGD'
+  );
+  const tsgdFile = tsgdRes.chosen;
+  if (tsgdRes.warning) duplicateWarnings.push(tsgdRes.warning);
+
+  const poOutRes = selectNewestCandidate(
+    entries.filter((e) => /outstanding\s+po/i.test(e.name) || /pesanan\s+pembelian/i.test(e.name)),
+    'Outstanding PO'
+  );
+  const outstandingPoFile = poOutRes.chosen;
+  if (poOutRes.warning) duplicateWarnings.push(poOutRes.warning);
 
   // Auto-detect Laporan Penjualan & Retur Penjualan by inspecting row 1 (tanpa perlu rename dari Invoice*.xlsx!)
-  let salesFile = null;
-  let returFile = null;
+  const salesCandidates = [];
+  const returCandidates = [];
   const otherCandidates = entries.filter(
     (e) =>
       !/^(datasheet|po\s+khusus|stok\s+ready|outstanding\s+po|pesanan\s+pembelian)/i.test(e.name) &&
       !/(lost[\s_-]*sales|rfq|balasan|reply)/i.test(e.name)
   );
   for (const cand of otherCandidates) {
-    if (salesFile && returFile) break;
     const meta = await peekReportMeta(cand.path);
     if (!meta.title) continue;
-    if (!salesFile && /laporan\s+jual\s+per\s+item/i.test(meta.title)) {
-      salesFile = { ...cand, periodeText: meta.periodeText };
-    } else if (!returFile && /laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
-      returFile = { ...cand, periodeText: meta.periodeText };
+    if (/laporan\s+jual\s+per\s+item/i.test(meta.title)) {
+      salesCandidates.push({ ...cand, periodeText: meta.periodeText });
+    } else if (/laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
+      returCandidates.push({ ...cand, periodeText: meta.periodeText });
     }
   }
+  const salesRes = selectNewestCandidate(salesCandidates, 'Laporan Jual Per Item');
+  const salesFile = salesRes.chosen;
+  if (salesRes.warning) duplicateWarnings.push(salesRes.warning);
+
+  const returRes = selectNewestCandidate(returCandidates, 'Laporan Retur Jual');
+  const returFile = returRes.chosen;
+  if (returRes.warning) duplicateWarnings.push(returRes.warning);
 
   const poGrupByBranch = {};
+  const poGrupDupCount = {};
   const poGrupCandidates = entries.filter((e) => /po\s+khusus\s+grup/i.test(e.name));
   for (const cand of poGrupCandidates) {
-    if (Object.keys(poGrupByBranch).length === BRANCHES.length) break;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(cand.path);
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) continue;
     const branchCode = str(cellVal(ws.getRow(2).getCell(1))).toUpperCase();
-    if (BRANCHES.includes(branchCode) && !poGrupByBranch[branchCode]) {
+    if (!BRANCHES.includes(branchCode)) continue;
+    poGrupDupCount[branchCode] = (poGrupDupCount[branchCode] || 0) + 1;
+    if (!poGrupByBranch[branchCode]) {
       poGrupByBranch[branchCode] = cand;
+    }
+  }
+  for (const [br, cnt] of Object.entries(poGrupDupCount)) {
+    if (cnt > 1) {
+      duplicateWarnings.push(
+        `Ditemukan ${cnt} file duplikat PO Khusus Grup cabang ${br} — otomatis pakai yang terbaru: ${poGrupByBranch[br].name}`
+      );
     }
   }
 
@@ -162,7 +198,7 @@ async function detectSourceFiles(dir) {
     throw new Error(`Tidak ditemukan file "PO Khusus Grup*.xlsx" (atau NonGrup) di ${dir}`);
   }
 
-  return { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch };
+  return { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch, duplicateWarnings };
 }
 
 async function peekReportMeta(filePath) {
@@ -401,12 +437,16 @@ async function readOutstandingPo(filePath, kodeToGrup) {
 
 async function readPoGrupBranches(poGrupByBranch) {
   const map = new Map();
+  const branchStats = [];
   for (const branch of BRANCHES) {
     const fileInfo = poGrupByBranch[branch];
     if (!fileInfo) continue;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(fileInfo.path);
     const ws = wb.worksheets[0];
+    let totalRows = 0;
+    let zeroStockRows = 0;
+    let totalKeluar = 0;
     for (let r = 2; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const cabang = str(cellVal(row.getCell(1))).toUpperCase();
@@ -417,6 +457,10 @@ async function readPoGrupBranches(poGrupByBranch) {
       const qtyOrder = num(cellVal(row.getCell(7)));
       const estPo = num(cellVal(row.getCell(8)));
       if (!grup || cabang !== branch) continue;
+
+      totalRows++;
+      totalKeluar += keluar;
+      if (sisaStok <= 0) zeroStockRows++;
 
       if (!map.has(grup)) {
         map.set(grup, {
@@ -437,8 +481,9 @@ async function readPoGrupBranches(poGrupByBranch) {
       rec.totalKebutuhan += qtyOrder;
       rec.totalEstPo += estPo;
     }
+    branchStats.push({ branch, fileName: fileInfo.name, totalRows, zeroStockRows, totalKeluar });
   }
-  return map;
+  return { map, branchStats };
 }
 
 async function readPoNonGrupBranches(poNonGrupByBranch) {
@@ -519,25 +564,29 @@ function detectLostSalesFiles({ explicitPath, opsRoot, targetDateStr, windowDays
       .sort();
 
     for (const d of dayDirs) {
-      const outDir = path.join(opsRoot, d, 'output');
-      if (!fs.existsSync(outDir)) continue;
-      // Ambil hanya 1 file Lost Sales terbaru per tanggal (cegah hitung ganda _v2)
-      const newest = fs
-        .readdirSync(outDir)
-        .filter(
-          (f) =>
+      const candidateDirs = [
+        path.join(opsRoot, d, 'output', '03_lost_sales'),
+        path.join(opsRoot, d, 'output'),
+      ];
+      const matches = [];
+      for (const outDir of candidateDirs) {
+        if (!fs.existsSync(outDir)) continue;
+        for (const f of fs.readdirSync(outDir)) {
+          if (
             f.toLowerCase().endsWith('.xlsx') &&
             !f.startsWith('.~lock.') &&
             !f.startsWith('~$') &&
-            /lost[_\s-]*sales/i.test(f)
-        )
-        .map((f) => {
-          const full = path.join(outDir, f);
-          const stat = fs.statSync(full);
-          return { name: f, path: full, dateDir: d, mtimeMs: stat.mtimeMs, mtime: stat.mtime };
-        })
-        .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
-      if (newest) found.push(newest);
+            /^03_Lost_Sales_/i.test(f)
+          ) {
+            const full = path.join(outDir, f);
+            const stat = fs.statSync(full);
+            matches.push({ name: f, path: full, dateDir: d, mtimeMs: stat.mtimeMs, mtime: stat.mtime });
+          }
+        }
+      }
+      // Ambil hanya 1 file Lost Sales terbaru per tanggal (cegah hitung ganda)
+      matches.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      if (matches[0]) found.push(matches[0]);
     }
   }
 
@@ -754,6 +803,8 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     'Est. Harga Satuan',
     'Est. Total (Rp)',
     '_PickIdx',
+    'Tahun Rilis',
+    'Fase Device',
   ];
   const hRow = ws.getRow(3);
   hRow.height = 24;
@@ -830,6 +881,24 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     const ps = priorityStyle(rec.prioritas);
     if (ps.fill) row.getCell(16).fill = ps.fill;
     row.getCell(16).font = { name: 'Calibri', size: 10, bold: ps.bold, color: { argb: ps.color } };
+
+    row.getCell(20).value = rec.releaseYear || '';
+    row.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell(20).font = { name: 'Calibri', size: 10 };
+    row.getCell(20).border = BORDER_THIN;
+
+    row.getCell(21).value = rec.deviceLifecycle || '';
+    row.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell(21).border = BORDER_THIN;
+    if (rec.deviceLifecycle === 'LEGACY') {
+      row.getCell(21).fill = FILL_P1;
+      row.getCell(21).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+    } else if (rec.deviceLifecycle === 'NEW' || rec.deviceLifecycle === 'PRIME') {
+      row.getCell(21).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+      row.getCell(21).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+    } else {
+      row.getCell(21).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
+    }
   });
 
   ws.columns = [
@@ -852,8 +921,10 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     { width: 16 }, // Q: Est. Harga Satuan
     { width: 18 }, // R: Est. Total (Rp)
     { width: 8, hidden: true }, // S: _PickIdx (hidden helper)
+    { width: 12 }, // T: Tahun Rilis
+    { width: 13 }, // U: Fase Device
   ];
-  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastRow, column: 18 } };
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastRow, column: 21 } };
   return lastRow;
 }
 
@@ -1210,10 +1281,9 @@ async function main() {
   const args = parseArgs(process.argv);
   const dayPaths = args.dir ? resolveDayPaths(args.date) : ensureDayDirs(args.date);
   const inputDir = args.dir || dayPaths.inputDir;
-  const rawOutPath = args.out || path.join(dayPaths.outputDir, `02_PO_${args.date}.xlsx`);
-  const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
+  const rawOutPath = args.out || path.join(dayPaths.outputDirs.po, `02_PO_${args.date}.xlsx`);
 
-  const { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch } =
+  const { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch, duplicateWarnings } =
     await detectSourceFiles(inputDir);
   const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
   const lostSalesFiles = detectLostSalesFiles({
@@ -1242,11 +1312,9 @@ async function main() {
   console.log(
     `  Penjualan 90H  : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
   );
-  if (salesPeriod && !salesPeriod.ok) console.warn(`  ⚠️  ${salesPeriod.warning}`);
   console.log(
     `  Retur Jual 90H : ${returFile ? `${returFile.name} [${returPeriod.label}]` : '(opsional, tidak ada -> Retur = 0)'}`
   );
-  if (returPeriod && !returPeriod.ok) console.warn(`  ⚠️  ${returPeriod.warning}`);
   for (const b of BRANCHES) {
     console.log(`  Grup ${b.padEnd(4)}      : ${poGrupByBranch[b] ? poGrupByBranch[b].name : '(tidak ditemukan)'}`);
   }
@@ -1270,8 +1338,72 @@ async function main() {
   const returData = await readReturJual(returFile?.path, combinedKodeToGrup);
   const useNetSales = Boolean(salesFile);
 
-  const grupAgg = await readPoGrupBranches(poGrupByBranch);
+  const { map: grupAgg, branchStats: poGrupStats } = await readPoGrupBranches(poGrupByBranch);
   const nonGrupAgg = await readPoNonGrupBranches(poNonGrupByBranch);
+
+  // === GUARDRAILS KEAMANAN DATA (FAIL-CLOSED) ===
+  const guardErrors = [];
+  const guardWarnings = [...(duplicateWarnings || [])];
+
+  if (Object.keys(poGrupByBranch).length > 0) {
+    const branchCheck = checkBranchCompleteness(poGrupByBranch, BRANCHES, 'PO Khusus Grup');
+    if (!branchCheck.ok) guardErrors.push(branchCheck.message);
+
+    const zeroCheck = checkZeroStockFilter(poGrupStats, 'PO Khusus Grup');
+    if (!zeroCheck.ok) guardErrors.push(...zeroCheck.messages);
+  }
+
+  if (salesPeriod) {
+    const pCheck = checkPeriodGuardStrict(salesPeriod, args.periode, 'Laporan Jual Per Item');
+    if (!pCheck.ok) {
+      if (pCheck.blocking) guardErrors.push(pCheck.message);
+      else guardWarnings.push(pCheck.message);
+    }
+  } else {
+    guardWarnings.push(
+      'Laporan Jual 90H tidak ada di input/ (fallback ke Mutasi Keluar PO Khusus Grup) — pastikan filter PO Khusus Grup benar 90 hari.'
+    );
+  }
+
+  if (returPeriod) {
+    const rCheck = checkPeriodGuardStrict(returPeriod, args.periode, 'Laporan Retur Jual');
+    if (!rCheck.ok) {
+      if (rCheck.blocking) guardErrors.push(rCheck.message);
+      else guardWarnings.push(rCheck.message);
+    }
+  }
+
+  // Freshness check
+  for (const [lbl, fi] of [
+    ['Stok Ready TSGD', tsgdFile],
+    ['Outstanding PO', outstandingPoFile],
+    ['Laporan Jual', salesFile],
+    ['Laporan Retur', returFile],
+    ...BRANCHES.map((b) => [`PO Khusus Grup ${b}`, poGrupByBranch[b]]),
+  ]) {
+    const w = checkFileFreshness(fi, args.date, lbl, 1);
+    if (w) guardWarnings.push(w);
+  }
+
+  // Cross-check apples-to-apples Mutasi Keluar PO Khusus Grup vs Laporan Jual 90H pada grup yang sama
+  if (useNetSales && grupAgg.size > 0) {
+    let matchedMutasi = 0;
+    let matchedSales = 0;
+    for (const [grupKey, rec] of grupAgg.entries()) {
+      const sQty = salesData.byGrup.get(grupKey) || 0;
+      if (sQty > 0 && rec.totalKeluar > 0) {
+        matchedMutasi += rec.totalKeluar;
+        matchedSales += sQty;
+      }
+    }
+    const sanityWarn = checkSalesVsMutasiSanity(matchedMutasi, matchedSales);
+    if (sanityWarn) guardWarnings.push(sanityWarn);
+  }
+
+  enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
+
+  // Baru arsipkan file lama & tentukan outPath setelah semua guardrail lulus
+  const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
 
   const params = { periode: args.periode, sm: args.sm, batasLaris: args.batasLaris };
   const grupRows = buildRows(
@@ -1291,6 +1423,19 @@ async function main() {
     params
   );
   const lostSalesMatched = [...grupRows, ...nonGrupRows].filter((r) => r.lostSales > 0).length;
+
+  // Enrich baris PO dengan Tahun Rilis & Fase Device dari Device_Master
+  const deviceMaster = await loadDeviceMaster();
+  for (const r of grupRows) {
+    const dm = deviceMaster.matchText(`${r.key || ''} ${r.subLabel || ''}`);
+    r.releaseYear = dm.latestYear || '';
+    r.deviceLifecycle = dm.lifecycle || '';
+  }
+  for (const r of nonGrupRows) {
+    const dm = deviceMaster.matchText(`${r.subLabel || ''} ${r.key || ''}`);
+    r.releaseYear = dm.latestYear || '';
+    r.deviceLifecycle = dm.lifecycle || '';
+  }
 
   const actionableRows = [
     ...grupRows.filter((r) => r.saranBeli > 0).map((r) => ({ ...r, tipe: 'GRUP' })),

@@ -37,6 +37,14 @@ import {
   loadDatasheetMeta,
   readSalesDetailed,
 } from './sales-reader.mjs';
+import {
+  checkBranchCompleteness,
+  checkFileFreshness,
+  checkPeriodGuardStrict,
+  checkZeroStockFilter,
+  enforceGuards,
+  selectNewestCandidate,
+} from './input-guard.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
@@ -48,6 +56,7 @@ function parseArgs(argv) {
     dir: null,
     out: null,
     overwrite: false,
+    force: false,
     strategy: 'fast-pick', // 'fast-pick' (largest stock first) | 'cleanup' (smallest stock first)
   };
   for (let i = 2; i < argv.length; i++) {
@@ -56,6 +65,7 @@ function parseArgs(argv) {
     else if (a === '--dir' && argv[i + 1]) args.dir = path.resolve(expandHome(argv[++i]));
     else if (a === '--out' && argv[i + 1]) args.out = path.resolve(expandHome(argv[++i]));
     else if (a === '--overwrite') args.overwrite = true;
+    else if (a === '--force') args.force = true;
     else if (a === '--strategy' && argv[i + 1]) args.strategy = argv[++i];
   }
   return args;
@@ -100,23 +110,38 @@ async function detectSourceFiles(dir) {
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
-  const tsgdFile = entries.find((e) => /stok\s+ready\s+gudang\s+tsgd/i.test(e.name));
+  const duplicateWarnings = [];
+  const tsgdRes = selectNewestCandidate(
+    entries.filter((e) => /stok\s+ready\s+gudang\s+tsgd/i.test(e.name)),
+    'Stok Ready TSGD'
+  );
+  const tsgdFile = tsgdRes.chosen;
   if (!tsgdFile) {
     throw new Error(`Tidak ditemukan file "Stok Ready Gudang TSGD*.xlsx" di ${dir}`);
   }
+  if (tsgdRes.warning) duplicateWarnings.push(tsgdRes.warning);
 
   const poCandidates = entries.filter((e) => /po\s+khusus\s+grup/i.test(e.name));
   const poByBranch = {};
+  const poDupCount = {};
 
   for (const cand of poCandidates) {
-    if (Object.keys(poByBranch).length === BRANCHES.length) break;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(cand.path);
     const ws = wb.worksheets[0];
     if (!ws || ws.rowCount < 2) continue;
     const branchCode = str(cellVal(ws.getRow(2).getCell(1))).toUpperCase();
-    if (BRANCHES.includes(branchCode) && !poByBranch[branchCode]) {
+    if (!BRANCHES.includes(branchCode)) continue;
+    poDupCount[branchCode] = (poDupCount[branchCode] || 0) + 1;
+    if (!poByBranch[branchCode]) {
       poByBranch[branchCode] = cand;
+    }
+  }
+  for (const [br, cnt] of Object.entries(poDupCount)) {
+    if (cnt > 1) {
+      duplicateWarnings.push(
+        `Ditemukan ${cnt} file duplikat PO Khusus Grup cabang ${br} — otomatis pakai yang terbaru: ${poByBranch[br].name}`
+      );
     }
   }
 
@@ -124,7 +149,7 @@ async function detectSourceFiles(dir) {
     throw new Error(`Tidak ditemukan file "PO Khusus Grup*.xlsx" yang valid di ${dir}`);
   }
 
-  return { tsgdFile, poByBranch };
+  return { tsgdFile, poByBranch, duplicateWarnings };
 }
 
 async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, useNetSales = false } = {}) {
@@ -132,6 +157,8 @@ async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, 
   await wb.xlsx.readFile(filePath);
   const ws = wb.worksheets[0];
   const needs = new Map();
+  let totalRows = 0;
+  let zeroStockRows = 0;
 
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -140,6 +167,9 @@ async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, 
     const sisaStok = num(cellVal(row.getCell(6)));
     const qtyOrder = num(cellVal(row.getCell(7)));
     if (!grup || cabang !== expectedBranch) continue;
+
+    totalRows++;
+    if (sisaStok <= 0) zeroStockRows++;
 
     let effectiveNeed = qtyOrder;
     if (useNetSales && salesByBranchGrup) {
@@ -150,7 +180,7 @@ async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, 
     if (effectiveNeed <= 0) continue;
     needs.set(grup, (needs.get(grup) || 0) + effectiveNeed);
   }
-  return needs;
+  return { needs, totalRows, zeroStockRows };
 }
 
 async function readStokTsgd(filePath) {
@@ -614,7 +644,7 @@ async function main() {
         `Taruh file export Ketoko hari ini di folder tersebut lalu jalankan ulang perintah.`
     );
   }
-  const { tsgdFile, poByBranch } = await detectSourceFiles(inputDir);
+  const { tsgdFile, poByBranch, duplicateWarnings } = await detectSourceFiles(inputDir);
   const { salesFile } = await detectSalesAndReturFiles(inputDir);
   const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, 90) : null;
 
@@ -633,23 +663,54 @@ async function main() {
   console.log(
     `  Sales : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
   );
-  if (salesPeriod && !salesPeriod.ok) console.warn(`  ⚠️  ${salesPeriod.warning}`);
 
   const needsByBranch = {};
+  const branchStats = [];
   for (const b of BRANCHES) {
     if (poByBranch[b]) {
       console.log(`  ${b.padEnd(5)} : ${poByBranch[b].name}`);
-      needsByBranch[b] = await readPoGrup(poByBranch[b].path, b, { salesByBranchGrup, useNetSales });
+      const res = await readPoGrup(poByBranch[b].path, b, { salesByBranchGrup, useNetSales });
+      needsByBranch[b] = res.needs;
+      branchStats.push({ branch: b, fileName: poByBranch[b].name, totalRows: res.totalRows, zeroStockRows: res.zeroStockRows });
     } else {
-      console.log(`  ${b.padEnd(5)} : (tidak ditemukan, dilewati)`);
+      console.log(`  ${b.padEnd(5)} : (tidak ditemukan)`);
       needsByBranch[b] = new Map();
     }
   }
 
+  // === GUARDRAILS KEAMANAN DATA (FAIL-CLOSED) ===
+  const guardErrors = [];
+  const guardWarnings = [...(duplicateWarnings || [])];
+
+  const branchCheck = checkBranchCompleteness(poByBranch, BRANCHES, 'PO Khusus Grup');
+  if (!branchCheck.ok) guardErrors.push(branchCheck.message);
+
+  const zeroCheck = checkZeroStockFilter(branchStats, 'PO Khusus Grup');
+  if (!zeroCheck.ok) guardErrors.push(...zeroCheck.messages);
+
+  if (salesPeriod) {
+    const pCheck = checkPeriodGuardStrict(salesPeriod, 90, 'Laporan Jual Per Item');
+    if (!pCheck.ok) {
+      if (pCheck.blocking) guardErrors.push(pCheck.message);
+      else guardWarnings.push(pCheck.message);
+    }
+  }
+
+  for (const [lbl, fi] of [
+    ['Stok Ready TSGD', tsgdFile],
+    ['Laporan Jual', salesFile],
+    ...BRANCHES.map((b) => [`PO Khusus Grup ${b}`, poByBranch[b]]),
+  ]) {
+    const w = checkFileFreshness(fi, args.date, lbl, 1);
+    if (w) guardWarnings.push(w);
+  }
+
+  enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
+
   const tsgdItems = await readStokTsgd(tsgdFile.path);
   const rows = computeAllocations(tsgdItems, needsByBranch, args.strategy);
 
-  const rawOutPath = args.out || path.join(dayPaths.outputDir, `01_Transfer_${args.date}.xlsx`);
+  const rawOutPath = args.out || path.join(dayPaths.outputDirs.transfer, `01_Transfer_${args.date}.xlsx`);
   const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
 
   await writeOutputWorkbook(outPath, rows, {

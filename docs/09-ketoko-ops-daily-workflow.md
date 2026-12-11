@@ -1,6 +1,6 @@
 # Panduan Lengkap Operasional Harian (`Ketoko_Ops`) & Seluruh Perintah `ketoko`
 
-Panduan ringkas & lengkap seluruh perintah CLI **Ketoko Purchasing Intelligence** dengan pola **1 folder input harian bersama** di `~/Downloads/Ketoko_Ops/` (tanpa copas ulang, bisa dijalankan dari folder mana saja, dan **anti-nimpa** secara default).
+Panduan ringkas & lengkap operasional harian **Ketoko Purchasing Intelligence** dengan pola **1 folder input harian bersama**, **output terkelompok per tujuan**, **arsip otomatis `_history/`**, serta **Guardrail Keamanan Data (fail-closed)**.
 
 ---
 
@@ -9,72 +9,122 @@ Panduan ringkas & lengkap seluruh perintah CLI **Ketoko Purchasing Intelligence*
 ```text
 ~/Downloads/Ketoko_Ops/
 ├── _master/                                ← File jarang berubah (update bila ada SKU baru / rapikan Rak)
-│   └── Datasheet_Master.xlsx               ← Opsional; otomatis dibandingkan dengan data/master/Datasheet_Master.xlsx
+│   ├── Datasheet_Master.xlsx               ← Opsional; otomatis dibandingkan dengan data/master/Datasheet_Master.xlsx
+│   └── Device_Master.xlsx                  ← Master Brand/Model/Code/Tahun Rilis (editable, dibaca semua perintah `ketoko`)
+├── SOP_Harian_Ketoko_Ops.md                ← Panduan SOP harian & cara kerja anti-kerja 2x (versi teks)
+├── Panduan_Lengkap_Perintah_Ketoko_Ops.docx← Panduan lengkap siap buka di LibreOffice / Word
 └── <YYYY-MM-DD>/                           ← 1 Tanggal = 1 Folder Lengkap
     ├── input/                              ← Taruh SEMUA file download Ketoko / WA hari ini SEKALI SAJA di sini
-    └── output/                             ← Semua hasil kerja hari itu, rapi terpisah per prefix:
-        ├── 01_Transfer_<tgl>.xlsx          (ketoko transfer)
-        ├── 02_PO_<tgl>.xlsx                (ketoko po)
-        ├── 02B_RFQ_<Sup>_<tgl>.xlsx/.txt   (ketoko rfq)
-        ├── 03_Lost_Sales_<tgl>.xlsx        (ketoko lost-sales)
-        ├── 04_Supplier_<Sup>_<tgl>.xlsx    (ketoko supplier)
-        └── 05_Top_Sales_<tgl>.xlsx         (ketoko top-sales)
+    └── output/                             ← Dikelompokkan per tujuan; versi lama otomatis pindah ke _history/
+        ├── 01_transfer/                    ← 01_Transfer_<tgl>.xlsx              (ketoko transfer)
+        ├── 02_po_rfq/                      ← 02_PO_<tgl>.xlsx, 02B_RFQ_*.xlsx/.txt (ketoko po & rfq)
+        ├── 03_lost_sales/                  ← 03_Lost_Sales_<tgl>.xlsx, 03B_On_Proses_*.xlsx (ketoko lost-sales)
+        ├── 04_supplier/                    ← 04_Supplier_<Sup>_<tgl>.xlsx, 04B_Import_Ketoko_*.xlsx (ketoko supplier)
+        ├── 05_analisa/                     ← 05_Top_Sales_<tgl>.xlsx, 06_Audit_Katalog_<tgl>.xlsx (mingguan/bulanan)
+        └── _history/                       ← Arsip otomatis versi sebelumnya saat re-generate (tanpa --overwrite)
 ```
+
+> **Kenapa rapi?** Di setiap folder tujuan (`01_transfer/`, `02_po_rfq/`, dst.), file yang terlihat **selalu versi terbaru yang siap pakai**. Jika Anda re-generate di hari yang sama, file lama tidak hilang — otomatis dipindahkan ke `output/_history/` dengan akhiran `_v1`, `_v2`, dst.
 
 ---
 
 ## 2. Daftar File yang Dimasukkan ke `input/` (Menu & Nama Template Persis di Ketoko POS)
 
-> **Catatan:** File hasil export dari Ketoko POS **tidak perlu di-rename**. Input dulu **Pembelian** (barang datang) dan **Pesanan Pembelian / PO** (barang masih di jalan), baru export file ke `input/`.
+> **Catatan Wajib:** File hasil export dari Ketoko POS **tidak perlu di-rename**. Input dulu **Pembelian** (barang datang) dan **Pesanan Pembelian / PO** (barang masih di jalan) di Ketoko, baru export file ke `input/`.
 
 | No | Menu Laporan di Ketoko POS | Pilihan di Kotak `Pilih Laporan` (Nama Template Persis) | Filter Wajib di Ketoko | Dipakai Oleh | Status |
 | :---: | :--- | :--- | :--- | :--- | :---: |
-| 1 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus Grup (90 Hari -> SM 9 Hari)`** *(4 file)* | Periode **Rolling 90H**, Gudang **1 per 1** (`TSBJ`, `TSBS`, `TSSR`, `UTM`), centang `Tampil stok Nol` | `transfer`, `po` | **Wajib** |
+| 1 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus Grup (90 Hari -> SM 9 Hari)`** *(4 file)* | Periode **Rolling 90H**, Gudang **1 per 1** (`TSBJ`, `TSBS`, `TSSR`, `UTM`), **WAJIB centang `Tampil stok Nol`** | `transfer`, `po` | **Wajib** |
 | 2 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`Stok Ready Gudang TSGD (Flat Picking Transfer)`** *(1 file)* | Periode **1 hari (hari ini)**, Gudang **`TSGD`**, **jangan** centang `Tampil stok Nol` | `transfer`, `po`, `lost-sales` | **Wajib** |
 | 3 | **`Laporan Pesanan Pembelian`** (`/menulappesananpembelian`) | **`Outstanding PO Flat Excel (Pesanan Pembelian)`** *(1 file)* | Status PO belum diterima penuh (`Diterima: Belum / Sebagian`) | `po`, `lost-sales` | **Sangat Disarankan** |
 | 4 | **`Laporan Penjualan Per Item`** (`/menulapjualperitem`) | **`Laporan Jual Per Item Per Gudang`** *(scroll ke bawah — bukan yang biasa! Keluar sbg `Invoice*.xlsx`)* | Tanggal **Rolling 90H**, Gudang **`-- Semua Gudang --`**, lainnya default | `transfer`, `po`, `top-sales` | **Sangat Disarankan** *(Mode Net Sales)* |
 | 5 | **`Laporan Retur Penjualan per Item`** (`/menulapreturjualperitem`) | **`Laporan Retur Jual Per Item`** *(urutan paling atas! Keluar sbg `Invoice*.xlsx`)* | Tanggal **Rolling 90H**, Gudang **`-- Semua Gudang --`**, lainnya default | `po`, `top-sales` | **Sangat Disarankan** *(Pengurang Retur)* |
 | 6 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus NonGrup (90 Hari -> SM 9 Hari)`** *(maks 4 file)* | Periode **Rolling 90H**, Gudang 1 per 1 (`TSBJ`..`UTM`) | `po` | Opsional |
 | 7 | **`Daftar Item`** (`/listitem`) | Export Excel **`Datasheet-O-*.xlsx`** *(saat ada SKU baru / edit Rak)* | Taruh di `_master/` atau `input/` *(otomatis fallback `data/master/`)* | Semua perintah | Opsional |
-| 8 | Chat WhatsApp Cabang | File **`Lost_Sales.txt`** atau **`Lost_Sales.pdf`** | Taruh di `input/` | `lost-sales` | Opsional |
+| 8 | Chat WhatsApp Cabang | File **`Lost_Sales.txt`** atau **`Lost_Sales.pdf`** | Kumpulkan dalam 1 file harian di `input/` | `lost-sales` | Opsional |
 | 9 | Broadcast WA Supplier | File **`Supplier_<Nama>.txt`** *(mis. `Supplier_GMT.txt`)* | Taruh di `input/` | `supplier` | Opsional |
 | 10 | Balasan RFQ Supplier | File **`02B_RFQ_*.xlsx`** / **`Balasan_*.xlsx`** *(kolom `Qty Tersedia` sudah diisi)* | Taruh di `input/` | `rfq --sisa` | Opsional |
 
 ---
 
-## 3. Daftar Lengkap Seluruh Perintah `ketoko` (Jalan dari Folder Mana Saja, Tanpa `cd`)
+## 3. Urutan Alur Harian yang Benar (Anti Kerja 2×)
 
-### Aturan Umum (Berlaku di Semua Perintah)
+Kunci agar tidak bolak-balik generate ulang dokumen adalah memisahkan **Snapshot Pagi (Ketoko)** vs **Aliran Bertahap (WA Cabang & Supplier)**:
+
+| Urutan | Langkah | Perintah | Kenapa Harus di Urutan Ini? |
+| :---: | :--- | :--- | :--- |
+| **0** | **Rapikan Ketoko dulu** | *(Manual di Ketoko POS)* | Input **Pembelian** (barang datang) + **Pesanan Pembelian / PO** (yang sudah deal) agar stok TSGD & `Outstanding PO` akurat — cegah beli dobel dan bikin status Lost Sales tepat. |
+| **1** | **Buat folder & 1× Export Pagi** | `ketoko init` | Taruh seluruh export Ketoko pagi ke `input/` sekali saja agar semua perintah membaca snapshot yang sinkron. |
+| **2** | **Transfer Gudang** | `ketoko transfer` | Independen dari Lost Sales/Supplier; cetak Sheet `2_Picking_Gudang_Urut_Rak` dari `output/01_transfer/` untuk tim gudang. |
+| **3** | **Analisa Lost Sales** *(bila ada)* | `ketoko lost-sales --input <json>` | **Wajib sebelum `ketoko po`** supaya `ketoko po` otomatis membaca file `03_Lost_Sales_*.xlsx` terbaru (rolling 14 hari). |
+| **4** | **Rencana PO Induk** | `ketoko po --budget 10000000` | Buka `output/02_po_rfq/02_PO_<tgl>.xlsx` → tandai `Y` & atur `Qty Beli` di Sheet 1 → isi `Sup 1` di Sheet 3 → **Save (`Ctrl+S`)**. |
+| **5** | **RFQ & Estafet Supplier** | `ketoko rfq --wa` lalu `ketoko rfq --sisa --wa` | Kirim Excel/teks WA ke Supplier 1. Saat balasan masuk, taruh di `input/` dan jalankan `ketoko rfq --sisa` untuk sisa ke Supplier 2. |
+| **Kapan saja** | **Cek List Supplier** | `ketoko supplier --name <Sup>` | **Independen** (hanya bandingkan ke `Datasheet_Master`). Tidak memengaruhi `transfer`/`po` hari itu. |
+| **Mingguan / Bulanan** | **Analisa Strategis** | `ketoko top-sales` & `ketoko audit` | Tidak perlu dijalankan setiap hari; hasilnya masuk rapi ke `output/05_analisa/`. |
+
+---
+
+## 4. Cara Handle Data Bertahap (Supaya Tidak Bolak-Balik Update)
+
+1. **Barang datang / PO baru diinput di siang hari:**
+   - Terapkan **Cut-off 1× Pagi**. Jangan re-export & re-generate semua dokumen untuk 1–2 nota kecil.
+   - Jika ada penerimaan barang besar di siang hari dan memang perlu PO gelombang 2, cukup export ulang `Stok Ready TSGD` + `Outstanding PO` di sore hari (maksimal 2 batch/hari).
+2. **Lost Sales masuk bertahap tiap hari (pagi, siang, sore):**
+   - **Jangan re-generate `02_PO` setiap ada 1 chat Lost Sales masuk.**
+   - Kumpulkan/tambah (*append*) chat hari ini ke 1 file `Lost_Sales.txt`, lalu jalankan `ketoko lost-sales` 1× (sore hari atau besok pagi sebelum `ketoko po`).
+   - Karena `ketoko po` otomatis membaca **Rolling 14 Hari**, Lost Sales yang masuk sore ini pasti ikut masuk hitungan PO besok pagi tanpa hilang.
+3. **List Supplier masuk bertahap:**
+   - Proses per supplier kapan saja saat broadcast masuk (`ketoko supplier --name <Nama>`).
+   - Jika supplier yang sama kirim revisi di hari yang sama, tambahkan `--overwrite` agar tidak menumpuk arsip.
+4. **PO & Balasan Supplier bertahap (Supplier 1 cuma punya sebagian → lanjut Supplier 2):**
+   - Pertahankan `02_PO_<tgl>.xlsx` sebagai **1 dokumen induk** hari itu (tidak perlu generate ulang `ketoko po`).
+   - Taruh balasan Supplier 1 di `input/`, lalu jalankan **`ketoko rfq --sisa`** untuk mengirim sisa ke Supplier 2.
+   - Begitu barang dari Supplier 1 sudah **deal/fix**, segera input ke **Pesanan Pembelian (PO)** di Ketoko → besok pagi saat export `Outstanding PO`, item tersebut otomatis tidak disarankan beli lagi.
+
+---
+
+## 5. Pengaman Otomatis (*Guardrails Keamanan Data*)
+
+Seluruh perintah utama (`ketoko po`, `ketoko transfer`, `ketoko top-sales`) dilengkapi **Guardrail Fail-Closed** untuk mencegah salah export Ketoko yang merusak hitungan:
+
+| Pengaman | Yang Dicek | Tindakan Sistem |
+| :--- | :--- | :--- |
+| **Kelengkapan 4 Cabang** | Memastikan `TSBJ`, `TSBS`, `TSSR`, `UTM` lengkap di `PO Khusus Grup` | **DIBLOKIR (berhenti)** bila ada cabang hilang *(bisa override dengan `--force`)* |
+| **Deteksi Lupa `Tampil stok Nol`** | Memeriksa apakah ada baris stok 0 di `PO Khusus Grup` | **DIBLOKIR (berhenti)** bila 0 baris stok nol *(indikasi lupa centang filter di Ketoko)* |
+| **Period Guard (`Invoice*.xlsx`)** | Membaca rentang tanggal di `Laporan Jual` & `Retur` (target ~90 hari) | **DIBLOKIR** bila meleset >15 hari; **Peringatan** bila meleset 8–15 hari |
+| **Sanity Check Mutasi vs Sales** | Membandingkan total keluar `PO Khusus Grup` vs `Laporan Jual 90H` pada grup yang sama | **Peringatan keras** bila rasio jomplang ekstrem (<55% atau >300%) |
+| **Duplikat File di `input/`** | Jika ada 2 file template sama (mis. export pagi & sore) | **Otomatis pilih yang paling baru (`mtime`)** + tampilkan peringatan |
+| **Freshness Check** | Memeriksa apakah file di `input/` lebih tua >1 hari dari tanggal proses | **Peringatan** agar tidak sengaja memakai file lama |
+
+> Jika dalam kondisi khusus Anda memang **sengaja** ingin memproses data parsial (mis. cuma 3 cabang atau periode 30 hari), tambahkan flag **`--force`**.
+
+---
+
+## 6. Daftar Lengkap Perintah `ketoko` (Jalan dari Folder Mana Saja, Tanpa `cd`)
+
+### Opsi Umum (Berlaku di Semua Perintah)
 - **Default tanggal hari ini:** tidak perlu ketik tanggal/path. Untuk tanggal lain, tambah **`--date YYYY-MM-DD`**.
-- **Anti-nimpa (*Safe by Default*):** jika dijalankan ulang di tanggal yang sama, otomatis membuat `_v2.xlsx`, `_v3.xlsx`, dst. Tambah **`--overwrite`** hanya jika memang sengaja ingin menimpa.
+- **Anti-nimpa (*Safe by Default*):** re-generate di hari yang sama otomatis memindahkan versi lama ke `output/_history/` dan menjaga nama file terbaru tetap bersih. Tambah **`--overwrite`** jika ingin menimpa langsung tanpa arsip.
+- **Override guardrail:** tambah **`--force`** bila memang sengaja melanggar guardrail (mis. cabang parsial / periode custom).
 - **Bantuan cepat di terminal:** ketik **`ketoko help`**.
 
-### Ringkasan 7 Perintah Utama
+### Ringkasan Perintah Utama
 
-| Perintah | Fungsi & Fitur Utama | Contoh Pemakaian & Opsi Populer |
+| Perintah | Output Subfolder | Contoh Pemakaian & Opsi Populer |
 | :--- | :--- | :--- |
-| **`ketoko init`** | Membuat folder `input/`, `output/`, dan `_master/` untuk hari ini (atau tanggal tertentu). | `ketoko init`<br>`ketoko init 2026-12-12` |
-| **`ketoko transfer`** | Picking Transfer TSGD → 4 cabang (`01_Transfer_<tgl>.xlsx`). Otomatis pakai **Mode Net Sales** per cabang bila `Invoice*.xlsx` ada. | `ketoko transfer`<br>`ketoko transfer --strategy cleanup` *(habiskan stok kecil dulu; default `fast-pick`)* |
-| **`ketoko po`** | Rencana PO (`02_PO_<tgl>.xlsx`): **Mode Net Sales (`Jual − Retur`)**, **Period Guard** (cek rentang ~90H), **Rolling 14-Hari Lost Sales**, kolom *sticky*, `Qty Beli` override + `Cover (Hari)`, slot Sheet 3 penuh 100% item. | `ketoko po`<br>`ketoko po --budget 10000000`<br>`ketoko po --sm 14 --batas-laris 15`<br>`ketoko po --lost-sales-days 7` |
-| **`ketoko rfq`** | Export file RFQ bersih siap kirim supplier (`02B_RFQ_*.xlsx`, bebas data rahasia, urut **Kategori → Nama A–Z**, otomatis tambah **`+ IC`** untuk PCB/Board/Flex Charger). Otomatis pecah per `Sup 1` di Sheet 3. | `ketoko rfq` *(auto-pecah per Sup 1)*<br>`ketoko rfq --supplier GMT` *(gabung 100% Y ke 1 file)*<br>`ketoko rfq --wa` *(+ teks WA ramah AI `- item` + `cek`, pecah 30 baris)*<br>`ketoko rfq --wa --wa-batch 0` *(1 blok utuh)*<br>`ketoko rfq --wa-qty` *(tampilkan qty `x4`)*<br>`ketoko rfq --sisa` *(potong balasan supplier di `input/` + Deal Sheet 3)* |
-| **`ketoko lost-sales`** | Analisa Lost Sales 7 sheet (`03_Lost_Sales_<tgl>.xlsx`), otomatis cek silang ke `Datasheet`, `Stok Ready TSGD`, dan `Outstanding PO`. | `ketoko lost-sales --input lost_sales.json` |
-| **`ketoko supplier`** | Bandingkan broadcast WA supplier vs `Datasheet_Master` (`04_Supplier_<Nama>_<tgl>.xlsx`, 2 sheet × 3 kolom, otomatis abaikan `Lost_Sales.txt`). | `ketoko supplier --name GMT`<br>`ketoko supplier --name GMT --input file.txt` |
-| **`ketoko top-sales`** | Analisa penjualan terbanyak per kategori (`05_Top_Sales_<tgl>.xlsx`): `1_Ringkasan_Kategori`, `2_Top_Per_Kategori`, `3_Top_Detail_SKU`, + **5 tab Top Kategori terbesar**. | `ketoko top-sales`<br>`ketoko top-sales --top-tabs 5` |
+| **`ketoko init`** | Membuat `input/` + 5 subfolder `output/` | `ketoko init`<br>`ketoko init 2026-12-12` |
+| **`ketoko transfer`** | `output/01_transfer/` | `ketoko transfer`<br>`ketoko transfer --strategy cleanup` |
+| **`ketoko po`** | `output/02_po_rfq/` | `ketoko po --budget 10000000`<br>`ketoko po --sm 14 --batas-laris 15` |
+| **`ketoko rfq`** | `output/02_po_rfq/` | `ketoko rfq --wa`<br>`ketoko rfq --sisa --wa` |
+| **`ketoko lost-sales`** | `output/03_lost_sales/` | `ketoko lost-sales --input lost_sales.json` |
+| **`ketoko supplier`** | `output/04_supplier/` | `ketoko supplier --name GMT`<br>`ketoko supplier --name GMT --export` |
+| **`ketoko top-sales`** | `output/05_analisa/` | `ketoko top-sales`<br>`ketoko top-sales --top-tabs 5` |
+| **`ketoko audit`** | `output/05_analisa/` | `ketoko audit`<br>`ketoko audit --cutoff-year 2019` |
+| **`ketoko devices`** | `_master/Device_Master.xlsx` | `ketoko devices`<br>`ketoko devices --overwrite` |
 
 ---
 
-## 4. Alur Kerja Harian Singkat (5 Menit)
-
-1. `ketoko init` → taruh file export Ketoko hari ini 1× saja di `~/Downloads/Ketoko_Ops/<hari-ini>/input/`.
-2. `ketoko transfer` → cetak Sheet `2_Picking_Gudang_Urut_Rak` untuk tim gudang.
-3. *(Bila ada chat WA Lost Sales)* proses ke `03_Lost_Sales_<tgl>.xlsx` (otomatis terbaca rolling 14 hari oleh `ketoko po`).
-4. `ketoko po --budget 10000000` → buka `02_PO_<tgl>.xlsx` → pilih `Y` & pangkas `Qty Beli` di Sheet 1 → isi `Sup 1` di Sheet 3 → **Save (`Ctrl+S`)**.
-5. `ketoko rfq --wa` → kirim Excel/teks WA ke supplier → saat balasan masuk, taruh di `input/` → jalankan `ketoko rfq --sisa` untuk estafet ke supplier berikutnya.
-6. `ketoko top-sales` *(kapan saja untuk evaluasi produk terlaris per kategori)*.
-
----
-
-## 5. Pemeliharaan & Pemasangan di PC Baru
+## 7. Pemeliharaan & Pemasangan di PC Baru
 - **Hemat storage tiap akhir bulan:** cukup ZIP atau hapus subfolder `input/` bulan lalu; folder `output/` tetap ringan sebagai arsip.
 - **Pasang perintah global `ketoko` di PC Linux/macOS baru:**
   ```bash
