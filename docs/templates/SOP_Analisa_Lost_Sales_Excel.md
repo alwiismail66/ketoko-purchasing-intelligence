@@ -24,8 +24,10 @@ Dokumen ini adalah standar format laporan **Analisa Lost Sales** untuk proyek **
   ```
   - **Tanpa rename manual:** Script otomatis mendeteksi file di dalam folder `~/Downloads/Ketoko_Ops/<tanggal>/input/` berdasarkan kata kunci nama file (`Datasheet`, `Stok`/`TSGD`, `Outstanding`/`PO`).
   - **Fallback cerdas Datasheet:** Script otomatis memilih versi terbaru dari `<tanggal>/input/`, `~/Downloads/Ketoko_Ops/_master/`, `~/Downloads/Datasheet*.xlsx`, dan `data/master/Datasheet_Master.xlsx`.
-- **Output Excel Hasil Generate:**
-  - Otomatis disimpan di **`~/Downloads/Ketoko_Ops/<tanggal>/output/03_Lost_Sales_<periode>.xlsx`** dan **tidak pernah menimpa** file yang sudah ada (otomatis menambah `_v2`, `_v3` kecuali `--overwrite`).
+- **Output Excel Hasil Generate (2 File Otomatis per Periode):**
+  1. **`~/Downloads/Ketoko_Ops/<tanggal>/output/03_Lost_Sales_<periode>.xlsx`** — File kerja internal purchasing (7 sheet: `Ringkasan` dengan audit file sumber & status pemenuhan, `Rekomendasi_Order`, `Item_Baru_B`, dan 4 sheet cabang; otomatis terbaca oleh `ketoko po`).
+  2. **`~/Downloads/Ketoko_Ops/<tanggal>/output/03B_On_Proses_Lost_Sales_<periode>.xlsx`** — File bersih khusus kirim ke tim PIC (6 sheet, semua urut **A–Z berdasarkan nama**: `Sedang_Diproses` berisi `Kode Item`, `Nama Request`, `Nama Grup`, `Frekuensi`, dan status ringkas **`Siap Transfer`** / **`On Proses Order`**; ditambah `Gabungan_Semua` & 4 sheet cabang).
+  - Keduanya **tidak pernah menimpa** file yang sudah ada (otomatis menambah `_v2`, `_v3` kecuali `--overwrite`).
 
 ---
 

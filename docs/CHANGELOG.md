@@ -2,6 +2,16 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.6] — 2026-12-10 (Analisa Lost Sales WA → Excel 7 Sheet, Snapshot per Tanggal & Cek Anti Order Dobel)
+
+- **Script Generator Portabel (`scripts/generate_lost_sales_excel.py`):**
+  - Script Python 3 *stdlib-only* (tanpa dependency eksternal, lintas OS Linux/Windows/macOS) untuk menghasilkan Excel **7 sheet ramping** (`Ringkasan`, `Rekomendasi_Order`, `Item_Baru_B`, dan 4 sheet cabang `Kopo_Sayati`, `Soreang`, `Banjaran`, `Bojongsoang`) dengan bahasa kolom non-teknis (`Kosong`, `Baru`, `STOP ORDER`) dan tanpa kolom/sheet redundan.
+  - Mendukung mode **`--snapshot-dir data/snapshots/<tanggal>`** dengan deteksi file otomatis tanpa rename manual (`Datasheet`, `Stok`/`TSGD`, `Outstanding`/`PO`) serta **fallback cerdas Datasheet** ke snapshot sebelumnya atau `data/master/Datasheet_Master.xlsx`.
+  - Mendukung cek silang opsional ke **`Stok_Ready_TSGD`** dan **`Outstanding_PO`** untuk membedakan rekomendasi **`Order`**, **`Transfer Gudang`**, **`Tunggu PO`**, **`Order (Item Baru)`**, dan **`Cek Dulu`** (`STOP ORDER`).
+  - Output otomatis tersimpan di `~/Downloads/Analisa_Lost_Sales_<periode>.xlsx` dan anti-timpa (`_v2`, `_v3` otomatis bila tanggal sama sudah ada).
+- **Dokumentasi & Mitigasi Risiko:**
+  - Menambahkan **`docs/templates/SOP_Analisa_Lost_Sales_Excel.md`** (format 7 sheet, aturan anti-duplikat update kumulatif WA, struktur folder `data/snapshots/<tanggal>/`, panduan pakai, serta daftar **7 kelemahan saat ini & solusi mitigasinya**) dan memperbarui **`README.md`**.
+
 ## [0.5.5] — 2026-12-10 (Transfer Picking TSGD: Upgrade Opsi A Excel/Calc & Generator 1-Klik Opsi B)
 
 - **Upgrade Template Opsi A (`docs/templates/Transfer_Picking_Workbook.xlsx` via `src/build-transfer-template.mjs`):**

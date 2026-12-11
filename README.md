@@ -63,6 +63,19 @@ Tersedia 2 mode kerja (panduan lengkap beserta kelemahan & solusinya ada di [`do
   ```
   Output otomatis tersimpan di `~/Downloads/Picking_Transfer_Output/Picking_Transfer_TSGD_YYYY-MM-DD.xlsx` (folder dibuat otomatis; 17 kolom ringkas, 0 baris kosong, 3 sheet).
 
+## Cara Pakai Cepat: Analisa Lost Sales (PDF/SS WA → Excel 7 Sheet)
+
+Panduan lengkap, struktur folder snapshot per tanggal, serta daftar kelemahan & solusinya tersedia di [`docs/templates/SOP_Analisa_Lost_Sales_Excel.md`](./docs/templates/SOP_Analisa_Lost_Sales_Excel.md):
+
+1. Buat folder tanggal di `~/Downloads/Lost_Sales/YYYY-MM-DD/` lalu taruh PDF/screenshot WA Lost Sales hari itu (+ opsional `Stok_Ready_TSGD*.xlsx`, `Outstanding_PO*.xlsx` untuk cegah order dobel, dan `Datasheet-O-*.xlsx` jika ada update master).
+2. Minta AI memproses folder snapshot tersebut sesuai SOP, atau jalankan generator lintas OS secara langsung bila sudah ada `lost_sales.json`:
+   ```bash
+   python3 scripts/generate_lost_sales_excel.py \
+     --input lost_sales.json \
+     --snapshot-dir ~/Downloads/Lost_Sales/2026-12-10
+   ```
+   Output otomatis tersimpan di dalam folder snapshot yang sama (`~/Downloads/Lost_Sales/<tanggal>/Analisa_Lost_Sales_<tanggal>.xlsx`, 7 sheet ramping, anti-timpa).
+
 ## Struktur Dokumen
 
 - [`AGENTS.md`](./AGENTS.md) — Aturan wajib lintas AI agent (**Antigravity**, **Codex**, dll.): protokol *strict read-only* & larangan *full scan* ulang kecuali ada update/anomali UI.

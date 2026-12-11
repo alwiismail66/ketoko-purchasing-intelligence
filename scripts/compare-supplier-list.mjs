@@ -147,41 +147,48 @@ function normalizeCategoryLabel(label) {
   return u;
 }
 
-function parseSupplierText(rawText) {
-  const lines = rawText.split(/\r?\n/);
-  let currentCategory = "UMUM";
+function parseSupplierFiles(fileEntries) {
+  // fileEntries: [{ label, content }] ordered oldest -> newest
   const items = [];
-  const seenNormalized = new Set();
+  const seenMap = new Map(); // dedupeKey -> item index
   let duplicateCount = 0;
 
-  for (const rawLine of lines) {
-    const clean = stripWaFormatting(rawLine);
-    if (!clean) continue;
+  for (const entry of fileEntries) {
+    const lines = entry.content.split(/\r?\n/);
+    let currentCategory = "UMUM";
 
-    if (IGNORE_LINES_REGEX.some((re) => re.test(clean))) continue;
-    if (BRAND_SUBHEADERS.has(clean.toUpperCase())) continue;
+    for (const rawLine of lines) {
+      const clean = stripWaFormatting(rawLine);
+      if (!clean) continue;
 
-    if (isLikelyCategoryHeader(rawLine, clean)) {
-      currentCategory = normalizeCategoryLabel(clean);
-      continue;
+      if (IGNORE_LINES_REGEX.some((re) => re.test(clean))) continue;
+      if (BRAND_SUBHEADERS.has(clean.toUpperCase())) continue;
+
+      if (isLikelyCategoryHeader(rawLine, clean)) {
+        currentCategory = normalizeCategoryLabel(clean);
+        continue;
+      }
+
+      const itemText = clean.replace(/^[-•]\s*/, "").replace(/\s+/g, " ").trim();
+      if (!itemText || itemText.length < 4) continue;
+
+      const dedupeKey = itemText.toLowerCase().replace(/\s+/g, " ");
+      if (seenMap.has(dedupeKey)) {
+        duplicateCount++;
+        const existing = items[seenMap.get(dedupeKey)];
+        if (!existing.sources.includes(entry.label)) {
+          existing.sources.push(entry.label);
+        }
+        continue;
+      }
+
+      seenMap.set(dedupeKey, items.length);
+      items.push({
+        category: currentCategory,
+        rawItem: itemText,
+        sources: [entry.label],
+      });
     }
-
-    // Clean leading bullet "- "
-    const itemText = clean.replace(/^[-•]\s*/, "").replace(/\s+/g, " ").trim();
-    if (!itemText || itemText.length < 4) continue;
-
-    // Deduplicate exact same supplier item text
-    const dedupeKey = itemText.toLowerCase().replace(/\s+/g, " ");
-    if (seenNormalized.has(dedupeKey)) {
-      duplicateCount++;
-      continue;
-    }
-    seenNormalized.add(dedupeKey);
-
-    items.push({
-      category: currentCategory,
-      rawItem: itemText,
-    });
   }
 
   return { items, duplicateCount };
@@ -1000,11 +1007,16 @@ function findBestMatch(supRec, dbIndexByPart) {
   // If model matches strongly (or battery code matches), flag as Perlu Cek
   if (best.strongModelMatch && best.score >= 45) {
     const suffix = best.dbRec.isStopOrder ? " [STOP ORDER]" : "";
+    let reason = "lainnya";
+    if (best.dbRec.isStopOrder) reason = "stopOrder";
+    else if (!best.exactQuality) reason = "bedaKualitas";
+    else if (!best.exactColor) reason = "bedaWarna";
     return {
       status: "PERLU_CEK",
       display: `Perlu Cek: ${best.dbRec.name}${suffix}`,
       matchedDb: best.dbRec,
       score: best.score,
+      reason,
     };
   }
 
@@ -1075,8 +1087,161 @@ function suggestDatabaseName(rawItem, partType) {
   return s;
 }
 
+function suggestKetokoJenis(partType, rawItem) {
+  const u = rawItem.toUpperCase();
+  switch (partType) {
+    case "lcd":
+    case "lcd_frame":
+      return "LCD TOUCHSCREEN";
+    case "batt":
+      return "BATTERY";
+    case "ui_board":
+    case "flex_cc":
+      return "BOARD & FLX CHARGER";
+    case "flex_finger":
+    case "flex_onoff":
+    case "flex_other":
+      return "FLEXIBLE";
+    case "simtray":
+      return "SIMTRAY";
+    case "back_cover":
+      return "BACKDOOR";
+    case "keypad":
+      return "TOMBOL LUAR";
+    case "middle_frame":
+      return "FRAME & BEZZEL";
+    case "casing":
+      return "HOUSING";
+    case "camera_lens":
+      return "KACA KAMERA";
+    case "camera":
+      return /\bSMALL\b/.test(u) ? "KAMERA DEPAN (SMALL)" : "KAMERA BELAKANG (BIG)";
+    case "buzzer":
+      return "BUZZER";
+    case "tool":
+      return "TOOL";
+    default:
+      return "SPAREPART";
+  }
+}
+
+function brandSetToKetokoMerek(brands) {
+  const map = {
+    samsung: "SAMSUNG",
+    oppo: "OPPO",
+    vivo: "VIVO",
+    xiaomi: "XIAOMI",
+    iphone: "APPLE",
+    infinix: "INFINIX",
+    tecno: "TECNO",
+    itel: "ITEL",
+    huawei: "HUAWEI",
+    nokia: "NOKIA",
+    asus: "ASUS",
+    sony: "SONY",
+    zte: "ZTE",
+  };
+  for (const b of brands) {
+    if (map[b]) return map[b];
+  }
+  return "";
+}
+
+function suggestKetokoMerek(supRec, rawItem) {
+  const u = rawItem.toUpperCase();
+  if (supRec.partType === "lcd" || supRec.partType === "lcd_frame") {
+    const qMap = {
+      aax: "AAX",
+      jh: "JH",
+      jk_oled: "JK",
+      jk_inc: "JK",
+      jk: "JK",
+      shinestar: "SHINESTAR",
+      tictoc: "TICTOC",
+      og_super: "OGS",
+      og_plus: "OG PLUS",
+      og_oled: "OG OLED",
+      gx: "GX",
+      oled: "OLED",
+    };
+    if (supRec.quality && qMap[supRec.quality]) return qMap[supRec.quality];
+    return brandSetToKetokoMerek(supRec.brands);
+  }
+  if (supRec.partType === "batt") {
+    if (supRec.quality === "ori_100a") return "ORI 100A";
+    if (supRec.quality === "mac") return "MAC+";
+    if (supRec.quality === "bt_acc") return "BT-ACC";
+    return brandSetToKetokoMerek(supRec.brands);
+  }
+  if (supRec.partType === "tool") {
+    if (/\bZHANLIDA\b/.test(u)) return "ZHANLIDA";
+    if (/\bKAISI\b/.test(u)) return "KAISI";
+    if (/\bRELIFE\b/.test(u)) return "RELIFE";
+    return "";
+  }
+  return brandSetToKetokoMerek(supRec.brands);
+}
+
+function suggestKetokoGrupRak(suggestedName, supRec) {
+  let r = suggestedName.toUpperCase().trim();
+
+  if (supRec.partType === "lcd" || supRec.partType === "lcd_frame") {
+    // Pisahkan tier harga: OLED / SOFT OLED / ORG tetap di Rak;
+    // merek tier standar (OGS, TICTOC, SHINESTAR, AAX, JH, JK INC, OG PLUS, FHD, INC) dilepas agar menyatu
+    const isOled = /\bOLED\b/.test(r);
+    const isOrg = /\bORG\b/.test(r) && !/\bOLED\b/.test(r);
+    const isIphoneMoveIc = /\bIPHONE\b/.test(r) && /\bMOVE\s+IC\b/.test(r) && !isOled;
+
+    r = r
+      .replace(/\(JK\)|\(JH\)|\(GX\)/g, " ")
+      .replace(/\b(OGS|OG\s+SUPER|OG\s+PLUS|OGP|TICTOC|SHINESTAR|S\.STAR|AAX|JH|JK|GX|FHD|INC|INCELL|SOFT|OLED\s+OG|OG\s+OLED|OLED|ORG|ORI|ORIGINAL|MOVE\s+IC|UNIV|UNIVERSAL)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (isOled) r = `${r} OLED`;
+    else if (isOrg) r = `${r} ORG`;
+    else if (isIphoneMoveIc) r = `${r} MOVE IC`;
+    return r.replace(/\s+/g, " ").trim();
+  }
+
+  if (supRec.partType === "batt") {
+    // Baterai disatukan per model + kode baterai tanpa merek kualitas
+    return r
+      .replace(/(?:ORI\s+100A|ORI\s+100%|100A|100%|MAC\+|ORI\s+MAC|MACPLUS|BT-?ACC|\bORIGINAL\b|\bORG\b|\bORI\b)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Untuk part bervarian warna (Backdoor, Simtray, Tombol Luar, Flex FP, Housing, Middle)
+  // warna tetap dipertahankan di Rak; cukup buang merek supplier seperti (MAC+), ORG, NEW, +IC
+  return r
+    .replace(/\(MAC\+\)|\(ORG\s*1:1\)/g, " ")
+    .replace(/(?:MAC\+|ORI\s+MAC|MACPLUS|\bOGS\b|\bOG\s+SUPER\b|\bORG\b|\bORI\b|\bORIGINAL\b|\bNEW\b)/g, " ")
+    .replace(/\+IC\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractCompatibleKeterangan(rawItem) {
+  let s = rawItem.toUpperCase().trim();
+  // Strip leading part prefix
+  s = s
+    .replace(/^(LCD\+TS\+FRAME|LCD\+TS|KEYPAD\s+ON\/OFF\+VOL|KEYPAD\s+VOL|UI\s+BOARD\+C\/C\+MIC\+HF|UI\s+BOARD\+MIC\+HF|UI\s+C\/C\+CON\s+SIM|UI\s+C\/C|FLEX\s+HOME\s+FINGERPRINT\+ON\/OFF|FLEX\s+HOME\s+FINGER\s*\+ON\/OFF|FLEX\s+HOME\s+FINGER|FLEX\s+ON\/OFF\+VOL|FLEX\s+ON\/OFF|FLEX\s+VOL|FLEX\s+C\/C|FLEX\s+BOARD\/CONNECT|FLEX\s+ANT\s+WIFI|FLEX\s+VIBRA|FLEX\+NFC|FLEX\+SPEAKER\+SENSOR|B\s+COVER|CASING\/HOUSING|BEZZEL\/FRAME\s+LCD\/DUDUKAN\s+LCD|MIDDLE\s+FRAME\/TULANG\s+TENGAH|MIDDLE|SIMTRAY|BATT|CAMERA\s+LENS|CAMERA|BUZZER\s+SET|LEM\s+TOUCH)\s+/i, "")
+    // Strip trailing quality & color suffixes
+    .replace(/\((JK|JH|GX|MAC\+|ORG\s*1:1)\)/g, " ")
+    .replace(/(?:ORI\s+SIZE\s+OG\s+OLED|OG\s+SUPER|OG\s+PLUS|OG\s+OLED|SOFT\s+OLED|ORI\s+100A|ORI\s+100%|100%|MAC\+)/g, " ")
+    .replace(/\b(OLED|TICTOC|S\.STAR|SHINESTAR|AAX|FHD|INCELL|MOVE\s+IC|ORG|ORI|NEW|UNIV|BLACK|WHITE|GOLD|GOLDEN|SILVER|BLUE|DARK\s+BLUE|LIGHT\s+BLUE|GREEN|MINT|PURPLE|RED|GRAY|GREY|GRAPHITE|PINK|ROSE\s+GOLD|BURGUNDY|ORANGE|YELLOW|CLEAR)\b/g, " ")
+    .replace(/\bBL\b(?!-|\d)/g, " ")
+    .replace(/``/g, '"')
+    .replace(/\+IC\b/g, " ")
+    .replace(/\s*\/\s*/g, " / ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s;
+}
+
 // ---------------------------------------------------------------------------
-// 6. Excel Workbook Writer (2 Sheets, 3 Columns Each, Clean Styling)
+// 6. Excel Workbook Writer (3 Sheets: Barang Baru [Pilih Y], Full List, Siap_Import_Ketoko)
 // ---------------------------------------------------------------------------
 async function writeOutputWorkbook({
   outputPath,
@@ -1101,6 +1266,18 @@ async function writeOutputWorkbook({
     right: { style: "thin", color: { argb: "FFE5E7EB" } },
   };
 
+  const fillPick = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFFFFBEB" }, // soft yellow input cell
+  };
+  const fillLostSales = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFFFEDD5" }, // soft orange highlight
+  };
+  const fontLostSales = { size: 10.5, bold: true, color: { argb: "FF9A3412" } };
+
   const fillBaru = {
     type: "pattern",
     pattern: "solid",
@@ -1115,14 +1292,20 @@ async function writeOutputWorkbook({
   };
   const fontCek = { size: 10.5, color: { argb: "FF92400E" } };
 
-  // --- Sheet 1: Barang Baru (Bersih) ---
+  // --- Sheet 1: Barang Baru (Bersih + Pilih Y + Saran Nama/Grup/Kompatibel) ---
   const wsBaru = wb.addWorksheet("Barang Baru", {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   wsBaru.columns = [
-    { header: "Kategori", key: "category", width: 24 },
-    { header: "Item Supplier", key: "rawItem", width: 58 },
-    { header: "Saran Nama Database", key: "suggestedName", width: 58 },
+    { header: "Pilih (Y)", key: "pilih", width: 11 },
+    { header: "Kategori", key: "category", width: 26 },
+    { header: "Item Supplier", key: "rawItem", width: 52 },
+    { header: "Saran NamaItem", key: "suggestedName", width: 52 },
+    { header: "Saran Grup (Rak)", key: "suggestedRak", width: 46 },
+    { header: "Kompatibel (Keterangan)", key: "keterangan", width: 42 },
+    { header: "_Jenis", key: "jenis", width: 18, hidden: true },
+    { header: "_Merek", key: "merek", width: 14, hidden: true },
+    { header: "_PickIdx", key: "pickIdx", width: 10, hidden: true },
   ];
 
   wsBaru.getRow(1).eachCell((cell) => {
@@ -1131,34 +1314,56 @@ async function writeOutputWorkbook({
     cell.alignment = { vertical: "middle", horizontal: "left" };
     cell.border = borderThin;
   });
+  wsBaru.getRow(1).getCell(1).alignment = { vertical: "middle", horizontal: "center" };
   wsBaru.getRow(1).height = 24;
 
-  const onlyBaru = results.filter((r) => r.match.status === "BARU");
-  for (const r of onlyBaru) {
+  // Sort Barang Baru: Lost Sales matches first, then original order
+  const onlyBaru = results
+    .filter((r) => r.match.status === "BARU")
+    .sort((a, b) => (b.isLostSales ? 1 : 0) - (a.isLostSales ? 1 : 0));
+
+  for (let i = 0; i < onlyBaru.length; i++) {
+    const r = onlyBaru[i];
+    const rowNum = i + 2;
+    const catLabel = r.isLostSales ? `[LOST SALES] ${r.category}` : r.category;
     const row = wsBaru.addRow({
-      category: r.category,
+      pilih: "",
+      category: catLabel,
       rawItem: r.rawItem,
       suggestedName: r.suggestedName,
+      suggestedRak: r.suggestedRak,
+      keterangan: r.keterangan,
+      jenis: r.ketokoJenis,
+      merek: r.ketokoMerek,
+      pickIdx: { formula: `IF(UPPER(TRIM(A${rowNum}))="Y",COUNTIF($A$2:A${rowNum},"Y"),"")` },
     });
-    row.eachCell((cell) => {
+    row.eachCell((cell, colNumber) => {
       cell.font = bodyFont;
       cell.border = borderThin;
       cell.alignment = { vertical: "middle", wrapText: false };
+      if (colNumber === 1) {
+        cell.fill = fillPick;
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        cell.font = { size: 11, bold: true, color: { argb: "FF1E3A5F" } };
+      } else if (colNumber === 2 && r.isLostSales) {
+        cell.fill = fillLostSales;
+        cell.font = fontLostSales;
+      }
     });
     row.height = 20;
   }
   wsBaru.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: Math.max(1, onlyBaru.length + 1), column: 3 },
+    to: { row: Math.max(1, onlyBaru.length + 1), column: 6 },
   };
 
-  // --- Sheet 2: Full List <Supplier> ---
+  // --- Sheet 2: Full List <Supplier> (Tetap 3 Kolom Bersih) ---
   const fullSheetName = `Full List ${supplierName}`.slice(0, 31);
   const wsFull = wb.addWorksheet(fullSheetName, {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   wsFull.columns = [
-    { header: "Kategori", key: "category", width: 24 },
+    { header: "Kategori", key: "category", width: 26 },
     { header: "Item Supplier", key: "rawItem", width: 58 },
     { header: "Database Kita", key: "dbStatus", width: 58 },
   ];
@@ -1172,8 +1377,9 @@ async function writeOutputWorkbook({
   wsFull.getRow(1).height = 24;
 
   for (const r of results) {
+    const catLabel = r.isLostSales ? `[LOST SALES] ${r.category}` : r.category;
     const row = wsFull.addRow({
-      category: r.category,
+      category: catLabel,
       rawItem: r.rawItem,
       dbStatus: r.match.display,
     });
@@ -1181,6 +1387,10 @@ async function writeOutputWorkbook({
       cell.font = bodyFont;
       cell.border = borderThin;
       cell.alignment = { vertical: "middle", wrapText: false };
+      if (colNumber === 1 && r.isLostSales) {
+        cell.fill = fillLostSales;
+        cell.font = fontLostSales;
+      }
       if (colNumber === 3) {
         if (r.match.status === "BARU") {
           cell.fill = fillBaru;
@@ -1198,8 +1408,188 @@ async function writeOutputWorkbook({
     to: { row: Math.max(1, results.length + 1), column: 3 },
   };
 
+  // --- Sheet 3: Siap_Import_Ketoko (14 Kolom Persis Datasheet Ketoko, Auto-Pull baris "Y") ---
+  const wsImport = wb.addWorksheet("Siap_Import_Ketoko", {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  wsImport.columns = [
+    { header: "KodeItem", key: "KodeItem", width: 14 },
+    { header: "Barcode", key: "Barcode", width: 14 },
+    { header: "SKU", key: "SKU", width: 14 },
+    { header: "NamaItem", key: "NamaItem", width: 52 },
+    { header: "Jenis", key: "Jenis", width: 22 },
+    { header: "Merek", key: "Merek", width: 14 },
+    { header: "Rak", key: "Rak", width: 46 },
+    { header: "TipeItem", key: "TipeItem", width: 10 },
+    { header: "Satuan", key: "Satuan", width: 10 },
+    { header: "HargaPokok", key: "HargaPokok", width: 13 },
+    { header: "HargaJual", key: "HargaJual", width: 13 },
+    { header: "Keterangan", key: "Keterangan", width: 42 },
+    { header: "Poin", key: "Poin", width: 8 },
+    { header: "KomisiSales", key: "KomisiSales", width: 12 },
+  ];
+
+  wsImport.getRow(1).eachCell((cell) => {
+    cell.fill = headerFill;
+    cell.font = headerFont;
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.border = borderThin;
+  });
+  wsImport.getRow(1).height = 24;
+
+  const lastBaruRow = Math.max(2, onlyBaru.length + 1);
+  const slotCount = Math.max(100, onlyBaru.length);
+  const idxRange = `'Barang Baru'!$I$2:$I$${lastBaruRow}`;
+
+  for (let i = 0; i < slotCount; i++) {
+    const rNum = i + 2;
+    const matchExpr = `MATCH(ROW()-1,${idxRange},0)`;
+    const row = wsImport.addRow({
+      KodeItem: "",
+      Barcode: "",
+      SKU: "",
+      NamaItem: { formula: `IFERROR(INDEX('Barang Baru'!$D$2:$D$${lastBaruRow},${matchExpr}),"")` },
+      Jenis: { formula: `IFERROR(INDEX('Barang Baru'!$G$2:$G$${lastBaruRow},${matchExpr}),"")` },
+      Merek: { formula: `IFERROR(INDEX('Barang Baru'!$H$2:$H$${lastBaruRow},${matchExpr}),"")` },
+      Rak: { formula: `IFERROR(INDEX('Barang Baru'!$E$2:$E$${lastBaruRow},${matchExpr}),"")` },
+      TipeItem: { formula: `IF(D${rNum}="","","INV")` },
+      Satuan: { formula: `IF(D${rNum}="","","PCS")` },
+      HargaPokok: { formula: `IF(D${rNum}="","",0)` },
+      HargaJual: { formula: `IF(D${rNum}="","",0)` },
+      Keterangan: { formula: `IFERROR(INDEX('Barang Baru'!$F$2:$F$${lastBaruRow},${matchExpr}),"")` },
+      Poin: { formula: `IF(D${rNum}="","",0)` },
+      KomisiSales: { formula: `IF(D${rNum}="","",0)` },
+    });
+    row.eachCell((cell) => {
+      cell.font = bodyFont;
+      cell.border = borderThin;
+      cell.alignment = { vertical: "middle", wrapText: false };
+    });
+    row.height = 20;
+  }
+
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   await wb.xlsx.writeFile(outputPath);
+}
+
+// ---------------------------------------------------------------------------
+// 6B. Mode --export: Cetak File Murni Tanpa Rumus (04B_Import_Ketoko_*.xlsx)
+// ---------------------------------------------------------------------------
+async function runExportMode({ args, supplierName, dateStr, outDir }) {
+  let sourceFile = args.file ? path.resolve(expandHome(args.file)) : null;
+  if (!sourceFile && fs.existsSync(outDir)) {
+    const safeSup = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
+    const candidates = fs
+      .readdirSync(outDir)
+      .filter((f) => {
+        const l = f.toLowerCase();
+        if (!l.endsWith(".xlsx") || !l.startsWith("04_supplier_")) return false;
+        if (supplierName !== "Supplier") {
+          return l.includes(`04_supplier_${safeSup.toLowerCase()}_`);
+        }
+        return true;
+      })
+      .map((f) => ({ name: f, path: path.join(outDir, f), mtimeMs: fs.statSync(path.join(outDir, f)).mtimeMs }))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (candidates.length > 0) sourceFile = candidates[0].path;
+  }
+
+  if (!sourceFile || !fs.existsSync(sourceFile)) {
+    console.error(`File 04_Supplier_*.xlsx tidak ditemukan di ${outDir}. Jalankan 'ketoko supplier --name ${supplierName}' dulu.`);
+    process.exit(1);
+  }
+
+  const wbIn = new ExcelJS.Workbook();
+  await wbIn.xlsx.readFile(sourceFile);
+  const wsBaru = wbIn.getWorksheet("Barang Baru");
+  if (!wsBaru) {
+    console.error(`Sheet 'Barang Baru' tidak ditemukan di ${sourceFile}`);
+    process.exit(1);
+  }
+
+  const cellText = (cell) => {
+    const v = cell.value;
+    if (v === null || v === undefined) return "";
+    if (typeof v === "object" && "result" in v) return String(v.result ?? "").trim();
+    if (typeof v === "object" && "richText" in v) return v.richText.map((t) => t.text).join("").trim();
+    return String(v).trim();
+  };
+
+  const pickedRows = [];
+  for (let r = 2; r <= wsBaru.rowCount; r++) {
+    const row = wsBaru.getRow(r);
+    const pilih = cellText(row.getCell(1)).toUpperCase();
+    if (pilih !== "Y") continue;
+    const namaItem = cellText(row.getCell(4));
+    const rak = cellText(row.getCell(5));
+    const ket = cellText(row.getCell(6));
+    const jenis = cellText(row.getCell(7)) || "SPAREPART";
+    const merek = cellText(row.getCell(8));
+    if (!namaItem) continue;
+    pickedRows.push({
+      KodeItem: "",
+      Barcode: "",
+      SKU: "",
+      NamaItem: namaItem,
+      Jenis: jenis,
+      Merek: merek,
+      Rak: rak,
+      TipeItem: "INV",
+      Satuan: "PCS",
+      HargaPokok: 0,
+      HargaJual: 0,
+      Keterangan: ket,
+      Poin: 0,
+      KomisiSales: 0,
+    });
+  }
+
+  if (pickedRows.length === 0) {
+    console.error(`Belum ada baris yang ditandai 'Y' di kolom A ('Pilih (Y)') pada ${path.basename(sourceFile)}.`);
+    process.exit(1);
+  }
+
+  const wbOut = new ExcelJS.Workbook();
+  const wsOut = wbOut.addWorksheet("Sheet1");
+  wsOut.columns = [
+    { header: "KodeItem", key: "KodeItem", width: 14 },
+    { header: "Barcode", key: "Barcode", width: 14 },
+    { header: "SKU", key: "SKU", width: 14 },
+    { header: "NamaItem", key: "NamaItem", width: 52 },
+    { header: "Jenis", key: "Jenis", width: 22 },
+    { header: "Merek", key: "Merek", width: 14 },
+    { header: "Rak", key: "Rak", width: 46 },
+    { header: "TipeItem", key: "TipeItem", width: 10 },
+    { header: "Satuan", key: "Satuan", width: 10 },
+    { header: "HargaPokok", key: "HargaPokok", width: 13 },
+    { header: "HargaJual", key: "HargaJual", width: 13 },
+    { header: "Keterangan", key: "Keterangan", width: 42 },
+    { header: "Poin", key: "Poin", width: 8 },
+    { header: "KomisiSales", key: "KomisiSales", width: 12 },
+  ];
+  for (const item of pickedRows) {
+    wsOut.addRow(item);
+  }
+
+  const safeSup = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
+  const rawOut = args.out
+    ? path.resolve(expandHome(args.out))
+    : path.join(outDir, `04B_Import_Ketoko_${safeSup}_${dateStr}.xlsx`);
+  const finalOut = resolveSafeOutputPath(rawOut, Boolean(args.overwrite));
+  await wbOut.xlsx.writeFile(finalOut);
+
+  console.log(
+    JSON.stringify(
+      {
+        mode: "export-ketoko",
+        sourceFile,
+        exportedItems: pickedRows.length,
+        outputFile: finalOut,
+      },
+      null,
+      2
+    )
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1211,21 +1601,26 @@ async function main() {
   const dateStr = String(args.date || getLocalDateStr()).trim();
   const dayPaths = ensureDayDirs(dateStr);
   const inputDir = args.dir ? path.resolve(expandHome(args.dir)) : dayPaths.inputDir;
-  const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
   const outDir = args.outdir ? path.resolve(expandHome(args.outdir)) : dayPaths.outputDir;
+
+  if (args.export) {
+    await runExportMode({ args, supplierName, dateStr, outDir });
+    return;
+  }
+
+  const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
 
   if (!masterPath || !fs.existsSync(masterPath)) {
     console.error(`Master datasheet tidak ditemukan di _master/, input/, maupun data/master/Datasheet_Master.xlsx`);
     process.exit(1);
   }
 
-  let rawText = "";
-  let inputFileUsed = "(stdin)";
+  const fileEntries = [];
   if (args.input) {
-    inputFileUsed = path.resolve(expandHome(args.input));
-    rawText = fs.readFileSync(inputFileUsed, "utf8");
+    const p = path.resolve(expandHome(args.input));
+    fileEntries.push({ label: path.basename(p), path: p, content: fs.readFileSync(p, "utf8") });
   } else if (!process.stdin.isTTY) {
-    rawText = fs.readFileSync(0, "utf8");
+    fileEntries.push({ label: "(stdin)", path: "(stdin)", content: fs.readFileSync(0, "utf8") });
   } else if (fs.existsSync(inputDir)) {
     const txtFiles = fs
       .readdirSync(inputDir)
@@ -1234,16 +1629,21 @@ async function main() {
         const full = path.join(inputDir, f);
         return { name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs };
       })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      // Sort oldest -> newest so latest file is last
+      .sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
     const supRegex = new RegExp(supplierName.replace(/[^A-Za-z0-9]+/g, ".*"), "i");
-    const picked = txtFiles.find((f) => supRegex.test(f.name)) || txtFiles[0];
-    if (picked) {
-      inputFileUsed = picked.path;
-      rawText = fs.readFileSync(picked.path, "utf8");
+    const matchedFiles = txtFiles.filter((f) => supRegex.test(f.name));
+    const selectedFiles = matchedFiles.length > 0 ? matchedFiles : txtFiles;
+    for (const f of selectedFiles) {
+      fileEntries.push({
+        label: f.name,
+        path: f.path,
+        content: fs.readFileSync(f.path, "utf8"),
+      });
     }
   }
 
-  if (!rawText.trim()) {
+  if (fileEntries.length === 0 || fileEntries.every((e) => !e.content.trim())) {
     console.error(
       `Input teks supplier kosong. Taruh file .txt di ${inputDir} atau kirim via --input <file.txt> / stdin.`
     );
@@ -1270,21 +1670,81 @@ async function main() {
     dbIndexByPart.get(rec.partType).push(rec);
   }
 
-  // Parse Supplier Broadcast
-  const { items, duplicateCount } = parseSupplierText(rawText);
+  // Parse & Merge Supplier Broadcast(s)
+  const { items, duplicateCount } = parseSupplierFiles(fileEntries);
 
   // Match each item
   const results = items.map((item) => {
     const supRec = buildFeatureRecord(item.rawItem, "");
     const match = findBestMatch(supRec, dbIndexByPart);
+    const suggestedName = suggestDatabaseName(item.rawItem, supRec.partType);
     return {
       category: item.category,
       rawItem: item.rawItem,
+      sources: item.sources,
       partType: supRec.partType,
-      suggestedName: suggestDatabaseName(item.rawItem, supRec.partType),
+      supRec,
+      suggestedName,
+      suggestedRak: suggestKetokoGrupRak(suggestedName, supRec),
+      keterangan: extractCompatibleKeterangan(item.rawItem),
+      ketokoJenis: suggestKetokoJenis(supRec.partType, item.rawItem),
+      ketokoMerek: suggestKetokoMerek(supRec, item.rawItem),
+      isLostSales: false,
       match,
     };
   });
+
+  // Optional Cross-Check with 03_Lost_Sales_<date>.xlsx in outputDir (run BEFORE writing Excel so Lost Sales items are flagged & sorted top)
+  let lostSalesMatches = [];
+  let lostSalesFile = null;
+  if (fs.existsSync(outDir)) {
+    const lsFiles = fs
+      .readdirSync(outDir)
+      .filter((f) => /^03_Lost_Sales_.*\.xlsx$/i.test(f))
+      .map((f) => ({ name: f, path: path.join(outDir, f), mtimeMs: fs.statSync(path.join(outDir, f)).mtimeMs }))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (lsFiles.length > 0) {
+      lostSalesFile = lsFiles[0].name;
+      try {
+        const lsWb = new ExcelJS.Workbook();
+        await lsWb.xlsx.readFile(lsFiles[0].path);
+        const lsItems = [];
+        for (const sheet of lsWb.worksheets) {
+          for (let r = 2; r <= Math.min(sheet.rowCount, 300); r++) {
+            const row = sheet.getRow(r);
+            const vals = [];
+            for (let c = 1; c <= Math.min(6, sheet.columnCount); c++) {
+              const v = row.getCell(c).value;
+              if (v && typeof v === "string" && v.trim().length >= 5) vals.push(v.trim());
+            }
+            const candidate = vals.find((v) => /\b(LCD|BATT|FLEX|FLX|SIMTRAY|BACK|FRAME|PCB|TOMBOL|KACA|CAM|IC|TOUCH)\b/i.test(v));
+            if (candidate && !lsItems.includes(candidate)) {
+              lsItems.push(candidate);
+            }
+          }
+        }
+        const lsRecs = lsItems.map((name) => buildFeatureRecord(name, ""));
+        for (const r of results) {
+          for (const ls of lsRecs) {
+            const m = scoreMatch(r.supRec, ls);
+            if (m && m.strongModelMatch && m.score >= 65) {
+              r.isLostSales = true;
+              if (r.match.status !== "ADA") {
+                lostSalesMatches.push({
+                  status: r.match.status,
+                  supplierItem: r.rawItem,
+                  lostSalesItem: ls.name,
+                });
+              }
+              break;
+            }
+          }
+        }
+      } catch {
+        // Ignore if Lost Sales workbook format differs
+      }
+    }
+  }
 
   const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
   const rawOutputFile = args.out
@@ -1300,7 +1760,49 @@ async function main() {
 
   const countAda = results.filter((r) => r.match.status === "ADA").length;
   const countCek = results.filter((r) => r.match.status === "PERLU_CEK").length;
-  const countBaru = results.filter((r) => r.match.status === "BARU").length;
+  const baruList = results.filter((r) => r.match.status === "BARU");
+  const countBaru = baruList.length;
+
+  // Breakdown Barang Baru per Kategori
+  const catMap = new Map();
+  for (const r of baruList) {
+    catMap.set(r.category, (catMap.get(r.category) || 0) + 1);
+  }
+  const baruByCategory = [...catMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([category, count]) => ({ category, count }));
+
+  // Breakdown asal file untuk Barang Baru (jika >1 file)
+  const latestLabel = fileEntries[fileEntries.length - 1].label;
+  let baruOrigin = null;
+  if (fileEntries.length > 1) {
+    let onlyLatest = 0;
+    let onlyEarlier = 0;
+    let both = 0;
+    for (const r of baruList) {
+      const hasLatest = r.sources.includes(latestLabel);
+      const hasEarlier = r.sources.some((s) => s !== latestLabel);
+      if (hasLatest && hasEarlier) both++;
+      else if (hasLatest) onlyLatest++;
+      else onlyEarlier++;
+    }
+    baruOrigin = { latestFile: latestLabel, onlyLatest, onlyEarlier, both };
+  }
+
+  // Breakdown Perlu Cek
+  const perluCekBreakdown = { bedaKualitas: 0, bedaWarna: 0, stopOrder: 0, lainnya: 0 };
+  for (const r of results) {
+    if (r.match.status === "PERLU_CEK") {
+      const key = r.match.reason || "lainnya";
+      perluCekBreakdown[key] = (perluCekBreakdown[key] || 0) + 1;
+    }
+  }
+
+  // Highlight NEW TYPE & QUALITY
+  const highlightNewType = baruList
+    .filter((r) => r.category === "NEW TYPE & QUALITY")
+    .slice(0, 12)
+    .map((r) => r.rawItem);
 
   console.log(
     JSON.stringify(
@@ -1308,6 +1810,7 @@ async function main() {
         masterFile: masterPath,
         totalDbItems,
         supplierName,
+        inputFilesUsed: fileEntries.map((e) => e.label),
         totalSupplierItemsUnique: results.length,
         duplicatesRemoved: duplicateCount,
         summary: {
@@ -1315,6 +1818,12 @@ async function main() {
           perluCek: countCek,
           barangBaru: countBaru,
         },
+        baruOrigin,
+        baruByCategory,
+        highlightNewType,
+        perluCekBreakdown,
+        lostSalesFile,
+        lostSalesMatches: lostSalesMatches.slice(0, 15),
         outputFile,
       },
       null,

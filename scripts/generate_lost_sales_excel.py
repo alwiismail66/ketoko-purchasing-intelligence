@@ -17,6 +17,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -197,28 +198,32 @@ def get_ci(row: dict, *candidates: str) -> str:
 # Master / Stock / PO Loaders
 # ---------------------------------------------------------------------------
 def load_datasheet_index(path: Path):
-    """Returns (kode_to_rak, rak_to_jenis)."""
+    """Returns (kode_to_rak, rak_to_jenis, rak_to_kodes)."""
     kode_to_rak = {}
     rak_to_jenis = {}
+    rak_to_kodes = defaultdict(list)
     if not path or not path.exists():
-        return kode_to_rak, rak_to_jenis
+        return kode_to_rak, rak_to_jenis, dict(rak_to_kodes)
     for row in read_xlsx_rows(path):
         kode = get_ci(row, "KodeItem", "Kode Item", "kodeitem").upper()
         rak = get_ci(row, "Rak", "Nama Grup", "rak")
         jenis = get_ci(row, "Jenis", "jenis").upper()
         if kode and rak:
             kode_to_rak[kode] = rak
+            if jenis != "STOP ORDER" and kode not in rak_to_kodes[rak]:
+                rak_to_kodes[rak].append(kode)
         if rak and jenis:
             if rak not in rak_to_jenis or rak_to_jenis[rak] == "STOP ORDER":
                 rak_to_jenis[rak] = jenis
-    return kode_to_rak, rak_to_jenis
+    return kode_to_rak, rak_to_jenis, dict(rak_to_kodes)
 
 
 def load_stok_tsgd_by_rak(path: Path, kode_to_rak: dict):
-    """Sums Stok Ready per Rak group from Stok_Ready_TSGD_Flat.mrt export."""
+    """Returns (stok_by_rak, stok_kodes_by_rak) from Stok_Ready_TSGD_Flat.mrt export."""
     stok_by_rak = defaultdict(float)
+    stok_kodes = defaultdict(list)
     if not path or not path.exists():
-        return None
+        return None, {}
     for row in read_xlsx_rows(path):
         kode = get_ci(row, "Kode Item", "KodeItem", "kodeitem").upper()
         rak = get_ci(row, "Nama Grup", "Rak", "rak")
@@ -227,7 +232,9 @@ def load_stok_tsgd_by_rak(path: Path, kode_to_rak: dict):
         qty = parse_number(get_ci(row, "Stok Ready", "akhir_total", "akhir", "Stok"))
         if rak and qty > 0:
             stok_by_rak[rak] += qty
-    return dict(stok_by_rak)
+            if kode and kode not in stok_kodes[rak]:
+                stok_kodes[rak].append(kode)
+    return dict(stok_by_rak), dict(stok_kodes)
 
 
 def load_outstanding_po_by_rak(path: Path, kode_to_rak: dict):
@@ -242,6 +249,58 @@ def load_outstanding_po_by_rak(path: Path, kode_to_rak: dict):
         if rak and qty > 0:
             po_by_rak[rak] += qty
     return dict(po_by_rak)
+
+
+def load_process_txt_raks(output_dir: Path, kode_to_rak: dict):
+    """
+    Auto-detects 02C_Fix_Order_*.txt and 02C_Cek_*.txt in output_dir.
+    Returns (fix_order_raks: dict[rak, qty], cek_raks: set[rak], fix_files: list[str], cek_files: list[str]).
+    """
+    fix_order_raks = defaultdict(int)
+    fix_kodes = defaultdict(list)
+    cek_raks = set()
+    cek_kodes = defaultdict(list)
+    fix_files = []
+    cek_files = []
+    if not output_dir or not output_dir.exists():
+        return dict(fix_order_raks), cek_raks, fix_files, cek_files, {}, {}
+
+    kode_re = re.compile(r"\[([A-Za-z0-9_-]+)\]")
+    qty_re = re.compile(r"\bx(\d+)\s*$", re.IGNORECASE)
+
+    for f in sorted(output_dir.glob("02C_Fix_Order_*.txt")):
+        fix_files.append(f.name)
+        for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m_k = kode_re.search(line)
+            if not m_k:
+                continue
+            kode = m_k.group(1).strip().upper()
+            rak = kode_to_rak.get(kode, "")
+            if rak:
+                m_q = qty_re.search(line.strip())
+                fix_order_raks[rak] += int(m_q.group(1)) if m_q else 1
+                if kode not in fix_kodes[rak]:
+                    fix_kodes[rak].append(kode)
+
+    for f in sorted(output_dir.glob("02C_Cek_*.txt")):
+        cek_files.append(f.name)
+        for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = line.strip().lstrip("-").strip()
+            if not s:
+                continue
+            m_k = kode_re.search(s)
+            if m_k:
+                kode = m_k.group(1).strip().upper()
+                rak = kode_to_rak.get(kode, "")
+                if rak:
+                    cek_raks.add(rak)
+                    if kode not in cek_kodes[rak]:
+                        cek_kodes[rak].append(kode)
+            else:
+                # Direct Rak name line (e.g. 02C_Cek_Sup2_Kosong_*.txt)
+                cek_raks.add(s)
+
+    return dict(fix_order_raks), cek_raks, fix_files, cek_files, dict(fix_kodes), dict(cek_kodes)
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +472,7 @@ def resolve_output_path(output_arg: str, periode: str, overwrite: bool, output_d
     return p
 
 
-def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: Path):
+def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: Path, process_dir: Path = None):
     """
     Expected payload JSON structure:
     {
@@ -433,13 +492,156 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
     """
     periode = payload.get("periode", datetime.date.today().isoformat())
     notes = payload.get("notes", [])
+    source_files = payload.get("source_files", [])
     records = payload.get("records", [])
 
-    kode_to_rak, rak_to_jenis = load_datasheet_index(datasheet_path)
-    stok_by_rak = load_stok_tsgd_by_rak(stok_path, kode_to_rak)
+    kode_to_rak, rak_to_jenis, rak_to_kodes = load_datasheet_index(datasheet_path)
+    stok_by_rak, stok_kodes = load_stok_tsgd_by_rak(stok_path, kode_to_rak)
     po_by_rak = load_outstanding_po_by_rak(po_path, kode_to_rak)
+    fix_by_rak, cek_raks, fix_files, cek_files, fix_kodes, cek_kodes = load_process_txt_raks(process_dir, kode_to_rak)
     has_stok = stok_by_rak is not None
     has_po = po_by_rak is not None
+    has_fix = bool(fix_files)
+    has_cek = bool(cek_files)
+
+    # Pre-compute Rekomendasi_Order groups first so Ringkasan can show exact fulfillment counts
+    groups = defaultdict(lambda: {"count": 0, "jenis": "", "is_new": False, "notes": set(), "req_items": [], "branches": []})
+    for r in records:
+        tag = r.get("tag", "-")
+        item = r["item"].strip()
+        br_short = r.get("branch", "").replace("TS ", "").strip()
+        rak = (r.get("rak") or "").strip()
+        jenis = (r.get("jenis") or rak_to_jenis.get(rak, "")).strip().upper()
+        extra_note = (r.get("note") or "").strip()
+
+        if tag == "B" or not rak:
+            g = groups[item]
+            g["count"] += 1
+            g["is_new"] = True
+            if item not in g["req_items"]:
+                g["req_items"].append(item)
+            if br_short and br_short not in g["branches"]:
+                g["branches"].append(br_short)
+            if extra_note:
+                g["notes"].add(extra_note)
+        else:
+            g = groups[rak]
+            g["count"] += 1
+            if item not in g["req_items"]:
+                g["req_items"].append(item)
+            if br_short and br_short not in g["branches"]:
+                g["branches"].append(br_short)
+            if jenis:
+                g["jenis"] = jenis
+            if extra_note:
+                g["notes"].add(extra_note)
+
+    sorted_groups = sorted(groups.items(), key=lambda x: (-x[1]["count"], 1 if x[1]["is_new"] else 0, x[0]))
+
+    stat_counts = defaultdict(int)
+    rek_header = ["No", "Nama Grup (Rak) / Item", "Frekuensi"]
+    rek_widths = [6, 58, 12]
+    if has_stok:
+        rek_header.append("Stok TSGD")
+        rek_widths.append(12)
+    if has_po:
+        rek_header.append("Qty PO")
+        rek_widths.append(12)
+    rek_header.extend(["Rekomendasi Beli", "Keterangan"])
+    rek_widths.extend([20, 42])
+
+    rek_rows = [rek_header]
+    pic_proses_rows = [["No", "Kode Item", "Nama Request (Lost Sales)", "Nama Grup (Rak)", "Cabang Peminta", "Frekuensi", "Status"]]
+    pic_all_rows = [["No", "Kode Item", "Nama Request (Lost Sales)", "Nama Grup (Rak)", "Cabang Peminta", "Frekuensi", "Status"]]
+    pic_proses_no = 1
+    group_info_map = {}  # key (rak or item) -> (kode_str, rak_disp, pic_st)
+
+    def pick_kode(rak_name: str, mode: str) -> str:
+        if mode == "transfer" and stok_kodes.get(rak_name):
+            return ", ".join(stok_kodes[rak_name][:3])
+        if mode == "fix" and fix_kodes.get(rak_name):
+            return ", ".join(fix_kodes[rak_name][:3])
+        if mode == "cek" and cek_kodes.get(rak_name):
+            return ", ".join(cek_kodes[rak_name][:3])
+        if rak_to_kodes.get(rak_name):
+            return ", ".join(rak_to_kodes[rak_name][:2])
+        return "-"
+
+    for no, (name, d) in enumerate(sorted_groups, 1):
+        stok_qty = int(stok_by_rak.get(name, 0)) if has_stok and not d["is_new"] else 0
+        po_qty = int(po_by_rak.get(name, 0)) if has_po and not d["is_new"] else 0
+        fix_qty = int(fix_by_rak.get(name, 0)) if has_fix and not d["is_new"] else 0
+        in_cek = (name in cek_raks) if has_cek and not d["is_new"] else False
+        req_str = ", ".join(d["req_items"])
+        br_str = ", ".join(sorted(d["branches"]))
+        num_br = max(1, len(d["branches"]))
+
+        if d["is_new"]:
+            rek_beli = ("Order (Item Baru)", 6)
+            ket_txt = f"Baru ({'; '.join(sorted(d['notes']))})" if d["notes"] else "Baru"
+            ket = (ket_txt, 6)
+            stat_counts["baru"] += 1
+            kode_str = "-"
+            pic_st = ("Baru", 6)
+        elif d["jenis"] == "STOP ORDER":
+            rek_beli = ("Cek Dulu", 6)
+            ket = ("STOP ORDER", 6)
+            stat_counts["stop_order"] += 1
+            kode_str = pick_kode(name, "default")
+            pic_st = ("Cek Dulu", 6)
+        elif has_stok and stok_qty > 0:
+            rek_beli = ("Transfer Gudang", 7)
+            ket = (f"Stok TSGD ready ({stok_qty})", 2)
+            stat_counts["terpenuhi_tsgd"] += 1
+            kode_str = pick_kode(name, "transfer")
+            if stok_qty < num_br:
+                pic_st = (f"Siap Transfer (Terbatas - Stok {stok_qty})", 6)
+            else:
+                pic_st = ("Siap Transfer", 7)
+            pic_proses_rows.append([(pic_proses_no, 3), (kode_str, 3), req_str, name, br_str, (d["count"], 4), pic_st])
+            pic_proses_no += 1
+        elif has_po and po_qty > 0:
+            rek_beli = ("Tunggu PO", 7)
+            ket = (f"Sudah di-PO ({po_qty})", 2)
+            stat_counts["tunggu_po"] += 1
+            kode_str = pick_kode(name, "default")
+            pic_st = ("On Proses Order", 6)
+            pic_proses_rows.append([(pic_proses_no, 3), (kode_str, 3), req_str, name, br_str, (d["count"], 4), pic_st])
+            pic_proses_no += 1
+        elif has_fix and fix_qty > 0:
+            rek_beli = ("Fix Order (Proses Beli)", 7)
+            ket = (f"Fix order ke supplier ({fix_qty} pcs)", 2)
+            stat_counts["fix_order"] += 1
+            kode_str = pick_kode(name, "fix")
+            pic_st = ("On Proses Order", 6)
+            pic_proses_rows.append([(pic_proses_no, 3), (kode_str, 3), req_str, name, br_str, (d["count"], 4), pic_st])
+            pic_proses_no += 1
+        elif in_cek:
+            rek_beli = ("Sedang Ditanyakan", 6)
+            ket = ("Masih dicek/ditanyakan ke supplier", 6)
+            stat_counts["sedang_ditanyakan"] += 1
+            kode_str = pick_kode(name, "cek")
+            pic_st = ("On Proses Order", 6)
+            pic_proses_rows.append([(pic_proses_no, 3), (kode_str, 3), req_str, name, br_str, (d["count"], 4), pic_st])
+            pic_proses_no += 1
+        else:
+            rek_beli = ("Order", 3)
+            ket = ("Kosong", 2)
+            stat_counts["order_db"] += 1
+            kode_str = pick_kode(name, "default")
+            pic_st = ("Belum Diorder", 2)
+
+        rak_disp = "-" if d["is_new"] else name
+        group_info_map[name] = (kode_str, rak_disp, pic_st)
+        pic_all_rows.append([(no, 3), (kode_str, 3), req_str, rak_disp, br_str, (d["count"], 4), pic_st])
+
+        row = [(no, 3), name, (d["count"], 4)]
+        if has_stok:
+            row.append((stok_qty, 3))
+        if has_po:
+            row.append((po_qty, 3))
+        row.extend([rek_beli, ket])
+        rek_rows.append(row)
 
     sheets = []
 
@@ -448,6 +650,14 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
     total_k = sum(1 for r in records if r.get("tag") == "K")
     total_b = sum(1 for r in records if r.get("tag") == "B")
     total_none = sum(1 for r in records if r.get("tag") not in ("K", "B"))
+    total_ada_db = (
+        stat_counts["order_db"]
+        + stat_counts["terpenuhi_tsgd"]
+        + stat_counts["tunggu_po"]
+        + stat_counts["fix_order"]
+        + stat_counts["sedang_ditanyakan"]
+        + stat_counts["stop_order"]
+    )
 
     ring_rows = [
         [(f"RINGKASAN LOST SALES ({periode})", 5)],
@@ -473,84 +683,39 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
         (total_none, 4),
     ])
     ring_rows.append([])
-    ring_rows.append([("Sumber Cek Silang Aktif:", 4)])
+    ring_rows.append([("RINGKASAN STATUS PEMENUHAN (PER GRUP / ITEM)", 4)])
+    ring_rows.append(["Kategori Status", "Jumlah Grup/Item", "Keterangan", "", ""])
+    ring_rows.append(["Sudah Ada di DB Kita (Total)", (total_ada_db, 4), "Grup Rak terverifikasi ada di Datasheet Master", "", ""])
+    ring_rows.append(["  - Sudah Terpenuhi (Stok Masuk TSGD)", (stat_counts["terpenuhi_tsgd"], 7), "Rekomendasi: Transfer Gudang (tidak perlu beli lagi)", "", ""])
+    ring_rows.append(["  - Sudah Di-PO (Outstanding PO)", (stat_counts["tunggu_po"], 7), "Rekomendasi: Tunggu PO (sedang dalam perjalanan)", "", ""])
+    ring_rows.append(["  - Fix Order (Proses Beli Hari Ini)", (stat_counts["fix_order"], 7), "Sudah fix order ke supplier (02C_Fix_Order)", "", ""])
+    ring_rows.append(["  - Sedang Ditanyakan ke Supplier", (stat_counts["sedang_ditanyakan"], 6), "Masih dicek stok/harga (02C_Cek_PCB_NonIC / Sup2)", "", ""])
+    ring_rows.append(["  - Masih Kosong (Perlu Order)", (stat_counts["order_db"], 4), "Rekomendasi: Order ke supplier", "", ""])
+    ring_rows.append(["  - Status STOP ORDER", (stat_counts["stop_order"], 6), "Rekomendasi: Cek Dulu", "", ""])
+    ring_rows.append(["Item Baru (Belum Ada di DB)", (stat_counts["baru"], 6), "Rekomendasi: Order (Item Baru) & buat grup baru", "", ""])
+    ring_rows.append([("TOTAL BARIS REKOMENDASI ORDER", 4), (len(sorted_groups), 4), f"Mencakup 100% dari {total_events} kejadian lost sales", "", ""])
+
+    ring_rows.append([])
+    ring_rows.append([("AUDIT FILE SUMBER YANG DIBACA", 4)])
+    if source_files:
+        for sf in source_files:
+            ring_rows.append([(f"- Input Lost Sales: {sf}", 0)])
     ring_rows.append([(f"- Datasheet Master: {datasheet_path.name if datasheet_path and datasheet_path.exists() else 'Tidak tersedia'}", 0)])
     ring_rows.append([(f"- Stok Ready TSGD: {stok_path.name if has_stok else 'Tidak digunakan'}", 0)])
     ring_rows.append([(f"- Outstanding PO: {po_path.name if has_po else 'Tidak digunakan'}", 0)])
+    if fix_files:
+        ring_rows.append([(f"- Fix Order Supplier: {', '.join(fix_files)}", 0)])
+    if cek_files:
+        ring_rows.append([(f"- Sedang Ditanyakan: {', '.join(cek_files)}", 0)])
     if notes:
         ring_rows.append([])
         ring_rows.append([("Catatan:", 4)])
         for n in notes:
             ring_rows.append([(f"- {n}", 0)])
 
-    sheets.append(("Ringkasan", ring_rows, [26, 18, 14, 14, 14], 0, False, 3))
+    sheets.append(("Ringkasan", ring_rows, [38, 18, 44, 14, 14], 0, False, 3))
 
-    # 2. Rekomendasi_Order (all 100% lost sales: Rak groups + Baru items)
-    groups = defaultdict(lambda: {"count": 0, "jenis": "", "is_new": False, "notes": set()})
-    for r in records:
-        tag = r.get("tag", "-")
-        item = r["item"].strip()
-        rak = (r.get("rak") or "").strip()
-        jenis = (r.get("jenis") or rak_to_jenis.get(rak, "")).strip().upper()
-        extra_note = (r.get("note") or "").strip()
-
-        if tag == "B" or not rak:
-            g = groups[item]
-            g["count"] += 1
-            g["is_new"] = True
-            if extra_note:
-                g["notes"].add(extra_note)
-        else:
-            g = groups[rak]
-            g["count"] += 1
-            if jenis:
-                g["jenis"] = jenis
-            if extra_note:
-                g["notes"].add(extra_note)
-
-    sorted_groups = sorted(groups.items(), key=lambda x: (-x[1]["count"], 1 if x[1]["is_new"] else 0, x[0]))
-
-    rek_header = ["No", "Nama Grup (Rak) / Item", "Frekuensi"]
-    rek_widths = [6, 58, 12]
-    if has_stok:
-        rek_header.append("Stok TSGD")
-        rek_widths.append(12)
-    if has_po:
-        rek_header.append("Qty PO")
-        rek_widths.append(12)
-    rek_header.extend(["Rekomendasi Beli", "Keterangan"])
-    rek_widths.extend([20, 42])
-
-    rek_rows = [rek_header]
-    for no, (name, d) in enumerate(sorted_groups, 1):
-        stok_qty = int(stok_by_rak.get(name, 0)) if has_stok and not d["is_new"] else 0
-        po_qty = int(po_by_rak.get(name, 0)) if has_po and not d["is_new"] else 0
-
-        if d["is_new"]:
-            rek_beli = ("Order (Item Baru)", 6)
-            ket_txt = f"Baru ({'; '.join(sorted(d['notes']))})" if d["notes"] else "Baru"
-            ket = (ket_txt, 6)
-        elif d["jenis"] == "STOP ORDER":
-            rek_beli = ("Cek Dulu", 6)
-            ket = ("STOP ORDER", 6)
-        elif has_stok and stok_qty > 0:
-            rek_beli = ("Transfer Gudang", 7)
-            ket = (f"Stok TSGD ready ({stok_qty})", 2)
-        elif has_po and po_qty > 0:
-            rek_beli = ("Tunggu PO", 7)
-            ket = (f"Sudah di-PO ({po_qty})", 2)
-        else:
-            rek_beli = ("Order", 3)
-            ket = ("Kosong", 2)
-
-        row = [(no, 3), name, (d["count"], 4)]
-        if has_stok:
-            row.append((stok_qty, 3))
-        if has_po:
-            row.append((po_qty, 3))
-        row.extend([rek_beli, ket])
-        rek_rows.append(row)
-
+    # 2. Rekomendasi_Order
     sheets.append(("Rekomendasi_Order", rek_rows, rek_widths, 1, True, 1))
 
     # 3. Item_Baru_B
@@ -568,29 +733,64 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
         b_rows.append([(idx, 3), it, (d["count"], 4), ket_cell])
     sheets.append(("Item_Baru_B", b_rows, [6, 40, 12, 48], 1, True, 1))
 
-    # 4-7. Per Cabang
-    tag_order = {"K": 0, "-": 1, "B": 2}
+    # 4-7. Per Cabang (includes Kode Item & Nama Grup (Rak) + synced Status, sorted A-Z by Nama Item)
     for br, sname in BRANCH_SHEETS:
         br_recs = [r for r in records if r.get("branch") == br]
-        grp = defaultdict(lambda: {"count": 0, "has_rak": False})
+        grp = defaultdict(lambda: {"count": 0, "rak": "", "tag": "-"})
         for r in br_recs:
             key = (r["item"].strip(), r.get("tag", "-"))
             grp[key]["count"] += 1
+            grp[key]["tag"] = r.get("tag", "-")
             if r.get("rak"):
-                grp[key]["has_rak"] = True
-        rows = [["No", "Nama Item", "Frekuensi", "Keterangan"]]
-        sorted_grp = sorted(grp.items(), key=lambda x: (-x[1]["count"], tag_order.get(x[0][1], 1), x[0][0]))
+                grp[key]["rak"] = r["rak"].strip()
+        rows = [["No", "Kode Item", "Nama Item", "Nama Grup (Rak)", "Frekuensi", "Status"]]
+        sorted_grp = sorted(grp.items(), key=lambda x: x[0][0].upper())
         for idx, ((it, tag), d) in enumerate(sorted_grp, 1):
-            if tag == "B":
-                ket = ("Baru", 6)
-            elif tag == "K":
-                ket = ("Kosong", 2)
-            else:
-                ket = ("Kosong (tanpa tanda di WA)", 2) if d["has_rak"] else ("Baru (tanpa tanda di WA)", 6)
-            rows.append([(idx, 3), it, (d["count"], 4), ket])
-        sheets.append((sname, rows, [6, 40, 12, 28], 1, True, 1))
+            lookup_key = d["rak"] if (tag != "B" and d["rak"]) else it
+            kode_str, rak_disp, pic_st = group_info_map.get(
+                lookup_key,
+                ("-", "-", ("Baru", 6) if tag == "B" else ("Belum Diorder", 2)),
+            )
+            rows.append([(idx, 3), (kode_str, 3), it, rak_disp, (d["count"], 4), pic_st])
+        sheets.append((sname, rows, [6, 20, 34, 48, 12, 26], 1, True, 1))
 
-    return sheets
+    # Sort Sedang_Diproses A-Z by Nama Request (col 2)
+    pic_proses_body = sorted(pic_proses_rows[1:], key=lambda r: str(r[2]).upper())
+    pic_proses_rows = [pic_proses_rows[0]] + [
+        [(i, 3)] + row[1:] for i, row in enumerate(pic_proses_body, 1)
+    ]
+
+    # Sort Gabungan_Semua by Status priority (Belum Diorder first) then A-Z by Nama Request
+    def gabungan_sort_key(row):
+        st_val = row[6][0] if isinstance(row[6], tuple) else str(row[6])
+        if st_val == "Belum Diorder":
+            prio = 0
+        elif st_val == "Baru":
+            prio = 1
+        elif st_val == "Cek Dulu":
+            prio = 2
+        elif st_val == "On Proses Order":
+            prio = 3
+        elif st_val.startswith("Siap Transfer (Terbatas"):
+            prio = 4
+        else:
+            prio = 5
+        return (prio, str(row[2]).upper())
+
+    pic_all_body = sorted(pic_all_rows[1:], key=gabungan_sort_key)
+    pic_all_rows = [pic_all_rows[0]] + [
+        [(i, 3)] + row[1:] for i, row in enumerate(pic_all_body, 1)
+    ]
+
+    # Build PIC-only workbook sheets (Sedang_Diproses + Gabungan_Semua + 4 cabang)
+    pic_sheets = [
+        ("Sedang_Diproses", pic_proses_rows, [6, 20, 34, 48, 24, 12, 26], 1, True, 1),
+        ("Gabungan_Semua", pic_all_rows, [6, 20, 34, 48, 24, 12, 26], 1, True, 1),
+    ]
+    for br_sheet in sheets[3:]:
+        pic_sheets.append(br_sheet)
+
+    return sheets, pic_sheets
 
 
 def main():
@@ -598,10 +798,12 @@ def main():
     parser.add_argument("--input", required=True, help="Path to structured Lost Sales JSON file")
     parser.add_argument("--date", default="", help="Tanggal folder Ketoko_Ops (YYYY-MM-DD, default hari ini)")
     parser.add_argument("--snapshot-dir", default="", help="Override folder input (default: ~/Downloads/Ketoko_Ops/<date>/input)")
+    parser.add_argument("--process-dir", default="", help="Folder berisi 02C_Fix_Order_*.txt & 02C_Cek_*.txt (default: folder output hari yang sama)")
     parser.add_argument("--datasheet", default="", help="Override path Datasheet .xlsx (opsional)")
     parser.add_argument("--stok-tsgd", default="", help="Override path Stok_Ready_TSGD .xlsx (opsional)")
     parser.add_argument("--outstanding-po", default="", help="Override path Outstanding_PO .xlsx (opsional)")
     parser.add_argument("--output", default="", help="Output .xlsx path (default: ~/Downloads/Ketoko_Ops/<date>/output/03_Lost_Sales_<periode>.xlsx)")
+    parser.add_argument("--pic-output", default="", help="Optional output .xlsx khusus info ke PIC (Sedang_Diproses + Gabungan_Semua + 4 cabang)")
     parser.add_argument("--overwrite", action="store_true", help="Allow overwriting an existing output file")
     args = parser.parse_args()
 
@@ -624,9 +826,28 @@ def main():
     payload["periode"] = periode
 
     out_path = resolve_output_path(args.output, periode, args.overwrite, out_dir)
-    sheets = build_report(payload, ds_path, stok_path, po_path)
+    proc_dir = Path(args.process_dir).expanduser() if args.process_dir else out_path.parent
+    sheets, pic_sheets = build_report(payload, ds_path, stok_path, po_path, proc_dir)
     write_workbook(sheets, out_path)
     print(f"OK: {out_path} ({len(sheets)} sheets)")
+
+    # Always generate 03B_On_Proses_Lost_Sales_<periode>.xlsx automatically by default
+    if args.pic_output:
+        pic_path = Path(args.pic_output).expanduser()
+    else:
+        slug = periode.replace("/", "-").replace(" ", "_") if periode else datetime.date.today().isoformat()
+        pic_path = out_path.parent / f"03B_On_Proses_Lost_Sales_{slug}.xlsx"
+        if not args.overwrite and pic_path.exists():
+            stem, suffix = pic_path.stem, pic_path.suffix
+            v = 2
+            while True:
+                cand = pic_path.with_name(f"{stem}_v{v}{suffix}")
+                if not cand.exists():
+                    pic_path = cand
+                    break
+                v += 1
+    write_workbook(pic_sheets, pic_path)
+    print(f"OK (PIC): {pic_path} ({len(pic_sheets)} sheets)")
     print(f"  Input Dir     : {snap_dir}")
     print(f"  Datasheet     : {ds_path if ds_path else 'Tidak tersedia'}")
     print(f"  Stok TSGD     : {stok_path if stok_path else 'Tidak digunakan'}")

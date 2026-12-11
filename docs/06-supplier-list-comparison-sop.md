@@ -23,38 +23,54 @@ npm run supplier -- --date 2026-12-10 --name GMT --input /path/to/supplier_list.
 
 ---
 
-## 2. Struktur Output Excel (Wajib 2 Sheet, 3 Kolom)
+## 2. Struktur Output Excel (Wajib 3 Sheet: Kerja `Pilih (Y)` + Full List + Siap Import Ketoko)
 
-**Dilarang menambah kolom tambahan** (seperti skor kemiripan, status terpisah, ID internal, dll.) agar file tetap ringkas dan langsung siap pakai oleh tim operasional.
-
-### Sheet 1: `Barang Baru` (Bersih — Khusus Item Belum Ada)
-Hanya berisi item yang berstatus **`Baru`** (belum ada padanannya di `Datasheet_Master.xlsx`):
+### Sheet 1: `Barang Baru` (Tempat Memilih & Mengedit Sebelum Import)
+Hanya berisi item yang berstatus **`Baru`** (belum ada padanannya di `Datasheet_Master.xlsx`). Item yang cocok dengan `03_Lost_Sales_<Tanggal>.xlsx` otomatis dinaikkan ke baris paling atas dengan label `[LOST SALES]`:
 
 | Kolom | Isi |
 | :--- | :--- |
-| `Kategori` | Grup/kategori dari broadcast supplier (mis. `LCD OG SUPER`, `FLEX HOME FINGER`, `BATERAI 100A`). |
+| `Pilih (Y)` | Kolom kuning — ketik `Y` pada item yang ingin diinput ke Ketoko (otomatis ditarik ke Sheet 3). |
+| `Kategori` | Grup/kategori dari broadcast supplier (dengan prefix `[LOST SALES]` bila dicari pembeli hari itu). |
 | `Item Supplier` | Nama item asli dari supplier (bersih dari emoji, tanda `*`/`_`, bullet `-`, dan duplikat). |
-| `Saran Nama Database` | Saran penamaan rapi mengikuti konvensi `Datasheet_Master.xlsx` (ALL CAPS, istilah standar seperti `LCD TS`, `TOMBOL LUAR`, `PCB CHG`, `FLX`, `BACK COVER`, `OGS`, `SHINESTAR`, `BLACK`). |
+| `Saran NamaItem` | Saran penamaan rapi mengikuti konvensi `Datasheet_Master.xlsx` (ALL CAPS, editable). |
+| `Saran Grup (Rak)` | Saran `Rak`/Grup mengikuti aturan tier harga & varian warna DB (tier standar LCD menyatu, `OLED`/`ORG`/`+ FRAME` dipisah; item bervarian warna seperti Backdoor/Simtray/Tombol Luar/Flex FP/Housing/Middle dipisah per warna; Baterai disatukan per model+kode tanpa merek). |
+| `Kompatibel (Keterangan)` | Daftar tipe kompatibel bersih, siap masuk kolom `Keterangan` Ketoko (editable). |
 
-### Sheet 2: `Full List <Supplier>` (Perbandingan Lengkap)
+### Sheet 2: `Full List <Supplier>` (Perbandingan Lengkap — 3 Kolom Bersih)
 Berisi seluruh item unik dari broadcast supplier secara berurutan:
 
 | Kolom | Isi |
 | :--- | :--- |
-| `Kategori` | Grup/kategori dari broadcast supplier. |
+| `Kategori` | Grup/kategori dari broadcast supplier (`[LOST SALES]` bila cocok dengan Lost Sales hari itu). |
 | `Item Supplier` | Nama item asli dari supplier (bersih & sudah deduplikasi). |
-| `Database Kita` | Hasil perbandingan dengan 3 kondisi (dalam 1 kolom saja): |
+| `Database Kita` | Hasil perbandingan dengan 3 kondisi (`<Nama DB>` / `Perlu Cek: <Nama DB>` / `Baru`). |
 
-**3 Kondisi Kolom `Database Kita`:**
-1. **Sudah Ada (sel putih):** Diisi nama item persis dari `Datasheet_Master.xlsx` (tipe part, merek, model, kualitas, dan warna cocok).
-2. **Mirip / Varian Berbeda (sel kuning tipis):** Diisi `Perlu Cek: <Nama Item Terdekat di DB>` (plus `[STOP ORDER]` bila cocoknya hanya dengan item berstatus `STOP ORDER`). Digunakan saat model cocok tetapi kualitas/warna berbeda atau nama ambigu, untuk mencegah input SKU dobel di Ketoko.
-3. **Belum Ada (sel hijau tipis, tebal):** Diisi **`Baru`**.
+### Sheet 3: `Siap_Import_Ketoko` (14 Kolom Persis Template Datasheet Ketoko)
+Otomatis menarik **hanya baris yang ditandai `Y`** di Sheet 1 (menggunakan `INDEX/MATCH` kompatibel LibreOffice Calc & Excel) ke 14 kolom persis format Ketoko (`KodeItem, Barcode, SKU, NamaItem, Jenis, Merek, Rak, TipeItem, Satuan, HargaPokok, HargaJual, Keterangan, Poin, KomisiSales`).
+
+- **Export file murni tanpa rumus siap upload ke Ketoko:**
+  ```bash
+  ketoko supplier --name GMT --export
+  ```
+  Menghasilkan `04B_Import_Ketoko_GMT_<YYYY-MM-DD>.xlsx` (1 sheet `Sheet1`, 14 kolom murni tanpa rumus, mengikuti semua editan manual Anda di Sheet 1).
 
 ---
 
-## 3. Aturan Kebersihan & Pemeliharaan
+## 3. Aturan Auto-Merge & Kebersihan Input
 
+- **Auto-Merge per Supplier di `input/`:** Jika di `~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/` terdapat lebih dari 1 file `.txt` milik supplier yang sama (mis. rapel dari hari sebelumnya yang belum diinput ke Ketoko, atau kiriman pagi + sore), script **otomatis menggabungkan semuanya** (urutan terlama → terbaru), membuang duplikat dalam-file & antar-file, lalu membandingkan hasil gabungannya terhadap `Datasheet` terbaru hari itu.
+- Begitu barang baru sudah diinput ke Ketoko dan `Datasheet` baru sudah diunduh, cukup taruh file `.txt` terbaru saja di `input/` hari berikutnya.
 - Baris salam pembuka, garis pemisah, emoji, dan sub-header merek tunggal otomatis diabaikan.
-- Baris item yang dikirim dobel oleh supplier dalam satu pesan otomatis dideduplikasi.
 - File mentah teks supplier maupun file output `.xlsx` **tidak boleh di-commit ke Git** (sesuai aturan Git Hygiene di `AGENTS.md`).
-- Jika pengguna memperbarui `data/master/Datasheet_Master.xlsx`, script otomatis membaca versi terbaru tanpa perlu ubah kode.
+
+---
+
+## 4. Standar Format Laporan di Chat (5 Blok Eksekutif)
+
+Setiap kali agent melaporkan hasil perbandingan list supplier kepada pengguna, wajib menggunakan **5 blok ringkas** berikut (tanpa menambah kolom pada Excel):
+1. **Audit File Sumber:** Daftar file `.txt` yang digabung, file `Datasheet` yang dipakai (+ jumlah item DB), dan link klik-able ke file Excel output.
+2. **Ringkasan Angka:** Total item unik (+ jumlah duplikat yang dibuang), serta jumlah & persentase **Sudah Ada / Perlu Cek / Barang Baru**.
+3. **Pecahan Barang Baru per Kategori:** Top kategori terbanyak + *(jika gabungan >1 file)* sebaran asal file (baru di file terbaru vs file sebelumnya vs muncul di keduanya).
+4. **Sorotan Utama + Cross-Check `03_Lost_Sales`:** Highlight item dari grup `NEW TYPE & QUALITY` dan kecocokan otomatis dengan `03_Lost_Sales_<Tanggal>.xlsx` hari itu (bila ada).
+5. **Ringkasan `Perlu Cek`:** Pecahan penyebab (`Beda Kualitas`, `Beda Warna`, `STOP ORDER`, `Lainnya`).
