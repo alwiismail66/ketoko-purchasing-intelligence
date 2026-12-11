@@ -14,6 +14,7 @@
     "rfq": "node src/generate-rfq.mjs",
     "lost-sales": "python3 scripts/generate_lost_sales_excel.py",
     "supplier": "node scripts/compare-supplier-list.mjs",
+    "top-sales": "node src/generate-top-sales.mjs",
     "template:transfer": "node src/build-transfer-template.mjs",
     "test:guard": "node src/test-security-guard.mjs"
   },

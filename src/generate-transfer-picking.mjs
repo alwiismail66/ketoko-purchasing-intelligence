@@ -27,9 +27,16 @@ import {
   ensureDayDirs,
   expandHome,
   getLocalDateStr,
+  resolveDatasheetMaster,
   resolveDayPaths,
   resolveSafeOutputPath,
 } from './ops-paths.mjs';
+import {
+  detectSalesAndReturFiles,
+  evaluatePeriodGuard,
+  loadDatasheetMeta,
+  readSalesDetailed,
+} from './sales-reader.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
@@ -120,7 +127,7 @@ async function detectSourceFiles(dir) {
   return { tsgdFile, poByBranch };
 }
 
-async function readPoGrup(filePath, expectedBranch) {
+async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, useNetSales = false } = {}) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(filePath);
   const ws = wb.worksheets[0];
@@ -130,9 +137,18 @@ async function readPoGrup(filePath, expectedBranch) {
     const row = ws.getRow(r);
     const cabang = str(cellVal(row.getCell(1))).toUpperCase();
     const grup = str(cellVal(row.getCell(2)));
+    const sisaStok = num(cellVal(row.getCell(6)));
     const qtyOrder = num(cellVal(row.getCell(7)));
-    if (!grup || cabang !== expectedBranch || qtyOrder <= 0) continue;
-    needs.set(grup, (needs.get(grup) || 0) + qtyOrder);
+    if (!grup || cabang !== expectedBranch) continue;
+
+    let effectiveNeed = qtyOrder;
+    if (useNetSales && salesByBranchGrup) {
+      const branchSales = salesByBranchGrup.get(`${expectedBranch}::${grup}`) || 0;
+      const netSm = Math.ceil((branchSales / 90) * 9);
+      effectiveNeed = Math.max(0, netSm - sisaStok);
+    }
+    if (effectiveNeed <= 0) continue;
+    needs.set(grup, (needs.get(grup) || 0) + effectiveNeed);
   }
   return needs;
 }
@@ -562,6 +578,13 @@ async function writeOutputWorkbook(outPath, rows, meta) {
 
   styleHeaders(s3, 11, ['Sumber Data', 'Waktu File', 'Nama File yang Dipakai']);
   const auditItems = [
+    [
+      'Mode Velocity',
+      meta.salesFile ? 'NET SALES PER CABANG' : 'MUTASI KELUAR',
+      meta.salesFile
+        ? `${meta.salesFile.name} [${meta.salesPeriod?.label || ''}]`
+        : 'Pakai PO Khusus Grup (opsional: taruh Laporan Jual Per Item Per Gudang di input/)',
+    ],
     ['Stok Ready TSGD', meta.tsgdFile.mtime.toLocaleString('id-ID'), meta.tsgdFile.name],
     ...BRANCHES.map((b) => [
       `PO Khusus Grup (${b})`,
@@ -592,17 +615,33 @@ async function main() {
     );
   }
   const { tsgdFile, poByBranch } = await detectSourceFiles(inputDir);
+  const { salesFile } = await detectSalesAndReturFiles(inputDir);
+  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, 90) : null;
+
+  let salesByBranchGrup = null;
+  const useNetSales = Boolean(salesFile);
+  if (useNetSales) {
+    const masterPath = resolveDatasheetMaster({ inputDir });
+    const masterByKode = await loadDatasheetMeta(masterPath);
+    const salesData = await readSalesDetailed(salesFile.path, masterByKode);
+    salesByBranchGrup = salesData.byBranchGrup;
+  }
 
   console.log('=== FILE SUMBER TERDETEKSI OTOMATIS ===');
-  console.log(`  Dir  : ${inputDir}`);
-  console.log(`  TSGD : ${tsgdFile.name}`);
+  console.log(`  Dir   : ${inputDir}`);
+  console.log(`  TSGD  : ${tsgdFile.name}`);
+  console.log(
+    `  Sales : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
+  );
+  if (salesPeriod && !salesPeriod.ok) console.warn(`  ⚠️  ${salesPeriod.warning}`);
+
   const needsByBranch = {};
   for (const b of BRANCHES) {
     if (poByBranch[b]) {
-      console.log(`  ${b.padEnd(4)} : ${poByBranch[b].name}`);
-      needsByBranch[b] = await readPoGrup(poByBranch[b].path, b);
+      console.log(`  ${b.padEnd(5)} : ${poByBranch[b].name}`);
+      needsByBranch[b] = await readPoGrup(poByBranch[b].path, b, { salesByBranchGrup, useNetSales });
     } else {
-      console.log(`  ${b.padEnd(4)} : (tidak ditemukan, dilewati)`);
+      console.log(`  ${b.padEnd(5)} : (tidak ditemukan, dilewati)`);
       needsByBranch[b] = new Map();
     }
   }
@@ -617,6 +656,8 @@ async function main() {
     strategy: args.strategy,
     tsgdFile,
     poByBranch,
+    salesFile,
+    salesPeriod,
   });
 
   const statusCounts = {};

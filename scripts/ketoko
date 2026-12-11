@@ -35,6 +35,9 @@ case "$cmd" in
   supplier)
     exec node "${REPO_ROOT}/scripts/compare-supplier-list.mjs" "$@"
     ;;
+  top-sales)
+    exec node "${REPO_ROOT}/src/generate-top-sales.mjs" "$@"
+    ;;
   help|-h|--help)
     cat <<'EOF'
 ketoko — CLI Harian Ketoko Purchasing Intelligence (bisa dijalankan dari folder mana saja)
@@ -45,7 +48,8 @@ Perintah:
   ketoko po [opsi]                    Generate 02_PO_<tgl>.xlsx
   ketoko rfq [opsi]                   Export RFQ bersih siap kirim supplier (02B_RFQ_*.xlsx)
   ketoko lost-sales --input <json>    Generate 03_Lost_Sales_<tgl>.xlsx
-  ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx (3 sheet + Pilih Y)
+  ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx
+  ketoko top-sales [opsi]             Generate 05_Top_Sales_<tgl>.xlsx (terlaris per kategori + Top 5 tab) (3 sheet + Pilih Y)
   ketoko supplier --name <Nama> --export  Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus
 
 Opsi umum (berlaku di semua perintah):

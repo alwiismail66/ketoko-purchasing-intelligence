@@ -23,7 +23,8 @@ Panduan operasional harian untuk menjalankan **Transfer Picking**, **Rencana PO*
         ├── 01_Transfer_2026-12-10.xlsx
         ├── 02_PO_2026-12-10.xlsx
         ├── 03_Lost_Sales_2026-12-10.xlsx
-        └── 04_Supplier_GMT_2026-12-10.xlsx
+        ├── 04_Supplier_GMT_2026-12-10.xlsx
+        └── 05_Top_Sales_2026-12-10.xlsx
 ```
 
 > **Catatan:** Tidak perlu rename file hasil export Ketoko. Semua script mendeteksi jenis file dan kode cabang secara otomatis.
@@ -56,6 +57,9 @@ ketoko lost-sales --input lost_sales.json
 # 4. Perbandingan List Supplier vs Datasheet Master (auto-merge semua .txt supplier di input/)
 ketoko supplier --name GMT
 ketoko supplier --name GMT --export  # setelah tandai "Y" di Sheet 1 -> cetak 04B_Import_Ketoko_*.xlsx siap upload Ketoko
+
+# 5. Analisa Penjualan Terbanyak per Kategori (+ Top 5 tab kategori terbesar)
+ketoko top-sales
 ```
 
 *(Alternatif dari dalam folder proyek: `npm run ops:init`, `npm run transfer`, `npm run po`, `npm run lost-sales`, `npm run supplier`.)*
