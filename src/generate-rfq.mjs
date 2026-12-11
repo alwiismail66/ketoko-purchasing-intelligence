@@ -104,6 +104,14 @@ function applyIcPreference(namaBarang, jenis) {
   return { displayName: `${clean} + IC`, note: 'Wajib + IC' };
 }
 
+function sortRfqItems(items) {
+  return [...items].sort((a, b) => {
+    const jCmp = str(a.jenis || 'ZZZ').localeCompare(str(b.jenis || 'ZZZ'));
+    if (jCmp !== 0) return jCmp;
+    return str(a.namaBarang).localeCompare(str(b.namaBarang));
+  });
+}
+
 function safeSlug(s) {
   return str(s).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'ALL';
 }
@@ -448,13 +456,14 @@ async function main() {
     const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
     const label = args.supplier ? `SISA ORDER -> ${args.supplier}` : 'SISA ORDER (ESTAFET)';
 
-    await writeCleanRfqWorkbook(outPath, sisaItems, { title: `DAFTAR ${label}`, dateStr: args.date });
+    const sortedSisa = sortRfqItems(sisaItems);
+    await writeCleanRfqWorkbook(outPath, sortedSisa, { title: `DAFTAR ${label}`, dateStr: args.date });
     console.log(`\n=== HASIL RFQ SISA ===`);
-    console.log(`  Item Sisa     : ${sisaItems.length} item (${sisaItems.reduce((s, x) => s + x.qtyOrder, 0)} pcs)`);
+    console.log(`  Item Sisa     : ${sortedSisa.length} item (${sortedSisa.reduce((s, x) => s + x.qtyOrder, 0)} pcs)`);
     console.log(`  Output File   : ${outPath}`);
     if (args.wa) {
       const txtPath = outPath.replace(/\.xlsx$/i, '.txt');
-      fs.writeFileSync(txtPath, formatWaText(sisaItems, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
+      fs.writeFileSync(txtPath, formatWaText(sortedSisa, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
       console.log(`  Teks WA       : ${txtPath}`);
     }
     return;
@@ -476,7 +485,8 @@ async function main() {
   }
 
   console.log('\n=== HASIL FILE RFQ SIAP KIRIM SUPPLIER ===');
-  for (const [supLabel, items] of groups.entries()) {
+  for (const [supLabel, rawItems] of groups.entries()) {
+    const items = sortRfqItems(rawItems);
     const rawOut = path.join(dayPaths.outputDir, `02B_RFQ_${safeSlug(supLabel)}_${args.date}.xlsx`);
     const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
     await writeCleanRfqWorkbook(outPath, items, {
