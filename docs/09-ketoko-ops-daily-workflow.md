@@ -15,6 +15,7 @@ Panduan operasional harian untuk menjalankan **Transfer Picking**, **Rencana PO*
     │   ├── PO Khusus Grup (90 Hari -_ SM 9 Hari)*.xlsx  (4 cabang: TSBJ, TSBS, TSSR, UTM)
     │   ├── Stok Ready Gudang TSGD*.xlsx                 (1 file)
     │   ├── Outstanding PO Flat*.xlsx                    (1 file)
+    │   ├── Invoice*.xlsx                                (opsional: Laporan Jual Per Item Per Gudang & Retur Jual 90H -> otomatis aktifkan Mode Net Sales, tanpa perlu rename!)
     │   ├── PO Khusus NonGrup*.xlsx                      (opsional, dilewati otomatis bila tidak ada)
     │   ├── WhatsApp-Lost-Sales.pdf                      (opsional, untuk Lost Sales)
     │   └── Supplier_GMT.txt                             (opsional, untuk Cek List Supplier)
@@ -44,11 +45,17 @@ ketoko transfer
 ketoko po
 ketoko po --budget 10000000
 
+# 2B. Export File RFQ Bersih Siap Kirim Supplier (baca baris "Y" + pecah otomatis per Sup 1)
+ketoko rfq
+ketoko rfq --wa                  # sekalian buat teks siap copas ke WA
+ketoko rfq --sisa                # setelah balasan supplier ditaruh di input/ -> export sisa saja
+
 # 3. Analisa Lost Sales (setelah ekstraksi JSON oleh AI)
 ketoko lost-sales --input lost_sales.json
 
-# 4. Perbandingan List Supplier vs Datasheet Master
+# 4. Perbandingan List Supplier vs Datasheet Master (auto-merge semua .txt supplier di input/)
 ketoko supplier --name GMT
+ketoko supplier --name GMT --export  # setelah tandai "Y" di Sheet 1 -> cetak 04B_Import_Ketoko_*.xlsx siap upload Ketoko
 ```
 
 *(Alternatif dari dalam folder proyek: `npm run ops:init`, `npm run transfer`, `npm run po`, `npm run lost-sales`, `npm run supplier`.)*

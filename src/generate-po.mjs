@@ -109,6 +109,25 @@ async function detectSourceFiles(dir) {
     entries.find((e) => /pesanan\s+pembelian/i.test(e.name)) ||
     null;
 
+  // Auto-detect Laporan Penjualan & Retur Penjualan by inspecting row 1 (tanpa perlu rename dari Invoice*.xlsx!)
+  let salesFile = null;
+  let returFile = null;
+  const otherCandidates = entries.filter(
+    (e) =>
+      !/^(datasheet|po\s+khusus|stok\s+ready|outstanding\s+po|pesanan\s+pembelian)/i.test(e.name) &&
+      !/(lost[\s_-]*sales|rfq|balasan|reply)/i.test(e.name)
+  );
+  for (const cand of otherCandidates) {
+    if (salesFile && returFile) break;
+    const meta = await peekReportMeta(cand.path);
+    if (!meta.title) continue;
+    if (!salesFile && /laporan\s+jual\s+per\s+item/i.test(meta.title)) {
+      salesFile = { ...cand, periodeText: meta.periodeText };
+    } else if (!returFile && /laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
+      returFile = { ...cand, periodeText: meta.periodeText };
+    }
+  }
+
   const poGrupByBranch = {};
   const poGrupCandidates = entries.filter((e) => /po\s+khusus\s+grup/i.test(e.name));
   for (const cand of poGrupCandidates) {
@@ -141,7 +160,159 @@ async function detectSourceFiles(dir) {
     throw new Error(`Tidak ditemukan file "PO Khusus Grup*.xlsx" (atau NonGrup) di ${dir}`);
   }
 
-  return { tsgdFile, outstandingPoFile, poGrupByBranch, poNonGrupByBranch };
+  return { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch };
+}
+
+async function peekReportMeta(filePath) {
+  let title = '';
+  let periodeText = '';
+  try {
+    const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
+      sharedStrings: 'cache',
+      hyperlinks: 'ignore',
+      styles: 'ignore',
+    });
+    for await (const ws of reader) {
+      for await (const row of ws) {
+        if (row.number > 3) break;
+        for (let c = 1; c <= Math.min(14, row.cellCount); c++) {
+          const val = str(row.getCell(c).value);
+          if (!title && /laporan\s+(retur\s+)?jual\s+per\s+item/i.test(val)) {
+            title = val;
+          }
+          if (!periodeText && /\d{4}-\d{2}-\d{2}.*-.*\d{4}-\d{2}-\d{2}/.test(val)) {
+            periodeText = val;
+          }
+        }
+      }
+      break;
+    }
+  } catch {
+    return { title: '', periodeText: '' };
+  }
+  return { title, periodeText };
+}
+
+function evaluatePeriodGuard(periodeText, expectedDays = 90) {
+  if (!periodeText) return { ok: true, effectiveDays: null, label: '(periode tidak terbaca)' };
+  const m = periodeText.match(/(\d{4}-\d{2}-\d{2}).*?-\s*(\d{4}-\d{2}-\d{2})/);
+  if (!m) return { ok: true, effectiveDays: null, label: periodeText };
+  const start = new Date(`${m[1]}T00:00:00`);
+  const endRaw = new Date(`${m[2]}T00:00:00`);
+  const today = new Date(`${getLocalDateStr()}T00:00:00`);
+  const effectiveEnd = endRaw > today ? today : endRaw;
+  const effectiveDays = Math.round((effectiveEnd - start) / 86400000) + 1;
+  const ok = Math.abs(effectiveDays - expectedDays) <= 7;
+  return {
+    ok,
+    effectiveDays,
+    startStr: m[1],
+    endStr: m[2],
+    label: `${m[1]} s/d ${m[2]} (~${effectiveDays} hari efektif)`,
+    warning: ok
+      ? ''
+      : `PERINGATAN: Rentang filter ~${effectiveDays} hari (seharusnya ~${expectedDays} hari)! Cek filter tanggal saat export Ketoko.`,
+  };
+}
+
+function cleanGrupName(rawRak) {
+  const s = str(rawRak);
+  if (!s) return '';
+  return s.includes('|') ? s.slice(0, s.indexOf('|')).trim() : s;
+}
+
+async function readSalesPerGudang(filePath, kodeToGrup) {
+  const byBranchGrup = new Map(); // `${branch}::${grup}` -> qty
+  const byBranchKode = new Map(); // `${branch}::${kode}` -> qty
+  const byGrup = new Map();
+  const byKode = new Map();
+  let rowCount = 0;
+  let unmappedCount = 0;
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { byBranchGrup, byBranchKode, byGrup, byKode, rowCount, unmappedCount };
+  }
+
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
+    sharedStrings: 'cache',
+    hyperlinks: 'ignore',
+    styles: 'ignore',
+  });
+
+  let currentGudang = null;
+  let hasGudangHeaders = false;
+
+  for await (const ws of reader) {
+    for await (const row of ws) {
+      const colA = str(row.getCell(1).value);
+      const colB = str(row.getCell(2).value);
+      if (colA === 'Gudang :') {
+        hasGudangHeaders = true;
+        currentGudang = colB.toUpperCase();
+        continue;
+      }
+      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
+      if (hasGudangHeaders && !BRANCHES.includes(currentGudang)) continue;
+
+      const qty = num(row.getCell(8).value); // Kolom H = Jumlah
+      if (qty <= 0) continue;
+
+      rowCount++;
+      byKode.set(colA, (byKode.get(colA) || 0) + qty);
+      if (currentGudang) {
+        const bk = `${currentGudang}::${colA}`;
+        byBranchKode.set(bk, (byBranchKode.get(bk) || 0) + qty);
+      }
+      const grup = kodeToGrup.get(colA);
+      if (grup) {
+        byGrup.set(grup, (byGrup.get(grup) || 0) + qty);
+        if (currentGudang) {
+          const bg = `${currentGudang}::${grup}`;
+          byBranchGrup.set(bg, (byBranchGrup.get(bg) || 0) + qty);
+        }
+      } else {
+        unmappedCount++;
+      }
+    }
+    break;
+  }
+
+  return { byBranchGrup, byBranchKode, byGrup, byKode, rowCount, unmappedCount };
+}
+
+async function readReturJual(filePath, kodeToGrup) {
+  const byGrup = new Map();
+  const byKode = new Map();
+  let rowCount = 0;
+  let unmappedCount = 0;
+  if (!filePath || !fs.existsSync(filePath)) return { byGrup, byKode, rowCount, unmappedCount };
+
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
+    sharedStrings: 'cache',
+    hyperlinks: 'ignore',
+    styles: 'ignore',
+  });
+
+  for await (const ws of reader) {
+    for await (const row of ws) {
+      const colA = str(row.getCell(1).value);
+      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
+
+      const qty = num(row.getCell(8).value); // Kolom H = Jumlah
+      if (qty <= 0) continue;
+
+      rowCount++;
+      byKode.set(colA, (byKode.get(colA) || 0) + qty);
+      const grup = kodeToGrup.get(colA);
+      if (grup) {
+        byGrup.set(grup, (byGrup.get(grup) || 0) + qty);
+      } else {
+        unmappedCount++;
+      }
+    }
+    break;
+  }
+
+  return { byGrup, byKode, rowCount, unmappedCount };
 }
 
 async function loadDatasheetKodeToGrup(masterPath) {
@@ -166,7 +337,7 @@ async function loadDatasheetKodeToGrup(masterPath) {
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const kode = str(cellVal(row.getCell(kodeCol)));
-    const rak = str(cellVal(row.getCell(rakCol)));
+    const rak = cleanGrupName(cellVal(row.getCell(rakCol)));
     if (kode && rak) map.set(kode, rak);
   }
   return map;
@@ -369,16 +540,34 @@ async function readLostSalesFreq(filePath) {
   return byNormGrup;
 }
 
-function buildRows(aggMap, stokMap, poMap, lostSalesMap, { periode, sm, batasLaris }) {
+function buildRows(aggMap, stokMap, poMap, lostSalesMap, { salesByBranchMap, salesMap, returMap, useNetSales }, { periode, sm, batasLaris }) {
   const rows = [];
   for (const rec of aggMap.values()) {
     const stokGd = stokMap.get(rec.key) || 0;
     const poBerjalan = poMap.get(rec.key) || 0;
-    const saranBeli = Math.max(0, rec.totalKebutuhan - stokGd - poBerjalan);
-    const prioritas = computePriority(saranBeli, rec.totalStokCab, rec.totalKeluar, poBerjalan, batasLaris);
+    const returQty = returMap ? returMap.get(rec.key) || 0 : 0;
+
+    let effectiveKeluar = rec.totalKeluar;
+    let effectiveKebutuhan = rec.totalKebutuhan;
+    if (useNetSales && salesMap) {
+      let grossSales = 0;
+      if (salesByBranchMap && salesByBranchMap.size > 0) {
+        for (const br of rec.branches) {
+          grossSales += salesByBranchMap.get(`${br}::${rec.key}`) || 0;
+        }
+      } else {
+        grossSales = salesMap.get(rec.key) || 0;
+      }
+      effectiveKeluar = Math.max(0, grossSales - returQty);
+      const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * sm);
+      effectiveKebutuhan = Math.max(0, netSm - rec.totalStokCab);
+    }
+
+    const saranBeli = Math.max(0, effectiveKebutuhan - stokGd - poBerjalan);
+    const prioritas = computePriority(saranBeli, rec.totalStokCab, effectiveKeluar, poBerjalan, batasLaris);
     const estHargaSatuan = rec.totalKebutuhan > 0 ? Math.round(rec.totalEstPo / rec.totalKebutuhan) : 0;
     const estTotal = saranBeli * estHargaSatuan;
-    const keluarPerHari = periode > 0 ? rec.totalKeluar / periode : 0;
+    const keluarPerHari = periode > 0 ? effectiveKeluar / periode : 0;
     const smQty = Math.ceil(keluarPerHari * sm);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
 
@@ -387,13 +576,14 @@ function buildRows(aggMap, stokMap, poMap, lostSalesMap, { periode, sm, batasLar
       subLabel: rec.subLabel,
       cabangCount: rec.branches.size,
       cabangList: [...rec.branches].sort().join(', '),
-      totalKeluar: rec.totalKeluar,
+      totalKeluar: effectiveKeluar,
+      returQty,
       keluarPerHari,
       smQty,
       totalStokCab: rec.totalStokCab,
       stokGd,
       poBerjalan,
-      totalKebutuhan: rec.totalKebutuhan,
+      totalKebutuhan: effectiveKebutuhan,
       saranBeli,
       lostSales,
       prioritas,
@@ -442,7 +632,7 @@ function priorityStyle(prioritas) {
 }
 
 function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batasLaris, budget }) {
-  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 3 }] });
+  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
   const lastRow = Math.max(4, rows.length + 3);
 
   // Row 1: Parameters (editable)
@@ -624,7 +814,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
 }
 
 function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, budget, maxSlots = 250 }) {
-  const ws = wb.addWorksheet('3_Kerja_PO_Estafet', { views: [{ state: 'frozen', ySplit: 3 }] });
+  const ws = wb.addWorksheet('3_Kerja_PO_Estafet', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
   const lastRow = 3 + maxSlots;
   const gRef = `'1_Hasil_PO_Grup'`;
   const ngRef = `'2_Hasil_PO_NonGrup'`;
@@ -918,6 +1108,34 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
         ? `OK (${audit.lostSalesMatched} grup cocok di PO)`
         : 'Opsional: jalankan ketoko lost-sales dulu jika ingin menampilkan frekuensi WA',
     ],
+    [
+      'Mode Velocity',
+      audit.salesFile ? 'NET SALES (Jual - Retur)' : 'MUTASI KELUAR (PO Khusus Grup)',
+      '-',
+      audit.salesFile
+        ? '100% bebas noise Transfer antar-cabang & Retur Pembelian'
+        : 'Opsional: taruh Laporan Jual Per Item Per Gudang di input/ untuk mode Net Sales',
+    ],
+    [
+      'Laporan Penjualan',
+      audit.salesFile ? audit.salesFile.name : '(TIDAK ADA)',
+      fmtTime(audit.salesFile),
+      audit.salesFile
+        ? audit.salesPeriod?.ok === false
+          ? `${audit.salesPeriod.warning} [${audit.salesPeriod.label}]`
+          : `OK (${audit.salesSummary.rowCount} baris, 4 cabang) | ${audit.salesPeriod?.label || ''}`
+        : 'Opsional',
+    ],
+    [
+      'Laporan Retur Jual',
+      audit.returFile ? audit.returFile.name : '(TIDAK ADA)',
+      fmtTime(audit.returFile),
+      audit.returFile
+        ? audit.returPeriod?.ok === false
+          ? `${audit.returPeriod.warning} [${audit.returPeriod.label}]`
+          : `OK (${audit.returSummary.rowCount} baris retur) | ${audit.returPeriod?.label || ''}`
+        : 'Opsional',
+    ],
   ];
 
   for (const b of BRANCHES) {
@@ -931,10 +1149,12 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
 
   for (const vals of auditRows) {
     const row = ws.getRow(cur++);
+    const isWarn = String(vals[3] || '').includes('PERINGATAN');
     vals.forEach((v, idx) => {
       const cell = row.getCell(idx + 1);
       cell.value = v;
-      cell.font = { name: 'Calibri', size: 10 };
+      cell.font = { name: 'Calibri', size: 10, bold: isWarn && idx === 3, color: isWarn && idx === 3 ? { argb: 'FF991B1B' } : undefined };
+      if (isWarn && idx === 3) cell.fill = FILL_P1;
       cell.border = BORDER_THIN;
     });
   }
@@ -949,7 +1169,8 @@ async function main() {
   const rawOutPath = args.out || path.join(dayPaths.outputDir, `02_PO_${args.date}.xlsx`);
   const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
 
-  const { tsgdFile, outstandingPoFile, poGrupByBranch, poNonGrupByBranch } = await detectSourceFiles(inputDir);
+  const { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch } =
+    await detectSourceFiles(inputDir);
   const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
   const lostSalesFile = detectLostSalesFile({
     explicitPath: args.lostSales,
@@ -957,12 +1178,23 @@ async function main() {
     inputDir,
   });
 
+  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, args.periode) : null;
+  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, args.periode) : null;
+
   console.log('=== FILE SUMBER PO TERDETEKSI OTOMATIS ===');
   console.log(`  Input Dir      : ${inputDir}`);
   console.log(`  TSGD           : ${tsgdFile ? tsgdFile.name : '(tidak ada -> Stok GD = 0)'}`);
   console.log(`  Outstanding PO : ${outstandingPoFile ? outstandingPoFile.name : '(tidak ada -> PO Berjalan = 0)'}`);
   console.log(`  Master Lookup  : ${masterPath || '(tidak ada)'}`);
   console.log(`  Lost Sales WA  : ${lostSalesFile ? lostSalesFile.name : '(opsional, tidak ada -> kolom Lost Sales = 0)'}`);
+  console.log(
+    `  Penjualan 90H  : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
+  );
+  if (salesPeriod && !salesPeriod.ok) console.warn(`  ⚠️  ${salesPeriod.warning}`);
+  console.log(
+    `  Retur Jual 90H : ${returFile ? `${returFile.name} [${returPeriod.label}]` : '(opsional, tidak ada -> Retur = 0)'}`
+  );
+  if (returPeriod && !returPeriod.ok) console.warn(`  ⚠️  ${returPeriod.warning}`);
   for (const b of BRANCHES) {
     console.log(`  Grup ${b.padEnd(4)}      : ${poGrupByBranch[b] ? poGrupByBranch[b].name : '(tidak ditemukan)'}`);
   }
@@ -982,12 +1214,30 @@ async function main() {
   const poData = await readOutstandingPo(outstandingPoFile?.path, combinedKodeToGrup);
 
   const lostSalesMap = await readLostSalesFreq(lostSalesFile?.path);
+  const salesData = await readSalesPerGudang(salesFile?.path, combinedKodeToGrup);
+  const returData = await readReturJual(returFile?.path, combinedKodeToGrup);
+  const useNetSales = Boolean(salesFile);
+
   const grupAgg = await readPoGrupBranches(poGrupByBranch);
   const nonGrupAgg = await readPoNonGrupBranches(poNonGrupByBranch);
 
   const params = { periode: args.periode, sm: args.sm, batasLaris: args.batasLaris };
-  const grupRows = buildRows(grupAgg, tsgdData.byGrup, poData.byGrup, lostSalesMap, params);
-  const nonGrupRows = buildRows(nonGrupAgg, tsgdData.byKode, poData.byKode, lostSalesMap, params);
+  const grupRows = buildRows(
+    grupAgg,
+    tsgdData.byGrup,
+    poData.byGrup,
+    lostSalesMap,
+    { salesByBranchMap: salesData.byBranchGrup, salesMap: salesData.byGrup, returMap: returData.byGrup, useNetSales },
+    params
+  );
+  const nonGrupRows = buildRows(
+    nonGrupAgg,
+    tsgdData.byKode,
+    poData.byKode,
+    lostSalesMap,
+    { salesByBranchMap: salesData.byBranchKode, salesMap: salesData.byKode, returMap: returData.byKode, useNetSales },
+    params
+  );
   const lostSalesMatched = [...grupRows, ...nonGrupRows].filter((r) => r.lostSales > 0).length;
 
   const actionableRows = [
@@ -1022,6 +1272,7 @@ async function main() {
     nonGrupLastRow,
     hasNonGrup: nonGrupRows.length > 0,
     budget: args.budget,
+    maxSlots: Math.max(100, grupRows.length + nonGrupRows.length),
   });
   writeRekapAndAuditSheet(wb, {
     kerjaLastRow,
@@ -1035,6 +1286,12 @@ async function main() {
       masterPath,
       lostSalesFile,
       lostSalesMatched,
+      salesFile,
+      returFile,
+      salesPeriod,
+      returPeriod,
+      salesSummary: { rowCount: salesData.rowCount, unmappedCount: salesData.unmappedCount },
+      returSummary: { rowCount: returData.rowCount, unmappedCount: returData.unmappedCount },
       poGrupByBranch,
       poNonGrupByBranch,
       poSummary: { rowCount: poData.rowCount, unmappedCount: poData.unmappedCount },

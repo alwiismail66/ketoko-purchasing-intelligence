@@ -26,6 +26,9 @@ case "$cmd" in
   po)
     exec node "${REPO_ROOT}/src/generate-po.mjs" "$@"
     ;;
+  rfq)
+    exec node "${REPO_ROOT}/src/generate-rfq.mjs" "$@"
+    ;;
   lost-sales)
     exec python3 "${REPO_ROOT}/scripts/generate_lost_sales_excel.py" "$@"
     ;;
@@ -40,8 +43,10 @@ Perintah:
   ketoko init [YYYY-MM-DD]            Buat folder harian ~/Downloads/Ketoko_Ops/<tgl>/{input,output}
   ketoko transfer [opsi]              Generate 01_Transfer_<tgl>.xlsx
   ketoko po [opsi]                    Generate 02_PO_<tgl>.xlsx
+  ketoko rfq [opsi]                   Export RFQ bersih siap kirim supplier (02B_RFQ_*.xlsx)
   ketoko lost-sales --input <json>    Generate 03_Lost_Sales_<tgl>.xlsx
-  ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx
+  ketoko supplier --name <Nama>       Generate 04_Supplier_<Nama>_<tgl>.xlsx (3 sheet + Pilih Y)
+  ketoko supplier --name <Nama> --export  Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus
 
 Opsi umum (berlaku di semua perintah):
   --date YYYY-MM-DD                   Proses tanggal tertentu (default: hari ini)
@@ -49,6 +54,8 @@ Opsi umum (berlaku di semua perintah):
 
 Opsi khusus:
   ketoko po --budget 10000000         Ubah pagu budget awal (Rp)
+  ketoko rfq --sisa                   Export hanya item yang masih kurang (baca balasan di input/ & Sheet 3)
+  ketoko rfq --wa                     Sekalian buat file .txt siap copas ke WhatsApp
   ketoko transfer --strategy cleanup  Habiskan stok tanggung dulu (default: fast-pick)
 EOF
     ;;

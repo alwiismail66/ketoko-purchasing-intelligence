@@ -11,6 +11,7 @@
     "transfer": "node src/generate-transfer-picking.mjs",
     "transfer:picking": "node src/generate-transfer-picking.mjs",
     "po": "node src/generate-po.mjs",
+    "rfq": "node src/generate-rfq.mjs",
     "lost-sales": "python3 scripts/generate_lost_sales_excel.py",
     "supplier": "node scripts/compare-supplier-list.mjs",
     "template:transfer": "node src/build-transfer-template.mjs",
