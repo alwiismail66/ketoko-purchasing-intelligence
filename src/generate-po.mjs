@@ -43,6 +43,7 @@ function parseArgs(argv) {
     out: null,
     master: null,
     lostSales: null,
+    lostSalesDays: 14,
     overwrite: false,
     periode: 90,
     sm: 9,
@@ -56,6 +57,7 @@ function parseArgs(argv) {
     else if (a === '--out' && argv[i + 1]) args.out = path.resolve(expandHome(argv[++i]));
     else if (a === '--master' && argv[i + 1]) args.master = argv[++i];
     else if (a === '--lost-sales' && argv[i + 1]) args.lostSales = path.resolve(expandHome(argv[++i]));
+    else if (a === '--lost-sales-days' && argv[i + 1]) args.lostSalesDays = Math.max(1, Number(argv[++i]) || 14);
     else if (a === '--overwrite') args.overwrite = true;
     else if (a === '--periode' && argv[i + 1]) args.periode = Number(argv[++i]) || 90;
     else if (a === '--sm' && argv[i + 1]) args.sm = Number(argv[++i]) || 9;
@@ -495,15 +497,54 @@ function normKey(s) {
   return str(s).toUpperCase().replace(/\s+/g, ' ');
 }
 
-function detectLostSalesFile({ explicitPath, outputDir, inputDir }) {
+function detectLostSalesFiles({ explicitPath, opsRoot, targetDateStr, windowDays = 14, inputDir }) {
   if (explicitPath && fs.existsSync(explicitPath)) {
     const stat = fs.statSync(explicitPath);
-    return { name: path.basename(explicitPath), path: explicitPath, mtimeMs: stat.mtimeMs, mtime: stat.mtime };
+    return [{ name: path.basename(explicitPath), path: explicitPath, mtimeMs: stat.mtimeMs, mtime: stat.mtime }];
   }
-  const searchDirs = [outputDir, inputDir].filter((d) => d && fs.existsSync(d));
-  for (const dir of searchDirs) {
-    const matches = fs
-      .readdirSync(dir)
+
+  const found = [];
+  const targetMs = new Date(`${targetDateStr}T00:00:00`).getTime();
+  const minMs = targetMs - (windowDays - 1) * 86400000;
+
+  // Scan semua folder tanggal YYYY-MM-DD dalam window 14 hari terakhir di ~/Downloads/Ketoko_Ops/
+  if (opsRoot && fs.existsSync(opsRoot)) {
+    const dayDirs = fs
+      .readdirSync(opsRoot)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .filter((d) => {
+        const ms = new Date(`${d}T00:00:00`).getTime();
+        return Number.isFinite(ms) && ms >= minMs && ms <= targetMs;
+      })
+      .sort();
+
+    for (const d of dayDirs) {
+      const outDir = path.join(opsRoot, d, 'output');
+      if (!fs.existsSync(outDir)) continue;
+      // Ambil hanya 1 file Lost Sales terbaru per tanggal (cegah hitung ganda _v2)
+      const newest = fs
+        .readdirSync(outDir)
+        .filter(
+          (f) =>
+            f.toLowerCase().endsWith('.xlsx') &&
+            !f.startsWith('.~lock.') &&
+            !f.startsWith('~$') &&
+            /lost[_\s-]*sales/i.test(f)
+        )
+        .map((f) => {
+          const full = path.join(outDir, f);
+          const stat = fs.statSync(full);
+          return { name: f, path: full, dateDir: d, mtimeMs: stat.mtimeMs, mtime: stat.mtime };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
+      if (newest) found.push(newest);
+    }
+  }
+
+  // Fallback: jika tidak ada di output/, cek di inputDir
+  if (found.length === 0 && inputDir && fs.existsSync(inputDir)) {
+    const inFile = fs
+      .readdirSync(inputDir)
       .filter(
         (f) =>
           f.toLowerCase().endsWith('.xlsx') &&
@@ -512,30 +553,33 @@ function detectLostSalesFile({ explicitPath, outputDir, inputDir }) {
           /lost[_\s-]*sales/i.test(f)
       )
       .map((f) => {
-        const full = path.join(dir, f);
+        const full = path.join(inputDir, f);
         const stat = fs.statSync(full);
         return { name: f, path: full, mtimeMs: stat.mtimeMs, mtime: stat.mtime };
       })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    if (matches[0]) return matches[0];
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
+    if (inFile) found.push(inFile);
   }
-  return null;
+
+  return found;
 }
 
-async function readLostSalesFreq(filePath) {
+async function readLostSalesFreq(filePaths) {
   const byNormGrup = new Map();
-  if (!filePath || !fs.existsSync(filePath)) return byNormGrup;
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(filePath);
-  const ws = wb.getWorksheet('Rekomendasi_Order') || wb.worksheets[1] || wb.worksheets[0];
-  if (!ws || ws.rowCount < 2) return byNormGrup;
+  for (const filePath of filePaths) {
+    if (!filePath || !fs.existsSync(filePath)) continue;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(filePath);
+    const ws = wb.getWorksheet('Rekomendasi_Order') || wb.worksheets[1] || wb.worksheets[0];
+    if (!ws || ws.rowCount < 2) continue;
 
-  for (let r = 2; r <= ws.rowCount; r++) {
-    const row = ws.getRow(r);
-    const grup = normKey(cellVal(row.getCell(2)));
-    const freq = num(cellVal(row.getCell(3)));
-    if (!grup || freq <= 0) continue;
-    byNormGrup.set(grup, (byNormGrup.get(grup) || 0) + freq);
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const grup = normKey(cellVal(row.getCell(2)));
+      const freq = num(cellVal(row.getCell(3)));
+      if (!grup || freq <= 0) continue;
+      byNormGrup.set(grup, (byNormGrup.get(grup) || 0) + freq);
+    }
   }
   return byNormGrup;
 }
@@ -1102,10 +1146,10 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
     ],
     [
       'Lost Sales (WA)',
-      audit.lostSalesFile ? audit.lostSalesFile.name : '(TIDAK ADA)',
-      fmtTime(audit.lostSalesFile),
-      audit.lostSalesFile
-        ? `OK (${audit.lostSalesMatched} grup cocok di PO)`
+      audit.lostSalesFiles.length > 0 ? audit.lostSalesFiles.map((f) => f.name).join(', ') : '(TIDAK ADA)',
+      audit.lostSalesFiles.length > 0 ? fmtTime(audit.lostSalesFiles[audit.lostSalesFiles.length - 1]) : '-',
+      audit.lostSalesFiles.length > 0
+        ? `OK (${audit.lostSalesFiles.length} file rolling ${audit.lostSalesDays}H, ${audit.lostSalesMatched} grup cocok di PO)`
         : 'Opsional: jalankan ketoko lost-sales dulu jika ingin menampilkan frekuensi WA',
     ],
     [
@@ -1172,9 +1216,11 @@ async function main() {
   const { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch } =
     await detectSourceFiles(inputDir);
   const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
-  const lostSalesFile = detectLostSalesFile({
+  const lostSalesFiles = detectLostSalesFiles({
     explicitPath: args.lostSales,
-    outputDir: dayPaths.outputDir,
+    opsRoot: dayPaths.opsRoot,
+    targetDateStr: args.date,
+    windowDays: args.lostSalesDays,
     inputDir,
   });
 
@@ -1186,7 +1232,13 @@ async function main() {
   console.log(`  TSGD           : ${tsgdFile ? tsgdFile.name : '(tidak ada -> Stok GD = 0)'}`);
   console.log(`  Outstanding PO : ${outstandingPoFile ? outstandingPoFile.name : '(tidak ada -> PO Berjalan = 0)'}`);
   console.log(`  Master Lookup  : ${masterPath || '(tidak ada)'}`);
-  console.log(`  Lost Sales WA  : ${lostSalesFile ? lostSalesFile.name : '(opsional, tidak ada -> kolom Lost Sales = 0)'}`);
+  console.log(
+    `  Lost Sales WA  : ${
+      lostSalesFiles.length > 0
+        ? `${lostSalesFiles.map((f) => f.name).join(', ')} [Rolling ${args.lostSalesDays}H]`
+        : '(opsional, tidak ada -> kolom Lost Sales = 0)'
+    }`
+  );
   console.log(
     `  Penjualan 90H  : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
   );
@@ -1213,7 +1265,7 @@ async function main() {
   const combinedKodeToGrup = new Map([...datasheetKodeToGrup, ...tsgdData.kodeToGrup]);
   const poData = await readOutstandingPo(outstandingPoFile?.path, combinedKodeToGrup);
 
-  const lostSalesMap = await readLostSalesFreq(lostSalesFile?.path);
+  const lostSalesMap = await readLostSalesFreq(lostSalesFiles.map((f) => f.path));
   const salesData = await readSalesPerGudang(salesFile?.path, combinedKodeToGrup);
   const returData = await readReturJual(returFile?.path, combinedKodeToGrup);
   const useNetSales = Boolean(salesFile);
@@ -1284,7 +1336,8 @@ async function main() {
       tsgdFile,
       outstandingPoFile,
       masterPath,
-      lostSalesFile,
+      lostSalesFiles,
+      lostSalesDays: args.lostSalesDays,
       lostSalesMatched,
       salesFile,
       returFile,
