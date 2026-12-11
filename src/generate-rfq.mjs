@@ -45,6 +45,8 @@ function parseArgs(argv) {
     sisa: false,
     reply: [],
     wa: false,
+    waQty: false,
+    waBatch: 30,
     overwrite: false,
   };
   for (let i = 2; i < argv.length; i++) {
@@ -55,6 +57,10 @@ function parseArgs(argv) {
     else if (a === '--sisa') args.sisa = true;
     else if (a === '--reply' && argv[i + 1]) args.reply.push(path.resolve(expandHome(argv[++i])));
     else if (a === '--wa') args.wa = true;
+    else if (a === '--wa-qty') {
+      args.wa = true;
+      args.waQty = true;
+    } else if (a === '--wa-batch' && argv[i + 1]) args.waBatch = Math.max(0, Number(argv[++i]) || 0);
     else if (a === '--overwrite') args.overwrite = true;
   }
   return args;
@@ -82,6 +88,20 @@ function num(v) {
 
 function normKey(s) {
   return str(s).toUpperCase().replace(/\s+/g, ' ');
+}
+
+function isChargerBoardOrPcb(namaBarang, jenis) {
+  const txt = `${namaBarang} ${jenis}`.toUpperCase();
+  return /\b(PCB\s*CHG|FLX\s*CHG|FLEX\s*CHG|BOARD\s*&\s*FLX\s*CHARGER|UI\s*BOARD|UI\s*C\/C|CHARGER\s*BOARD|PCB\s*CHARGER)\b/i.test(
+    txt
+  );
+}
+
+function applyIcPreference(namaBarang, jenis) {
+  const clean = str(namaBarang).replace(/\s+/g, ' ');
+  if (!isChargerBoardOrPcb(clean, jenis)) return { displayName: clean, note: '' };
+  if (/(^|[\s+])IC\b/i.test(clean)) return { displayName: clean, note: 'Wajib + IC' };
+  return { displayName: `${clean} + IC`, note: 'Wajib + IC' };
 }
 
 function safeSlug(s) {
@@ -157,11 +177,18 @@ async function readPickedItemsFromPo(poFilePath) {
       const qtyOrder = hasOverride ? num(qtyBeliRaw) : saranBeli;
       if (qtyOrder <= 0) continue;
 
+      const rawName = isNonGrup ? `${key} - ${sub}` : key;
+      const jenis = isNonGrup ? '' : sub;
+      const { displayName, note } = applyIcPreference(rawName, jenis);
+
       picked.push({
         tipe: isNonGrup ? 'NON-GRUP' : 'GRUP',
-        namaBarang: isNonGrup ? `${key} - ${sub}` : key,
-        matchKey: normKey(isNonGrup ? `${key} - ${sub}` : key),
-        altKey: normKey(key),
+        namaBarang: displayName,
+        jenis,
+        note,
+        matchKey: normKey(displayName),
+        altKey: normKey(rawName),
+        rawKey: normKey(key),
         qtyOrder,
         sup1: '',
         dealSheet3: 0,
@@ -298,7 +325,7 @@ async function writeCleanRfqWorkbook(outPath, items, { title, dateStr }) {
     row.getCell(4).value = null; // Qty Tersedia (diisi supplier)
     row.getCell(5).value = null; // Harga Satuan (opsional diisi supplier)
     row.getCell(6).value = { formula: `IF(OR(D${r}="",E${r}=""),0,D${r}*E${r})`, result: 0 };
-    row.getCell(7).value = '';
+    row.getCell(7).value = it.note || '';
 
     for (let c = 1; c <= 7; c++) {
       const cell = row.getCell(c);
@@ -347,13 +374,22 @@ async function writeCleanRfqWorkbook(outPath, items, { title, dateStr }) {
   await wb.xlsx.writeFile(outPath);
 }
 
-function formatWaText(label, dateStr, items) {
-  const lines = [`*ORDER / CEK STOK (${label}) — ${dateStr}*`, ''];
-  items.forEach((it, idx) => {
-    lines.push(`${idx + 1}. ${it.namaBarang} — *${it.qtyOrder} pcs*`);
+function formatWaText(items, { includeQty = false, batchSize = 30 } = {}) {
+  const lines = items.map((it) => {
+    const base = `- ${it.namaBarang}`;
+    return includeQty ? `${base} x${it.qtyOrder}` : base;
   });
-  lines.push('', `Total: ${items.length} item (${items.reduce((s, x) => s + x.qtyOrder, 0)} pcs)`);
-  return lines.join('\n');
+  if (!batchSize || lines.length <= batchSize) {
+    return `${lines.join('\n')}\ncek\n`;
+  }
+  const blocks = [];
+  for (let i = 0; i < lines.length; i += batchSize) {
+    const chunk = lines.slice(i, i + batchSize);
+    const batchNo = Math.floor(i / batchSize) + 1;
+    const totalBatches = Math.ceil(lines.length / batchSize);
+    blocks.push(`=== BAGIAN ${batchNo}/${totalBatches} ===\n${chunk.join('\n')}\ncek`);
+  }
+  return `${blocks.join('\n\n')}\n`;
 }
 
 async function main() {
@@ -390,7 +426,11 @@ async function main() {
 
     const sisaItems = [];
     for (const it of picked) {
-      const fromReply = fulfilledMap.get(it.matchKey) || fulfilledMap.get(it.altKey) || 0;
+      const fromReply =
+        fulfilledMap.get(it.matchKey) ||
+        fulfilledMap.get(it.altKey) ||
+        fulfilledMap.get(it.rawKey) ||
+        0;
       const fulfilled = Math.max(fromReply, it.dealSheet3);
       const sisaQty = Math.max(0, it.qtyOrder - fulfilled);
       if (sisaQty > 0) {
@@ -414,7 +454,7 @@ async function main() {
     console.log(`  Output File   : ${outPath}`);
     if (args.wa) {
       const txtPath = outPath.replace(/\.xlsx$/i, '.txt');
-      fs.writeFileSync(txtPath, formatWaText(label, args.date, sisaItems), 'utf8');
+      fs.writeFileSync(txtPath, formatWaText(sisaItems, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
       console.log(`  Teks WA       : ${txtPath}`);
     }
     return;
@@ -447,7 +487,7 @@ async function main() {
     console.log(`  [${supLabel}] ${items.length} item (${totalQty} pcs) -> ${outPath}`);
     if (args.wa) {
       const txtPath = outPath.replace(/\.xlsx$/i, '.txt');
-      fs.writeFileSync(txtPath, formatWaText(supLabel, args.date, items), 'utf8');
+      fs.writeFileSync(txtPath, formatWaText(items, { includeQty: args.waQty, batchSize: args.waBatch }), 'utf8');
       console.log(`    Teks WA -> ${txtPath}`);
     }
   }
