@@ -23,22 +23,22 @@ Panduan ringkas & lengkap seluruh perintah CLI **Ketoko Purchasing Intelligence*
 
 ---
 
-## 2. Daftar File yang Dimasukkan ke `input/` (Tanpa Perlu Rename File Ketoko)
+## 2. Daftar File yang Dimasukkan ke `input/` (Menu & Nama Template Persis di Ketoko POS)
 
-| No | File Export dari Ketoko / WA | Filter di Ketoko | Dipakai Oleh | Status |
-| :---: | :--- | :--- | :--- | :---: |
-| 1 | **`PO Khusus Grup (90H)`** *(4 file)* | Rolling 90 hari, 1× per cabang (`TSBJ`, `TSBS`, `TSSR`, `UTM`) | `transfer`, `po` | **Wajib** |
-| 2 | **`Stok Ready Gudang TSGD`** *(1 file)* | 1 hari, Gudang `TSGD`, tanpa stok nol | `transfer`, `po`, `lost-sales` | **Wajib** |
-| 3 | **`Outstanding PO Flat`** *(1 file)* | Pesanan Pembelian belum diterima | `po`, `lost-sales` | **Sangat Disarankan** |
-| 4 | **`Laporan Jual Per Item Per Gudang`** *(1 file, `Invoice*.xlsx`)* | Rolling 90 hari, **`-- Semua Gudang --`** | `transfer`, `po`, `top-sales` | **Sangat Disarankan** *(Mode Net Sales)* |
-| 5 | **`Laporan Retur Jual Per Item`** *(1 file, `Invoice*.xlsx`)* | Rolling 90 hari, **`-- Semua Gudang --`** | `po`, `top-sales` | **Sangat Disarankan** *(Pengurang Retur)* |
-| 6 | **`PO Khusus NonGrup (90H)`** *(maks 4 file)* | Rolling 90 hari, per cabang | `po` | Opsional |
-| 7 | **`Datasheet*.xlsx`** | Export master item (bila ada SKU baru / edit Rak) | Semua perintah | Opsional *(fallback `_master/` & `data/master/`)* |
-| 8 | **`Lost_Sales.txt`** / **`Lost_Sales.pdf`** | Export chat WA Lost Sales | `lost-sales` | Opsional |
-| 9 | **`Supplier_<Nama>.txt`** *(mis. `Supplier_GMT.txt`)* | Broadcast WA barang masuk supplier | `supplier` | Opsional |
-| 10 | **Balasan RFQ Supplier** *(`02B_RFQ_*.xlsx` / `Balasan_*.xlsx`)* | File RFQ yang sudah diisi `Qty Tersedia` oleh supplier | `rfq --sisa` | Opsional |
+> **Catatan:** File hasil export dari Ketoko POS **tidak perlu di-rename**. Input dulu **Pembelian** (barang datang) dan **Pesanan Pembelian / PO** (barang masih di jalan), baru export file ke `input/`.
 
-> **Urutan wajib di Ketoko sebelum export:** Input dulu **Pembelian** (barang datang) dan **Pesanan Pembelian / PO** (barang masih di jalan), baru export file ke `input/`. Proses **Transfer** boleh menyusul/paralel karena hanya pindah stok internal.
+| No | Menu Laporan di Ketoko POS | Pilihan di Kotak `Pilih Laporan` (Nama Template Persis) | Filter Wajib di Ketoko | Dipakai Oleh | Status |
+| :---: | :--- | :--- | :--- | :--- | :---: |
+| 1 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus Grup (90 Hari -> SM 9 Hari)`** *(4 file)* | Periode **Rolling 90H**, Gudang **1 per 1** (`TSBJ`, `TSBS`, `TSSR`, `UTM`), centang `Tampil stok Nol` | `transfer`, `po` | **Wajib** |
+| 2 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`Stok Ready Gudang TSGD (Flat Picking Transfer)`** *(1 file)* | Periode **1 hari (hari ini)**, Gudang **`TSGD`**, **jangan** centang `Tampil stok Nol` | `transfer`, `po`, `lost-sales` | **Wajib** |
+| 3 | **`Laporan Pesanan Pembelian`** (`/menulappesananpembelian`) | **`Outstanding PO Flat Excel (Pesanan Pembelian)`** *(1 file)* | Status PO belum diterima penuh (`Diterima: Belum / Sebagian`) | `po`, `lost-sales` | **Sangat Disarankan** |
+| 4 | **`Laporan Penjualan Per Item`** (`/menulapjualperitem`) | **`Laporan Jual Per Item Per Gudang`** *(scroll ke bawah — bukan yang biasa! Keluar sbg `Invoice*.xlsx`)* | Tanggal **Rolling 90H**, Gudang **`-- Semua Gudang --`**, lainnya default | `transfer`, `po`, `top-sales` | **Sangat Disarankan** *(Mode Net Sales)* |
+| 5 | **`Laporan Retur Penjualan per Item`** (`/menulapreturjualperitem`) | **`Laporan Retur Jual Per Item`** *(urutan paling atas! Keluar sbg `Invoice*.xlsx`)* | Tanggal **Rolling 90H**, Gudang **`-- Semua Gudang --`**, lainnya default | `po`, `top-sales` | **Sangat Disarankan** *(Pengurang Retur)* |
+| 6 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus NonGrup (90 Hari -> SM 9 Hari)`** *(maks 4 file)* | Periode **Rolling 90H**, Gudang 1 per 1 (`TSBJ`..`UTM`) | `po` | Opsional |
+| 7 | **`Daftar Item`** (`/listitem`) | Export Excel **`Datasheet-O-*.xlsx`** *(saat ada SKU baru / edit Rak)* | Taruh di `_master/` atau `input/` *(otomatis fallback `data/master/`)* | Semua perintah | Opsional |
+| 8 | Chat WhatsApp Cabang | File **`Lost_Sales.txt`** atau **`Lost_Sales.pdf`** | Taruh di `input/` | `lost-sales` | Opsional |
+| 9 | Broadcast WA Supplier | File **`Supplier_<Nama>.txt`** *(mis. `Supplier_GMT.txt`)* | Taruh di `input/` | `supplier` | Opsional |
+| 10 | Balasan RFQ Supplier | File **`02B_RFQ_*.xlsx`** / **`Balasan_*.xlsx`** *(kolom `Qty Tersedia` sudah diisi)* | Taruh di `input/` | `rfq --sisa` | Opsional |
 
 ---
 
