@@ -58,10 +58,26 @@ export function getOpsRoot() {
   return path.join(os.homedir(), 'Downloads', 'Ketoko_Ops');
 }
 
+export function validateDateStr(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    throw new Error(
+      `Format tanggal tidak valid: "${s}". Gunakan format YYYY-MM-DD (contoh: 2026-12-12).`
+    );
+  }
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+    throw new Error(`Tanggal tidak valid di kalender: "${s}".`);
+  }
+  return s;
+}
+
 export function resolveDayPaths(dateStr = getLocalDateStr()) {
+  const validDate = validateDateStr(dateStr);
   const opsRoot = getOpsRoot();
   const masterDir = path.join(opsRoot, '_master');
-  const dayDir = path.join(opsRoot, dateStr);
+  const dayDir = path.join(opsRoot, validDate);
   const inputDir = path.join(dayDir, 'input');
   const outputDir = path.join(dayDir, 'output');
   const outputDirs = {
@@ -73,7 +89,7 @@ export function resolveDayPaths(dateStr = getLocalDateStr()) {
     analisa: path.join(outputDir, OUTPUT_SUBDIRS.analisa),
     history: path.join(outputDir, OUTPUT_SUBDIRS.history),
   };
-  return { opsRoot, masterDir, dateStr, dayDir, inputDir, outputDir, outputDirs };
+  return { opsRoot, masterDir, dateStr: validDate, dayDir, inputDir, outputDir, outputDirs };
 }
 
 export function ensureDayDirs(dateStr = getLocalDateStr()) {
@@ -190,4 +206,39 @@ export function resolveSafeOutputPath(targetPath, overwrite = false, { historyDi
       v++;
     }
   }
+}
+
+/**
+ * Atomic safe writer: tulis ke file sementara `.tmp` terlebih dahulu.
+ * Hanya jika penulisan sukses, file lama diarsipkan ke `_history/` lalu `.tmp` di-rename ke target.
+ * Mencegah folder output kehilangan file lama apabila proses generate gagal di tengah jalan.
+ */
+export async function writeFileAtomically(targetPath, writeFn, { overwrite = false, historyDir = null } = {}) {
+  const dir = path.dirname(targetPath);
+  const ext = path.extname(targetPath);
+  const stem = path.basename(targetPath, ext);
+  fs.mkdirSync(dir, { recursive: true });
+
+  const tmpPath = path.join(dir, `.${stem}.${process.pid}.${Date.now()}.tmp${ext}`);
+  try {
+    await writeFn(tmpPath);
+    const finalPath = resolveSafeOutputPath(targetPath, overwrite, { historyDir });
+    fs.renameSync(tmpPath, finalPath);
+    return finalPath;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+export async function writeWorkbookAtomically(wb, targetPath, opts = {}) {
+  return writeFileAtomically(targetPath, (tmpPath) => wb.xlsx.writeFile(tmpPath), opts);
+}
+
+export async function writeTextAtomically(content, targetPath, opts = {}) {
+  return writeFileAtomically(targetPath, (tmpPath) => fs.writeFileSync(tmpPath, content, 'utf8'), opts);
 }

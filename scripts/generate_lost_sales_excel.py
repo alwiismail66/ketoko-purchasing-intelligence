@@ -45,6 +45,8 @@ def find_file_by_keywords(folder: Path, include_any: tuple, exclude_any: tuple =
         return None
     matches = []
     for f in sorted(folder.glob("*.xlsx")):
+        if f.name.startswith("~$") or f.name.startswith(".~lock."):
+            continue
         name = f.name.lower()
         if any(ex in name for ex in exclude_any):
             continue

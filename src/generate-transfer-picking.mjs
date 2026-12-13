@@ -2,53 +2,52 @@
 /**
  * Opsi B: 1-Click Local Transfer Picking Generator (Cross-platform: Linux, Windows, macOS)
  *
- * Reads the latest Ketoko MRT exports directly from ~/Downloads (or --dir):
- *   - Stok Ready Gudang TSGD (Flat Picking Transfer)*.xlsx
- *   - PO Khusus Grup (90 Hari -_ SM 9 Hari)*.xlsx  (auto-detects latest file per branch: TSBJ, TSBS, TSSR, UTM)
+ * Terintegrasi penuh dengan standar Ketoko_Ops:
+ *   - Input default : ~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/
+ *   - Output default: ~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/01_transfer/01_Transfer_<YYYY-MM-DD>.xlsx
+ *   - Auto-arsip    : versi sebelumnya otomatis pindah ke output/_history/ (kecuali --overwrite)
+ *   - Guardrails    : fail-closed (kelengkapan 4 cabang, lupa Tampil stok Nol, period guard 90H, freshness)
+ *   - Mode Velocity : otomatis pakai NET SALES PER CABANG jika Laporan Jual Per Item Per Gudang ada di input/
  *
- * Output (3 clean sheets, ZERO blank rows, compact 17-column layout):
- *   1. 1_Picking_Siap_Kirim     : Master active table (CEK ULANG at top, then Total Kirim & Ready TSGD DESC).
- *                                 Edit langsung di kolom KUNING (Kirim TSBJ..UTM) jika ingin mengubah jatah.
- *   2. 2_Picking_Gudang_Urut_Rak: Siap cetak untuk gudang, urut Rak TSGD A-Z, otomatis mengikuti editan di Sheet 1.
- *   3. 3_Rekap_Per_Cabang       : Ringkasan SKU & Qty per cabang + audit file sumber.
- *
- * Usage:
- *   npm run transfer:picking
- *   node src/generate-transfer-picking.mjs --dir ~/Downloads --strategy fast-pick
- *   node src/generate-transfer-picking.mjs --strategy cleanup --out output/custom.xlsx
+ * UI/UX Features:
+ *   - 2-Row Grouped Header dengan kode cabang singkat (GD, BJ, BS, SR, UT)
+ *   - Kolom Stok Cabang (Sisa Stok) + alert merah tebal untuk stok 0 (stockout)
+ *   - Prioritas rebutan: Stok Cabang 0 dulu -> Butuh terbesar -> Volume (UTM > TSSR > TSBS > TSBJ)
+ *   - Rak & Nama Grup disembunyikan secara default (unhide kapan saja)
+ *   - Zebra striping, 0 tampil "-", garis pemisah blok vertikal, Print Setup Landscape Fit-1-Page
  */
 
 import ExcelJS from 'exceljs';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import {
   ensureDayDirs,
   expandHome,
   getLocalDateStr,
   resolveDatasheetMaster,
   resolveDayPaths,
-  resolveSafeOutputPath,
+  writeWorkbookAtomically,
 } from './ops-paths.mjs';
 import {
   detectSalesAndReturFiles,
   evaluatePeriodGuard,
   loadDatasheetMeta,
+  parseNum,
   readSalesDetailed,
 } from './sales-reader.mjs';
 import {
   checkBranchCompleteness,
   checkFileFreshness,
   checkPeriodGuardStrict,
+  checkSalesPerGudangFormat,
   checkZeroStockFilter,
   enforceGuards,
   selectNewestCandidate,
 } from './input-guard.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
-const PRIORITY_ORDER = ['UTM', 'TSSR', 'TSBS', 'TSBJ']; // Highest 90H volume first
+const SHORT_LABEL = { TSBJ: 'BJ', TSBS: 'BS', TSSR: 'SR', UTM: 'UT' };
+const PRIORITY_ORDER = ['UTM', 'TSSR', 'TSBS', 'TSBJ'];
 
 function parseArgs(argv) {
   const args = {
@@ -57,7 +56,9 @@ function parseArgs(argv) {
     out: null,
     overwrite: false,
     force: false,
-    strategy: 'fast-pick', // 'fast-pick' (largest stock first) | 'cleanup' (smallest stock first)
+    periode: 90,
+    sm: 9,
+    strategy: 'fast-pick', // 'fast-pick' | 'cleanup'
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -66,6 +67,8 @@ function parseArgs(argv) {
     else if (a === '--out' && argv[i + 1]) args.out = path.resolve(expandHome(argv[++i]));
     else if (a === '--overwrite') args.overwrite = true;
     else if (a === '--force') args.force = true;
+    else if (a === '--periode' && argv[i + 1]) args.periode = Math.max(1, Number(argv[++i]) || 90);
+    else if (a === '--sm' && argv[i + 1]) args.sm = Math.max(1, Number(argv[++i]) || 9);
     else if (a === '--strategy' && argv[i + 1]) args.strategy = argv[++i];
   }
   return args;
@@ -85,8 +88,7 @@ function str(v) {
 }
 
 function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
+  return parseNum(v);
 }
 
 function extractRakTsgd(rakFisik) {
@@ -102,7 +104,7 @@ function extractRakTsgd(rakFisik) {
 async function detectSourceFiles(dir) {
   const entries = fs
     .readdirSync(dir)
-    .filter((f) => f.endsWith('.xlsx') && !f.startsWith('.~lock.') && !f.startsWith('~$'))
+    .filter((f) => f.toLowerCase().endsWith('.xlsx') && !f.startsWith('.~lock.') && !f.startsWith('~$'))
     .map((f) => {
       const full = path.join(dir, f);
       const stat = fs.statSync(full);
@@ -152,11 +154,12 @@ async function detectSourceFiles(dir) {
   return { tsgdFile, poByBranch, duplicateWarnings };
 }
 
-async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, useNetSales = false } = {}) {
+async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, useNetSales = false, periode = 90, sm = 9 } = {}) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(filePath);
   const ws = wb.worksheets[0];
   const needs = new Map();
+  const stocks = new Map();
   let totalRows = 0;
   let zeroStockRows = 0;
 
@@ -170,17 +173,18 @@ async function readPoGrup(filePath, expectedBranch, { salesByBranchGrup = null, 
 
     totalRows++;
     if (sisaStok <= 0) zeroStockRows++;
+    stocks.set(grup, (stocks.get(grup) || 0) + sisaStok);
 
     let effectiveNeed = qtyOrder;
     if (useNetSales && salesByBranchGrup) {
       const branchSales = salesByBranchGrup.get(`${expectedBranch}::${grup}`) || 0;
-      const netSm = Math.ceil((branchSales / 90) * 9);
+      const netSm = Math.ceil((branchSales / periode) * sm);
       effectiveNeed = Math.max(0, netSm - sisaStok);
     }
     if (effectiveNeed <= 0) continue;
     needs.set(grup, (needs.get(grup) || 0) + effectiveNeed);
   }
-  return { needs, totalRows, zeroStockRows };
+  return { needs, stocks, totalRows, zeroStockRows };
 }
 
 async function readStokTsgd(filePath) {
@@ -213,7 +217,7 @@ async function readStokTsgd(filePath) {
   return items;
 }
 
-function allocateRow(ready, remNeed) {
+export function allocateRow(ready, remNeed, branchStock) {
   const result = { TSBJ: 0, TSBS: 0, TSSR: 0, UTM: 0 };
   const totalNeed = BRANCHES.reduce((s, b) => s + remNeed[b], 0);
   if (ready <= 0 || totalNeed <= 0) {
@@ -231,7 +235,12 @@ function allocateRow(ready, remNeed) {
     return { alloc: result, isConflict: false, isPartialSingle: true };
   }
 
+  // Conflict among >= 2 branches:
+  // Priority: 1) Stockout (branchStock === 0) first, 2) Highest need DESC, 3) Volume order (UTM > TSSR > TSBS > TSBJ)
   const ranked = [...reqBranches].sort((a, b) => {
+    const aZero = branchStock[a] === 0 ? 0 : 1;
+    const bZero = branchStock[b] === 0 ? 0 : 1;
+    if (aZero !== bZero) return aZero - bZero;
     if (remNeed[b] !== remNeed[a]) return remNeed[b] - remNeed[a];
     return PRIORITY_ORDER.indexOf(a) - PRIORITY_ORDER.indexOf(b);
   });
@@ -261,7 +270,7 @@ function allocateRow(ready, remNeed) {
   return { alloc: result, isConflict: true, isPartialSingle: false };
 }
 
-function computeAllocations(tsgdItems, needsByBranch, strategy) {
+export function computeAllocations(tsgdItems, needsByBranch, stocksByBranch, strategy) {
   const grupSkuCount = new Map();
   for (const it of tsgdItems) {
     if (it.grup) grupSkuCount.set(it.grup, (grupSkuCount.get(it.grup) || 0) + 1);
@@ -290,7 +299,12 @@ function computeAllocations(tsgdItems, needsByBranch, strategy) {
     const totalNeed = BRANCHES.reduce((s, b) => s + snapshotNeed[b], 0);
     if (totalNeed <= 0) continue;
 
-    const { alloc, isConflict, isPartialSingle } = allocateRow(it.ready, snapshotNeed);
+    const branchStock = {};
+    for (const b of BRANCHES) {
+      branchStock[b] = stocksByBranch[b]?.has(it.grup) ? stocksByBranch[b].get(it.grup) : null;
+    }
+
+    const { alloc, isConflict, isPartialSingle } = allocateRow(it.ready, snapshotNeed, branchStock);
     const totalKirim = BRANCHES.reduce((s, b) => s + alloc[b], 0);
     if (totalKirim <= 0) continue;
 
@@ -306,6 +320,7 @@ function computeAllocations(tsgdItems, needsByBranch, strategy) {
 
     rows.push({
       ...it,
+      branchStock,
       need: snapshotNeed,
       totalNeed,
       kirim: alloc,
@@ -317,55 +332,73 @@ function computeAllocations(tsgdItems, needsByBranch, strategy) {
     });
   }
 
-  // Review order: CEK ULANG at top, then Total Kirim DESC, then Ready TSGD DESC
-  rows.sort((a, b) => {
-    if (a.isConflict !== b.isConflict) return a.isConflict ? -1 : 1;
-    if (b.totalKirim !== a.totalKirim) return b.totalKirim - a.totalKirim;
-    if (b.ready !== a.ready) return b.ready - a.ready;
-    return a.rakTsgd.localeCompare(b.rakTsgd);
-  });
+  // Default sort: Nama Item (A-Z)
+  rows.sort((a, b) => a.nama.localeCompare(b.nama));
 
   return rows;
 }
 
-const FONT_HEADER = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-const FONT_BANNER = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1F3864' } };
-const FILL_BANNER = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
-const FILL_DARK = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
-const FILL_BLUE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F5597' } };
-const FILL_YELLOW_HDR = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBF9000' } };
-const FILL_GREEN_HDR = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF375623' } };
-const FILL_KIRIM = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
-const FILL_FINAL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } };
-const FILL_CONFLICT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEB9C' } };
-const BORDER_THIN = {
-  top: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-  left: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-  bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-  right: { style: 'thin', color: { argb: 'FFD9D9D9' } },
-};
+// =========================================================================
+// UI/UX Styling Constants (Best Practice Visual Hierarchy)
+// =========================================================================
+const FONT_BASE = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+const FONT_BOLD = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+const FONT_HDR = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+const FONT_SUBHDR = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+const FONT_BANNER = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E3A5F' } };
+const FONT_STOCKOUT = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFC00000' } };
+const FONT_MUTED = { name: 'Calibri', size: 10, color: { argb: 'FF94A3B8' } };
 
-function addBanner(ws, colCount, text, fill = FILL_BANNER) {
+const FILL_BANNER = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+const FILL_NAVY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+const FILL_SLATE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF475569' } };
+const FILL_BLUE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D4ED8' } };
+const FILL_AMBER = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB45309' } };
+const FILL_GREEN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF15803D' } };
+
+const FILL_ZEBRA = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+const FILL_WHITE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+const FILL_KIRIM_EVEN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFBEB' } };
+const FILL_KIRIM_ODD = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+const FILL_TOTAL_EVEN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDF4' } };
+const FILL_TOTAL_ODD = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+const FILL_CONFLICT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEDD5' } };
+
+const THIN_GRAY = { style: 'thin', color: { argb: 'FFE2E8F0' } };
+const MED_DIVIDER = { style: 'medium', color: { argb: 'FF94A3B8' } };
+const NUM_FMT_DASH = '#,##0;-#,##0;"-"';
+const NUM_FMT_INT = '#,##0';
+
+function cellBorder(isLeftDivider = false, isRightDivider = false) {
+  return {
+    top: THIN_GRAY,
+    bottom: THIN_GRAY,
+    left: isLeftDivider ? MED_DIVIDER : THIN_GRAY,
+    right: isRightDivider ? MED_DIVIDER : THIN_GRAY,
+  };
+}
+
+function addBanner(ws, colCount, text) {
   ws.mergeCells(1, 1, 1, colCount);
   const c = ws.getCell(1, 1);
   c.value = text;
   c.font = FONT_BANNER;
-  c.fill = fill;
+  c.fill = FILL_BANNER;
   c.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
-  ws.getRow(1).height = 30;
+  ws.getRow(1).height = 28;
+  ws.getRow(2).height = 6;
 }
 
-function styleHeaders(ws, rowIdx, headers, fills) {
-  const row = ws.getRow(rowIdx);
-  row.height = 28;
-  headers.forEach((h, i) => {
-    const c = row.getCell(i + 1);
-    c.value = h;
-    c.font = FONT_HEADER;
-    c.fill = fills ? fills[i] : FILL_DARK;
-    c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    c.border = BORDER_THIN;
-  });
+function applyPrintSetup(ws, repeatRows = '1:4') {
+  ws.pageSetup = {
+    orientation: 'landscape',
+    paperSize: 9, // A4
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    printTitlesRow: repeatRows,
+    margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
+  };
 }
 
 async function writeOutputWorkbook(outPath, rows, meta) {
@@ -375,91 +408,161 @@ async function writeOutputWorkbook(outPath, rows, meta) {
   wb.calcProperties = { fullCalcOnLoad: true };
 
   const conflictCount = rows.filter((r) => r.isConflict).length;
-  const mainEndRow = Math.max(4, 3 + rows.length);
+  const startRow = 5;
+  const mainEndRow = Math.max(startRow, startRow + rows.length - 1);
+  const modeLabel = meta.salesFile ? 'NET SALES' : 'MUTASI KELUAR';
 
   // =========================================================================
-  // SHEET 1: 1_Picking_Siap_Kirim (Ringkas 17 kolom, langsung edit di kuning!)
+  // SHEET 1: 1_Picking_Siap_Kirim (2-Row Grouped Header, Compact, Stockout Alert)
   // =========================================================================
   const s1 = wb.addWorksheet('1_Picking_Siap_Kirim', {
-    views: [{ state: 'frozen', xSplit: 5, ySplit: 3 }],
+    views: [{ state: 'frozen', xSplit: 5, ySplit: 4 }],
   });
   addBanner(
     s1,
-    17,
-    `PICKING LIST AKTIF (${rows.length} SKU, 0 BARIS KOSONG | ${conflictCount} CEK ULANG di paling atas | Strategi: ${meta.strategy.toUpperCase()}): Kolom KUNING (K..N) sudah terisi rekomendasi — tinggal timpa langsung jika mau ubah jatah. Sheet 2 (Urut Rak) & Sheet 3 (Rekap) otomatis ikut berubah.`
-  );
-  styleHeaders(
-    s1,
-    3,
-    [
-      'Rak TSGD', 'Kode Item', 'Nama Item', 'Nama Grup', 'Ready TSGD',
-      'Butuh TSBJ', 'Butuh TSBS', 'Butuh TSSR', 'Butuh UTM', 'Total Butuh',
-      'Kirim TSBJ', 'Kirim TSBS', 'Kirim TSSR', 'Kirim UTM',
-      'Total Kirim', 'Sisa TSGD', 'Status Alokasi',
-    ],
-    [
-      FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK,
-      FILL_BLUE, FILL_BLUE, FILL_BLUE, FILL_BLUE, FILL_BLUE,
-      FILL_YELLOW_HDR, FILL_YELLOW_HDR, FILL_YELLOW_HDR, FILL_YELLOW_HDR,
-      FILL_GREEN_HDR, FILL_DARK, FILL_DARK,
-    ]
-  );
-  [14, 13, 36, 36, 10, 10, 10, 10, 10, 11, 10, 10, 10, 10, 11, 10, 24].forEach(
-    (w, i) => (s1.getColumn(i + 1).width = w)
+    21,
+    `PICKING TRANSFER GD -> CABANG (${rows.length} SKU | ${conflictCount} CEK ULANG | Urut: Nama Produk A-Z | Mode: ${modeLabel} | Strategi: ${meta.strategy.toUpperCase()}): Edit langsung di blok KUNING (KIRIM). Angka MERAH di Stok Cabang = stok cabang 0 (kosong). Kolom Rak & Nama Grup di-hide.`
   );
 
+  const r3 = s1.getRow(3);
+  r3.height = 20;
+  const groups = [
+    { from: 1, to: 4, label: 'IDENTITAS ITEM', fill: FILL_NAVY },
+    { from: 5, to: 5, label: 'GD', fill: FILL_NAVY },
+    { from: 6, to: 9, label: 'STOK CABANG', fill: FILL_SLATE },
+    { from: 10, to: 14, label: 'BUTUH (PO)', fill: FILL_BLUE },
+    { from: 15, to: 18, label: 'KIRIM (EDIT)', fill: FILL_AMBER },
+    { from: 19, to: 21, label: 'RINGKASAN', fill: FILL_GREEN },
+  ];
+  for (const g of groups) {
+    if (g.from !== g.to) s1.mergeCells(3, g.from, 3, g.to);
+    for (let c = g.from; c <= g.to; c++) {
+      const cell = r3.getCell(c);
+      if (c === g.from) cell.value = g.label;
+      cell.font = FONT_HDR;
+      cell.fill = g.fill;
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = cellBorder(c === g.from, c === g.to);
+    }
+  }
+
+  const r4 = s1.getRow(4);
+  r4.height = 22;
+  const subHeaders = [
+    ['Rak', FILL_NAVY], ['Kode', FILL_NAVY], ['Nama Item', FILL_NAVY], ['Nama Grup', FILL_NAVY],
+    ['Stok', FILL_NAVY],
+    ['BJ', FILL_SLATE], ['BS', FILL_SLATE], ['SR', FILL_SLATE], ['UT', FILL_SLATE],
+    ['BJ', FILL_BLUE], ['BS', FILL_BLUE], ['SR', FILL_BLUE], ['UT', FILL_BLUE], ['Tot', FILL_BLUE],
+    ['BJ', FILL_AMBER], ['BS', FILL_AMBER], ['SR', FILL_AMBER], ['UT', FILL_AMBER],
+    ['Tot', FILL_GREEN], ['Sisa GD', FILL_GREEN], ['Status', FILL_GREEN],
+  ];
+  const dividerLeftCols = new Set([5, 6, 10, 15, 19]);
+  subHeaders.forEach(([label, fill], i) => {
+    const c = i + 1;
+    const cell = r4.getCell(c);
+    cell.value = label;
+    cell.font = FONT_SUBHDR;
+    cell.fill = fill;
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.border = cellBorder(dividerLeftCols.has(c), false);
+  });
+
+  const widths = [12, 13, 42, 34, 7, 6, 6, 6, 6, 6, 6, 6, 6, 7, 6, 6, 6, 6, 7, 8, 22];
+  widths.forEach((w, i) => (s1.getColumn(i + 1).width = w));
+  s1.getColumn(1).hidden = true;
+  s1.getColumn(4).hidden = true;
+
   rows.forEach((item, idx) => {
-    const r = 4 + idx;
+    const r = startRow + idx;
     const row = s1.getRow(r);
+    row.height = 21;
+    const isOdd = idx % 2 === 1;
+    const baseFill = isOdd ? FILL_ZEBRA : FILL_WHITE;
+
     row.getCell(1).value = item.rakTsgd;
     row.getCell(2).value = item.kode;
     row.getCell(3).value = item.nama;
     row.getCell(4).value = item.grup;
     row.getCell(5).value = item.ready;
 
-    row.getCell(6).value = item.need.TSBJ;
-    row.getCell(7).value = item.need.TSBS;
-    row.getCell(8).value = item.need.TSSR;
-    row.getCell(9).value = item.need.UTM;
-    row.getCell(10).value = { formula: `SUM(F${r}:I${r})`, result: item.totalNeed };
+    BRANCHES.forEach((b, bIdx) => {
+      const c = 6 + bIdx;
+      const st = item.branchStock[b];
+      row.getCell(c).value = st === null ? '-' : st;
+    });
 
-    // K..N (11..14): Direct editable Kirim cells pre-filled with recommendation
-    row.getCell(11).value = item.kirim.TSBJ;
-    row.getCell(12).value = item.kirim.TSBS;
-    row.getCell(13).value = item.kirim.TSSR;
-    row.getCell(14).value = item.kirim.UTM;
+    row.getCell(10).value = item.need.TSBJ;
+    row.getCell(11).value = item.need.TSBS;
+    row.getCell(12).value = item.need.TSSR;
+    row.getCell(13).value = item.need.UTM;
+    row.getCell(14).value = { formula: `SUM(J${r}:M${r})`, result: item.totalNeed };
 
-    row.getCell(15).value = { formula: `SUM(K${r}:N${r})`, result: item.totalKirim };
-    row.getCell(16).value = { formula: `E${r}-O${r}`, result: item.sisaTsgd };
-    row.getCell(17).value = {
-      formula: `IF(O${r}>E${r},"MELEBIHI STOK TSGD!","${item.status}")`,
+    row.getCell(15).value = item.kirim.TSBJ;
+    row.getCell(16).value = item.kirim.TSBS;
+    row.getCell(17).value = item.kirim.TSSR;
+    row.getCell(18).value = item.kirim.UTM;
+
+    row.getCell(19).value = { formula: `SUM(O${r}:R${r})`, result: item.totalKirim };
+    row.getCell(20).value = { formula: `E${r}-S${r}`, result: item.sisaTsgd };
+    row.getCell(21).value = {
+      formula: `IF(S${r}>E${r},"MELEBIHI STOK GD!","${item.status}")`,
       result: item.status,
     };
 
-    for (let c = 1; c <= 17; c++) {
+    for (let c = 1; c <= 21; c++) {
       const cell = row.getCell(c);
-      cell.border = BORDER_THIN;
-      if (c >= 5 && c <= 16) cell.numFmt = '#,##0';
-      if (c >= 11 && c <= 14) cell.fill = FILL_KIRIM;
-      if (c === 15) cell.fill = FILL_FINAL;
-      if (c === 17 && item.isConflict) {
+      cell.font = FONT_BASE;
+      cell.fill = baseFill;
+      cell.border = cellBorder(dividerLeftCols.has(c), c === 21);
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: c <= 4 || c === 21 ? 'left' : 'center',
+      };
+
+      if (c === 5) {
+        cell.numFmt = NUM_FMT_INT;
+        cell.font = FONT_BOLD;
+      } else if (c >= 6 && c <= 9) {
+        const st = item.branchStock[BRANCHES[c - 6]];
+        if (st === null) {
+          cell.font = FONT_MUTED;
+        } else if (st === 0) {
+          cell.numFmt = NUM_FMT_INT;
+          cell.font = FONT_STOCKOUT;
+        } else {
+          cell.numFmt = NUM_FMT_INT;
+        }
+      } else if (c >= 10 && c <= 14) {
+        cell.numFmt = NUM_FMT_DASH;
+        if (c === 14) cell.font = FONT_BOLD;
+      } else if (c >= 15 && c <= 18) {
+        cell.numFmt = NUM_FMT_DASH;
+        cell.fill = isOdd ? FILL_KIRIM_ODD : FILL_KIRIM_EVEN;
+        cell.font = FONT_BOLD;
+      } else if (c === 19) {
+        cell.numFmt = NUM_FMT_INT;
+        cell.fill = isOdd ? FILL_TOTAL_ODD : FILL_TOTAL_EVEN;
+        cell.font = FONT_BOLD;
+      } else if (c === 20) {
+        cell.numFmt = NUM_FMT_DASH;
+      } else if (c === 21 && item.isConflict) {
         cell.fill = FILL_CONFLICT;
-        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF9C6500' } };
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF9A3412' } };
       }
     }
   });
 
-  s1.autoFilter = { from: { row: 3, column: 1 }, to: { row: mainEndRow, column: 17 } };
+  s1.autoFilter = { from: { row: 4, column: 1 }, to: { row: mainEndRow, column: 21 } };
   s1.addConditionalFormatting({
-    ref: `Q4:Q${mainEndRow}`,
+    ref: `U${startRow}:U${mainEndRow}`,
     rules: [
       {
         type: 'containsText',
         operator: 'containsText',
         text: 'MELEBIHI',
         style: {
-          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } },
-          font: { color: { argb: 'FF9C0006' }, bold: true },
+          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEE2E2' } },
+          font: { color: { argb: 'FFB91C1C' }, bold: true },
         },
       },
       {
@@ -467,8 +570,8 @@ async function writeOutputWorkbook(outPath, rows, meta) {
         operator: 'containsText',
         text: 'CEK ULANG',
         style: {
-          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFEB9C' } },
-          font: { color: { argb: 'FF9C6500' }, bold: true },
+          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFEDD5' } },
+          font: { color: { argb: 'FF9A3412' }, bold: true },
         },
       },
       {
@@ -476,137 +579,202 @@ async function writeOutputWorkbook(outPath, rows, meta) {
         operator: 'containsText',
         text: 'SIAP KIRIM',
         style: {
-          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } },
-          font: { color: { argb: 'FF006100' }, bold: true },
+          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFDCFCE7' } },
+          font: { color: { argb: 'FF166534' }, bold: true },
         },
       },
     ],
   });
+  applyPrintSetup(s1, '1:4');
 
   // =========================================================================
   // SHEET 2: 2_Picking_Gudang_Urut_Rak (Siap cetak, synced via INDEX/MATCH)
   // =========================================================================
   const s2 = wb.addWorksheet('2_Picking_Gudang_Urut_Rak', {
-    views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+    views: [{ state: 'frozen', xSplit: 3, ySplit: 4 }],
   });
   addBanner(
     s2,
-    12,
-    'PICKING LIST GUDANG TSGD (URUT RAK A-Z, SIAP CETAK): Otomatis mengikuti angka Kirim di Sheet "1_Picking_Siap_Kirim".'
+    11,
+    'PICKING LIST GUDANG GD (SIAP CETAK): Otomatis mengikuti editan di Sheet 1. Kolom Rak di-hide sementara (unhide jika rak sudah aktif).'
   );
-  styleHeaders(
-    s2,
-    3,
-    [
-      'Rak TSGD', 'Kode Item', 'Nama Item', 'Ready TSGD',
-      'Kirim TSBJ', 'Kirim TSBS', 'Kirim TSSR', 'Kirim UTM',
-      'Total Ambil', 'Sisa Rak', 'Status', 'Cek Fisik',
-    ],
-    [
-      FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK,
-      FILL_GREEN_HDR, FILL_GREEN_HDR, FILL_GREEN_HDR, FILL_GREEN_HDR,
-      FILL_GREEN_HDR, FILL_DARK, FILL_DARK, FILL_BLUE,
-    ]
-  );
-  [14, 13, 40, 10, 11, 11, 11, 11, 11, 10, 22, 12].forEach((w, i) => (s2.getColumn(i + 1).width = w));
 
-  const sortedByRak = [...rows].sort((a, b) => {
+  const s2r3 = s2.getRow(3);
+  s2r3.height = 20;
+  const s2Groups = [
+    { from: 1, to: 3, label: 'IDENTITAS ITEM', fill: FILL_NAVY },
+    { from: 4, to: 4, label: 'GD', fill: FILL_NAVY },
+    { from: 5, to: 8, label: 'KIRIM KE CABANG', fill: FILL_GREEN },
+    { from: 9, to: 11, label: 'KONTROL GUDANG', fill: FILL_SLATE },
+  ];
+  for (const g of s2Groups) {
+    if (g.from !== g.to) s2.mergeCells(3, g.from, 3, g.to);
+    for (let c = g.from; c <= g.to; c++) {
+      const cell = s2r3.getCell(c);
+      if (c === g.from) cell.value = g.label;
+      cell.font = FONT_HDR;
+      cell.fill = g.fill;
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = cellBorder(c === g.from, c === g.to);
+    }
+  }
+
+  const s2r4 = s2.getRow(4);
+  s2r4.height = 22;
+  const s2Sub = [
+    ['Rak', FILL_NAVY], ['Kode', FILL_NAVY], ['Nama Item', FILL_NAVY],
+    ['Stok', FILL_NAVY],
+    ['BJ', FILL_GREEN], ['BS', FILL_GREEN], ['SR', FILL_GREEN], ['UT', FILL_GREEN],
+    ['Ambil', FILL_SLATE], ['Sisa GD', FILL_SLATE], ['Cek', FILL_SLATE],
+  ];
+  const s2Div = new Set([4, 5, 9]);
+  s2Sub.forEach(([label, fill], i) => {
+    const c = i + 1;
+    const cell = s2r4.getCell(c);
+    cell.value = label;
+    cell.font = FONT_SUBHDR;
+    cell.fill = fill;
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.border = cellBorder(s2Div.has(c), false);
+  });
+  [12, 13, 46, 7, 7, 7, 7, 7, 8, 8, 9].forEach((w, i) => (s2.getColumn(i + 1).width = w));
+  s2.getColumn(1).hidden = true;
+
+  const sortedForPrint = [...rows].sort((a, b) => {
     const ra = a.rakTsgd || 'ZZZZ';
     const rb = b.rakTsgd || 'ZZZZ';
     if (ra !== rb) return ra.localeCompare(rb);
     return a.nama.localeCompare(b.nama);
   });
 
-  sortedByRak.forEach((item, idx) => {
-    const r = 4 + idx;
+  sortedForPrint.forEach((item, idx) => {
+    const r = startRow + idx;
     const row = s2.getRow(r);
-    const matchExpr = `MATCH(B${r},'1_Picking_Siap_Kirim'!$B$4:$B$${mainEndRow},0)`;
-    row.getCell(1).value = item.rakTsgd || '(Tanpa Rak)';
+    row.height = 21;
+    const isOdd = idx % 2 === 1;
+    const baseFill = isOdd ? FILL_ZEBRA : FILL_WHITE;
+    const matchExpr = `MATCH(B${r},'1_Picking_Siap_Kirim'!$B$${startRow}:$B$${mainEndRow},0)`;
+
+    row.getCell(1).value = item.rakTsgd || '';
     row.getCell(2).value = item.kode;
     row.getCell(3).value = item.nama;
     row.getCell(4).value = item.ready;
     row.getCell(5).value = {
-      formula: `INDEX('1_Picking_Siap_Kirim'!$K$4:$K$${mainEndRow},${matchExpr})`,
+      formula: `INDEX('1_Picking_Siap_Kirim'!$O$${startRow}:$O$${mainEndRow},${matchExpr})`,
       result: item.kirim.TSBJ,
     };
     row.getCell(6).value = {
-      formula: `INDEX('1_Picking_Siap_Kirim'!$L$4:$L$${mainEndRow},${matchExpr})`,
+      formula: `INDEX('1_Picking_Siap_Kirim'!$P$${startRow}:$P$${mainEndRow},${matchExpr})`,
       result: item.kirim.TSBS,
     };
     row.getCell(7).value = {
-      formula: `INDEX('1_Picking_Siap_Kirim'!$M$4:$M$${mainEndRow},${matchExpr})`,
+      formula: `INDEX('1_Picking_Siap_Kirim'!$Q$${startRow}:$Q$${mainEndRow},${matchExpr})`,
       result: item.kirim.TSSR,
     };
     row.getCell(8).value = {
-      formula: `INDEX('1_Picking_Siap_Kirim'!$N$4:$N$${mainEndRow},${matchExpr})`,
+      formula: `INDEX('1_Picking_Siap_Kirim'!$R$${startRow}:$R$${mainEndRow},${matchExpr})`,
       result: item.kirim.UTM,
     };
     row.getCell(9).value = { formula: `SUM(E${r}:H${r})`, result: item.totalKirim };
     row.getCell(10).value = { formula: `D${r}-I${r}`, result: item.sisaTsgd };
-    row.getCell(11).value = {
-      formula: `INDEX('1_Picking_Siap_Kirim'!$Q$4:$Q$${mainEndRow},${matchExpr})`,
-      result: item.status,
-    };
-    row.getCell(12).value = '[   ]';
-    for (let c = 1; c <= 12; c++) {
+    row.getCell(11).value = '[   ]';
+
+    for (let c = 1; c <= 11; c++) {
       const cell = row.getCell(c);
-      cell.border = BORDER_THIN;
-      if (c >= 4 && c <= 10) cell.numFmt = '#,##0';
-      if (c >= 5 && c <= 9) cell.fill = FILL_FINAL;
-      if (c === 12) cell.alignment = { horizontal: 'center' };
+      cell.font = FONT_BASE;
+      cell.fill = baseFill;
+      cell.border = cellBorder(s2Div.has(c), c === 11);
+      cell.alignment = { vertical: 'middle', horizontal: c <= 3 ? 'left' : 'center' };
+      if (c === 4) cell.numFmt = NUM_FMT_INT;
+      else if (c >= 5 && c <= 8) {
+        cell.numFmt = NUM_FMT_DASH;
+        cell.font = FONT_BOLD;
+      } else if (c === 9) {
+        cell.numFmt = NUM_FMT_INT;
+        cell.fill = isOdd ? FILL_TOTAL_ODD : FILL_TOTAL_EVEN;
+        cell.font = FONT_BOLD;
+      } else if (c === 10) cell.numFmt = NUM_FMT_DASH;
     }
   });
+  applyPrintSetup(s2, '1:4');
 
   // =========================================================================
   // SHEET 3: 3_Rekap_Per_Cabang
   // =========================================================================
   const s3 = wb.addWorksheet('3_Rekap_Per_Cabang');
-  addBanner(s3, 3, 'REKAP TRANSFER TSGD PER CABANG + AUDIT FILE SUMBER');
-  styleHeaders(s3, 3, ['Cabang Tujuan', 'Jumlah SKU Dikirim', 'Total Qty Dikirim']);
-  [28, 22, 54].forEach((w, i) => (s3.getColumn(i + 1).width = w));
+  addBanner(s3, 3, 'REKAP TRANSFER GD PER CABANG + AUDIT FILE SUMBER');
+
+  const h3 = s3.getRow(3);
+  h3.height = 24;
+  ['Cabang Tujuan', 'Jumlah SKU Dikirim', 'Total Qty Dikirim'].forEach((t, i) => {
+    const c = h3.getCell(i + 1);
+    c.value = t;
+    c.font = FONT_HDR;
+    c.fill = FILL_NAVY;
+    c.alignment = { vertical: 'middle', horizontal: 'center' };
+    c.border = cellBorder();
+  });
+  [26, 24, 58].forEach((w, i) => (s3.getColumn(i + 1).width = w));
 
   const cols = [
-    ['TSBJ', 'K'],
-    ['TSBS', 'L'],
-    ['TSSR', 'M'],
-    ['UTM', 'N'],
+    ['TSBJ (BJ)', 'TSBJ', 'O'],
+    ['TSBS (BS)', 'TSBS', 'P'],
+    ['TSSR (SR)', 'TSSR', 'Q'],
+    ['UTM (UT)', 'UTM', 'R'],
   ];
   let gtSku = 0;
   let gtQty = 0;
-  cols.forEach(([br, col], idx) => {
+  cols.forEach(([label, br, col], idx) => {
     const r = 4 + idx;
     const skuCount = rows.filter((x) => x.kirim[br] > 0).length;
     const qtySum = rows.reduce((s, x) => s + x.kirim[br], 0);
     gtSku += skuCount;
     gtQty += qtySum;
     const row = s3.getRow(r);
-    row.getCell(1).value = br;
+    row.height = 21;
+    row.getCell(1).value = label;
     row.getCell(2).value = {
-      formula: `COUNTIF('1_Picking_Siap_Kirim'!$${col}$4:$${col}$${mainEndRow},">0")`,
+      formula: `COUNTIF('1_Picking_Siap_Kirim'!$${col}$${startRow}:$${col}$${mainEndRow},">0")`,
       result: skuCount,
     };
     row.getCell(3).value = {
-      formula: `SUM('1_Picking_Siap_Kirim'!$${col}$4:$${col}$${mainEndRow})`,
+      formula: `SUM('1_Picking_Siap_Kirim'!$${col}$${startRow}:$${col}$${mainEndRow})`,
       result: qtySum,
     };
-    row.getCell(2).numFmt = '#,##0';
-    row.getCell(3).numFmt = '#,##0';
-    for (let c = 1; c <= 3; c++) row.getCell(c).border = BORDER_THIN;
+    for (let c = 1; c <= 3; c++) {
+      const cell = row.getCell(c);
+      cell.font = FONT_BASE;
+      cell.fill = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+      cell.border = cellBorder();
+      cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'center' };
+      if (c >= 2) cell.numFmt = NUM_FMT_INT;
+    }
   });
 
   const gt = s3.getRow(8);
+  gt.height = 23;
   gt.getCell(1).value = 'GRAND TOTAL';
   gt.getCell(2).value = { formula: 'SUM(B4:B7)', result: gtSku };
   gt.getCell(3).value = { formula: 'SUM(C4:C7)', result: gtQty };
   for (let c = 1; c <= 3; c++) {
-    gt.getCell(c).font = { name: 'Calibri', size: 10, bold: true };
-    gt.getCell(c).fill = FILL_FINAL;
-    gt.getCell(c).border = BORDER_THIN;
+    const cell = gt.getCell(c);
+    cell.font = FONT_BOLD;
+    cell.fill = FILL_TOTAL_ODD;
+    cell.border = cellBorder();
+    cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'center' };
+    if (c >= 2) cell.numFmt = NUM_FMT_INT;
   }
-  gt.getCell(2).numFmt = '#,##0';
-  gt.getCell(3).numFmt = '#,##0';
 
-  styleHeaders(s3, 11, ['Sumber Data', 'Waktu File', 'Nama File yang Dipakai']);
+  const hAudit = s3.getRow(11);
+  hAudit.height = 24;
+  ['Sumber Data', 'Waktu / Mode', 'Nama File yang Dipakai'].forEach((t, i) => {
+    const c = hAudit.getCell(i + 1);
+    c.value = t;
+    c.font = FONT_HDR;
+    c.fill = FILL_SLATE;
+    c.alignment = { vertical: 'middle', horizontal: 'center' };
+    c.border = cellBorder();
+  });
   const auditItems = [
     [
       'Mode Velocity',
@@ -615,23 +783,26 @@ async function writeOutputWorkbook(outPath, rows, meta) {
         ? `${meta.salesFile.name} [${meta.salesPeriod?.label || ''}]`
         : 'Pakai PO Khusus Grup (opsional: taruh Laporan Jual Per Item Per Gudang di input/)',
     ],
-    ['Stok Ready TSGD', meta.tsgdFile.mtime.toLocaleString('id-ID'), meta.tsgdFile.name],
+    ['Stok Ready GD', meta.tsgdFile.mtime.toLocaleString('id-ID'), meta.tsgdFile.name],
     ...BRANCHES.map((b) => [
-      `PO Khusus Grup (${b})`,
+      `PO Khusus Grup (${b} / ${SHORT_LABEL[b]})`,
       meta.poByBranch[b] ? meta.poByBranch[b].mtime.toLocaleString('id-ID') : 'TIDAK DITEMUKAN',
       meta.poByBranch[b] ? meta.poByBranch[b].name : '-',
     ]),
   ];
   auditItems.forEach((vals, idx) => {
     const row = s3.getRow(12 + idx);
+    row.height = 20;
     vals.forEach((v, i) => {
-      row.getCell(i + 1).value = v;
-      row.getCell(i + 1).border = BORDER_THIN;
+      const cell = row.getCell(i + 1);
+      cell.value = v;
+      cell.font = FONT_BASE;
+      cell.fill = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+      cell.border = cellBorder();
     });
   });
 
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  await wb.xlsx.writeFile(outPath);
+  return writeWorkbookAtomically(wb, outPath, { overwrite: meta.overwrite });
 }
 
 async function main() {
@@ -645,42 +816,57 @@ async function main() {
     );
   }
   const { tsgdFile, poByBranch, duplicateWarnings } = await detectSourceFiles(inputDir);
-  const { salesFile } = await detectSalesAndReturFiles(inputDir);
-  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, 90) : null;
+  const { salesFile, duplicateWarnings: salesDupWarnings } = await detectSalesAndReturFiles(inputDir);
+  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, args.periode, args.date) : null;
 
   let salesByBranchGrup = null;
+  let salesHasGudangHeaders = true;
   const useNetSales = Boolean(salesFile);
   if (useNetSales) {
     const masterPath = resolveDatasheetMaster({ inputDir });
     const masterByKode = await loadDatasheetMeta(masterPath);
     const salesData = await readSalesDetailed(salesFile.path, masterByKode);
     salesByBranchGrup = salesData.byBranchGrup;
+    salesHasGudangHeaders = salesData.hasGudangHeaders;
   }
 
   console.log('=== FILE SUMBER TERDETEKSI OTOMATIS ===');
   console.log(`  Dir   : ${inputDir}`);
-  console.log(`  TSGD  : ${tsgdFile.name}`);
+  console.log(`  GD    : ${tsgdFile.name}`);
   console.log(
     `  Sales : ${salesFile ? `${salesFile.name} [MODE NET SALES AKTIF! ${salesPeriod.label}]` : '(opsional, pakai Mutasi Keluar)'}`
   );
 
   const needsByBranch = {};
+  const stocksByBranch = {};
   const branchStats = [];
   for (const b of BRANCHES) {
     if (poByBranch[b]) {
       console.log(`  ${b.padEnd(5)} : ${poByBranch[b].name}`);
-      const res = await readPoGrup(poByBranch[b].path, b, { salesByBranchGrup, useNetSales });
+      const res = await readPoGrup(poByBranch[b].path, b, {
+        salesByBranchGrup,
+        useNetSales,
+        periode: args.periode,
+        sm: args.sm,
+      });
       needsByBranch[b] = res.needs;
-      branchStats.push({ branch: b, fileName: poByBranch[b].name, totalRows: res.totalRows, zeroStockRows: res.zeroStockRows });
+      stocksByBranch[b] = res.stocks;
+      branchStats.push({
+        branch: b,
+        fileName: poByBranch[b].name,
+        totalRows: res.totalRows,
+        zeroStockRows: res.zeroStockRows,
+      });
     } else {
       console.log(`  ${b.padEnd(5)} : (tidak ditemukan)`);
       needsByBranch[b] = new Map();
+      stocksByBranch[b] = new Map();
     }
   }
 
   // === GUARDRAILS KEAMANAN DATA (FAIL-CLOSED) ===
   const guardErrors = [];
-  const guardWarnings = [...(duplicateWarnings || [])];
+  const guardWarnings = [...(duplicateWarnings || []), ...(salesDupWarnings || [])];
 
   const branchCheck = checkBranchCompleteness(poByBranch, BRANCHES, 'PO Khusus Grup');
   if (!branchCheck.ok) guardErrors.push(branchCheck.message);
@@ -688,8 +874,13 @@ async function main() {
   const zeroCheck = checkZeroStockFilter(branchStats, 'PO Khusus Grup');
   if (!zeroCheck.ok) guardErrors.push(...zeroCheck.messages);
 
+  if (salesFile) {
+    const gudangCheck = checkSalesPerGudangFormat(salesHasGudangHeaders, salesFile.name);
+    if (!gudangCheck.ok) guardErrors.push(gudangCheck.message);
+  }
+
   if (salesPeriod) {
-    const pCheck = checkPeriodGuardStrict(salesPeriod, 90, 'Laporan Jual Per Item');
+    const pCheck = checkPeriodGuardStrict(salesPeriod, args.periode, 'Laporan Jual Per Item');
     if (!pCheck.ok) {
       if (pCheck.blocking) guardErrors.push(pCheck.message);
       else guardWarnings.push(pCheck.message);
@@ -708,17 +899,16 @@ async function main() {
   enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
 
   const tsgdItems = await readStokTsgd(tsgdFile.path);
-  const rows = computeAllocations(tsgdItems, needsByBranch, args.strategy);
+  const rows = computeAllocations(tsgdItems, needsByBranch, stocksByBranch, args.strategy);
 
   const rawOutPath = args.out || path.join(dayPaths.outputDirs.transfer, `01_Transfer_${args.date}.xlsx`);
-  const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
-
-  await writeOutputWorkbook(outPath, rows, {
+  const outPath = await writeOutputWorkbook(rawOutPath, rows, {
     strategy: args.strategy,
     tsgdFile,
     poByBranch,
     salesFile,
     salesPeriod,
+    overwrite: args.overwrite,
   });
 
   const statusCounts = {};
@@ -728,6 +918,7 @@ async function main() {
   const totalQty = BRANCHES.reduce((s, b) => s + qtyByBranch[b], 0);
 
   console.log('\n=== RINGKASAN HASIL ALOKASI ===');
+  console.log(`  Mode Velocity : ${useNetSales ? 'NET SALES PER CABANG' : 'MUTASI KELUAR'}`);
   console.log(`  Strategi      : ${args.strategy}`);
   console.log(`  SKU Aktif     : ${rows.length} SKU (0 baris kosong)`);
   console.log(`  Status        :`, statusCounts);
@@ -735,7 +926,10 @@ async function main() {
   console.log(`  Output File   : ${outPath}`);
 }
 
-main().catch((err) => {
-  console.error('ERROR:', err.message);
-  process.exit(1);
-});
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isCli) {
+  main().catch((err) => {
+    console.error('ERROR:', err.message);
+    process.exit(1);
+  });
+}

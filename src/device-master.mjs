@@ -284,9 +284,17 @@ export async function loadDeviceMaster({ explicitPath = null, refYear = new Date
       // Kumpulkan semua kandidat match (term terpanjang dulu)
       const hits = [];
       for (const entry of candidates) {
+        const isTabletEntry = /\b(?:TAB|PAD|IPAD)\b/.test(entry.model_name);
         for (const t of entry.terms) {
           const m = t.re.exec(fullNorm);
           if (m) {
+            // Cegah model HP (mis. Galaxy S9 2018) salah match ke Tablet (mis. "TAB S9 PLUS" 2023)
+            if (!isTabletEntry) {
+              const prefix = fullNorm.slice(Math.max(0, m.index - 12), m.index);
+              if (/\b(?:TAB|PAD|IPAD)\s+$/.test(prefix)) {
+                continue;
+              }
+            }
             hits.push({
               entry,
               term: t.text,

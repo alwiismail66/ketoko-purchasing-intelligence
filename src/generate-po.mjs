@@ -31,18 +31,61 @@ import {
   getLocalDateStr,
   resolveDatasheetMaster,
   resolveDayPaths,
-  resolveSafeOutputPath,
+  writeWorkbookAtomically,
 } from './ops-paths.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
+import {
+  cleanGrupName,
+  detectSalesAndReturFiles,
+  evaluatePeriodGuard,
+  loadDatasheetMeta,
+  parseNum,
+  readReturDetailed,
+  readSalesDetailed,
+} from './sales-reader.mjs';
 import {
   checkBranchCompleteness,
   checkFileFreshness,
   checkPeriodGuardStrict,
+  checkSalesPerGudangFormat,
   checkSalesVsMutasiSanity,
   checkZeroStockFilter,
   enforceGuards,
   selectNewestCandidate,
 } from './input-guard.mjs';
+import {
+  BORDER_THIN,
+  FILL_AMBER_DARK,
+  FILL_BANNER,
+  FILL_BLUE,
+  FILL_EMERALD,
+  FILL_INPUT,
+  FILL_NAVY,
+  FILL_P1,
+  FILL_PARAM,
+  FILL_SLATE,
+  FILL_WHITE,
+  FILL_ZEBRA,
+  FONT_BASE,
+  FONT_BOLD,
+  FONT_DANGER,
+  FONT_HDR,
+  FONT_MUTED,
+  FONT_SUBHDR,
+  FONT_SUBTITLE,
+  NUM_FMT_DEC1_DASH,
+  NUM_FMT_DEC2_DASH,
+  NUM_FMT_QTY,
+  NUM_FMT_QTY_DASH,
+  NUM_FMT_RP_DASH,
+  applyBudgetStatusCF,
+  applyPickedRowHighlightCF,
+  applyPrintSetup,
+  applyYesDropdownValidation,
+  lifecycleBadgeStyle,
+  makeBorder,
+  priorityBadgeStyle,
+} from './excel-theme.mjs';
 
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
 
@@ -93,10 +136,7 @@ function str(v) {
 }
 
 function num(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-  const cleaned = str(v).replace(/,/g, '');
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : 0;
+  return parseNum(v);
 }
 
 async function detectSourceFiles(dir) {
@@ -132,30 +172,20 @@ async function detectSourceFiles(dir) {
   const outstandingPoFile = poOutRes.chosen;
   if (poOutRes.warning) duplicateWarnings.push(poOutRes.warning);
 
-  // Auto-detect Laporan Penjualan & Retur Penjualan by inspecting row 1 (tanpa perlu rename dari Invoice*.xlsx!)
-  const salesCandidates = [];
-  const returCandidates = [];
-  const otherCandidates = entries.filter(
-    (e) =>
-      !/^(datasheet|po\s+khusus|stok\s+ready|outstanding\s+po|pesanan\s+pembelian)/i.test(e.name) &&
-      !/(lost[\s_-]*sales|rfq|balasan|reply)/i.test(e.name)
-  );
-  for (const cand of otherCandidates) {
-    const meta = await peekReportMeta(cand.path);
-    if (!meta.title) continue;
-    if (/laporan\s+jual\s+per\s+item/i.test(meta.title)) {
-      salesCandidates.push({ ...cand, periodeText: meta.periodeText });
-    } else if (/laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
-      returCandidates.push({ ...cand, periodeText: meta.periodeText });
-    }
-  }
-  const salesRes = selectNewestCandidate(salesCandidates, 'Laporan Jual Per Item');
-  const salesFile = salesRes.chosen;
-  if (salesRes.warning) duplicateWarnings.push(salesRes.warning);
+  // Auto-detect file .txt Fix Order / Pending Order (belum masuk faktur Ketoko) di inputDir
+  const pendingOrderTxtFiles = fs
+    .readdirSync(dir)
+    .filter((f) => f.toLowerCase().endsWith('.txt') && /(fix[_\s-]*order|cek[_\s-]*pcb|pending[_\s-]*po)/i.test(f))
+    .map((f) => {
+      const full = path.join(dir, f);
+      const stat = fs.statSync(full);
+      return { name: f, path: full, mtimeMs: stat.mtimeMs, mtime: stat.mtime };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 
-  const returRes = selectNewestCandidate(returCandidates, 'Laporan Retur Jual');
-  const returFile = returRes.chosen;
-  if (returRes.warning) duplicateWarnings.push(returRes.warning);
+  // Auto-detect Laporan Penjualan & Retur Penjualan via shared sales-reader
+  const { salesFile, returFile, duplicateWarnings: salesDupWarnings } = await detectSalesAndReturFiles(dir);
+  duplicateWarnings.push(...salesDupWarnings);
 
   const poGrupByBranch = {};
   const poGrupDupCount = {};
@@ -198,187 +228,102 @@ async function detectSourceFiles(dir) {
     throw new Error(`Tidak ditemukan file "PO Khusus Grup*.xlsx" (atau NonGrup) di ${dir}`);
   }
 
-  return { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch, duplicateWarnings };
-}
-
-async function peekReportMeta(filePath) {
-  let title = '';
-  let periodeText = '';
-  try {
-    const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
-      sharedStrings: 'cache',
-      hyperlinks: 'ignore',
-      styles: 'ignore',
-    });
-    for await (const ws of reader) {
-      for await (const row of ws) {
-        if (row.number > 3) break;
-        for (let c = 1; c <= Math.min(14, row.cellCount); c++) {
-          const val = str(row.getCell(c).value);
-          if (!title && /laporan\s+(retur\s+)?jual\s+per\s+item/i.test(val)) {
-            title = val;
-          }
-          if (!periodeText && /\d{4}-\d{2}-\d{2}.*-.*\d{4}-\d{2}-\d{2}/.test(val)) {
-            periodeText = val;
-          }
-        }
-      }
-      break;
-    }
-  } catch {
-    return { title: '', periodeText: '' };
-  }
-  return { title, periodeText };
-}
-
-function evaluatePeriodGuard(periodeText, expectedDays = 90) {
-  if (!periodeText) return { ok: true, effectiveDays: null, label: '(periode tidak terbaca)' };
-  const m = periodeText.match(/(\d{4}-\d{2}-\d{2}).*?-\s*(\d{4}-\d{2}-\d{2})/);
-  if (!m) return { ok: true, effectiveDays: null, label: periodeText };
-  const start = new Date(`${m[1]}T00:00:00`);
-  const endRaw = new Date(`${m[2]}T00:00:00`);
-  const today = new Date(`${getLocalDateStr()}T00:00:00`);
-  const effectiveEnd = endRaw > today ? today : endRaw;
-  const effectiveDays = Math.round((effectiveEnd - start) / 86400000) + 1;
-  const ok = Math.abs(effectiveDays - expectedDays) <= 7;
   return {
-    ok,
-    effectiveDays,
-    startStr: m[1],
-    endStr: m[2],
-    label: `${m[1]} s/d ${m[2]} (~${effectiveDays} hari efektif)`,
-    warning: ok
-      ? ''
-      : `PERINGATAN: Rentang filter ~${effectiveDays} hari (seharusnya ~${expectedDays} hari)! Cek filter tanggal saat export Ketoko.`,
+    tsgdFile,
+    outstandingPoFile,
+    pendingOrderTxtFiles,
+    salesFile,
+    returFile,
+    poGrupByBranch,
+    poNonGrupByBranch,
+    duplicateWarnings,
   };
 }
 
-function cleanGrupName(rawRak) {
-  const s = str(rawRak);
-  if (!s) return '';
-  return s.includes('|') ? s.slice(0, s.indexOf('|')).trim() : s;
-}
-
-async function readSalesPerGudang(filePath, kodeToGrup) {
-  const byBranchGrup = new Map(); // `${branch}::${grup}` -> qty
-  const byBranchKode = new Map(); // `${branch}::${kode}` -> qty
+async function readPendingFixOrderTxts(txtFiles, opsRoot) {
   const byGrup = new Map();
-  const byKode = new Map();
-  let rowCount = 0;
-  let unmappedCount = 0;
-  if (!filePath || !fs.existsSync(filePath)) {
-    return { byBranchGrup, byBranchKode, byGrup, byKode, rowCount, unmappedCount };
-  }
+  let matchedCount = 0;
+  let totalQty = 0;
+  if (!txtFiles || txtFiles.length === 0) return { byGrup, matchedCount, totalQty };
 
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
-    sharedStrings: 'cache',
-    hyperlinks: 'ignore',
-    styles: 'ignore',
-  });
-
-  let currentGudang = null;
-  let hasGudangHeaders = false;
-
-  for await (const ws of reader) {
-    for await (const row of ws) {
-      const colA = str(row.getCell(1).value);
-      const colB = str(row.getCell(2).value);
-      if (colA === 'Gudang :') {
-        hasGudangHeaders = true;
-        currentGudang = colB.toUpperCase();
-        continue;
-      }
-      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
-      if (hasGudangHeaders && !BRANCHES.includes(currentGudang)) continue;
-
-      const qty = num(row.getCell(8).value); // Kolom H = Jumlah
-      if (qty <= 0) continue;
-
-      rowCount++;
-      byKode.set(colA, (byKode.get(colA) || 0) + qty);
-      if (currentGudang) {
-        const bk = `${currentGudang}::${colA}`;
-        byBranchKode.set(bk, (byBranchKode.get(bk) || 0) + qty);
-      }
-      const grup = kodeToGrup.get(colA);
-      if (grup) {
-        byGrup.set(grup, (byGrup.get(grup) || 0) + qty);
-        if (currentGudang) {
-          const bg = `${currentGudang}::${grup}`;
-          byBranchGrup.set(bg, (byBranchGrup.get(bg) || 0) + qty);
+  // Bangun peta kodeSupplier -> Nama Grup dari 02C_Rekap_Balasan_*.xlsx di folder Ketoko_Ops (14 hari terakhir)
+  const codeToGrup = new Map();
+  if (opsRoot && fs.existsSync(opsRoot)) {
+    const dayDirs = fs
+      .readdirSync(opsRoot)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort()
+      .reverse()
+      .slice(0, 14);
+    for (const d of dayDirs) {
+      const outDir = path.join(opsRoot, d, 'output');
+      const searchDirs = [outDir, path.join(outDir, '02_po_rfq')].filter((p) => fs.existsSync(p));
+      for (const sd of searchDirs) {
+        const rekapFiles = fs
+          .readdirSync(sd)
+          .filter((f) => f.toLowerCase().endsWith('.xlsx') && /rekap[_\s-]*balasan/i.test(f));
+        for (const rf of rekapFiles) {
+          const wb = new ExcelJS.Workbook();
+          await wb.xlsx.readFile(path.join(sd, rf));
+          const s1 = wb.getWorksheet('1_Siap_Order_GMT') || wb.worksheets[0];
+          if (s1) {
+            for (let r = 2; r <= s1.rowCount; r++) {
+              const kode = str(cellVal(s1.getRow(r).getCell(2)));
+              const req = str(cellVal(s1.getRow(r).getCell(4))).replace(/\s*\+\s*IC\s*$/i, '').trim();
+              if (kode && req && !codeToGrup.has(kode)) codeToGrup.set(kode, req);
+            }
+          }
+          const s2 = wb.getWorksheet('2_Perlu_Cek_Opsi_IC');
+          if (s2) {
+            for (let r = 2; r <= s2.rowCount; r++) {
+              const req = str(cellVal(s2.getRow(r).getCell(2))).replace(/\s*\+\s*IC\s*$/i, '').trim();
+              const kode = str(cellVal(s2.getRow(r).getCell(4)));
+              if (kode && req && !codeToGrup.has(kode)) codeToGrup.set(kode, req);
+            }
+          }
         }
-      } else {
-        unmappedCount++;
       }
     }
-    break;
   }
 
-  return { byBranchGrup, byBranchKode, byGrup, byKode, rowCount, unmappedCount };
-}
-
-async function readReturJual(filePath, kodeToGrup) {
-  const byGrup = new Map();
-  const byKode = new Map();
-  let rowCount = 0;
-  let unmappedCount = 0;
-  if (!filePath || !fs.existsSync(filePath)) return { byGrup, byKode, rowCount, unmappedCount };
-
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
-    sharedStrings: 'cache',
-    hyperlinks: 'ignore',
-    styles: 'ignore',
-  });
-
-  for await (const ws of reader) {
-    for await (const row of ws) {
-      const colA = str(row.getCell(1).value);
-      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
-
-      const qty = num(row.getCell(8).value); // Kolom H = Jumlah
-      if (qty <= 0) continue;
-
-      rowCount++;
-      byKode.set(colA, (byKode.get(colA) || 0) + qty);
-      const grup = kodeToGrup.get(colA);
-      if (grup) {
+  for (const tf of txtFiles) {
+    const lines = fs.readFileSync(tf.path, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      const m = line.match(/^-\s*\[([0-9A-Za-z]+)\].*?\bx(\d+)\s*$/i);
+      if (!m) continue;
+      const kode = m[1];
+      const qty = Number(m[2]) || 0;
+      const grup = codeToGrup.get(kode);
+      if (grup && qty > 0) {
         byGrup.set(grup, (byGrup.get(grup) || 0) + qty);
-      } else {
-        unmappedCount++;
+        matchedCount++;
+        totalQty += qty;
       }
     }
-    break;
   }
-
-  return { byGrup, byKode, rowCount, unmappedCount };
+  return { byGrup, matchedCount, totalQty };
 }
 
-async function loadDatasheetKodeToGrup(masterPath) {
-  const map = new Map();
-  if (!masterPath || !fs.existsSync(masterPath)) return map;
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(masterPath);
-  const ws = wb.worksheets[0];
-  if (!ws || ws.rowCount < 2) return map;
-
-  // Detect header columns dynamically
-  const headerRow = ws.getRow(1);
-  let kodeCol = 1;
-  let rakCol = -1;
-  for (let c = 1; c <= headerRow.cellCount; c++) {
-    const h = str(cellVal(headerRow.getCell(c))).toLowerCase();
-    if (h === 'kodeitem' || h === 'kode item') kodeCol = c;
-    if (h === 'rak' || h === 'nama grup') rakCol = c;
+function buildHppMaps(masterMeta) {
+  const byKode = new Map();
+  const grupTotals = new Map(); // grup -> { sum, count }
+  for (const [kode, meta] of masterMeta.entries()) {
+    if (meta.hargaPokok > 0) {
+      byKode.set(kode, meta.hargaPokok);
+      if (meta.grup) {
+        const cur = grupTotals.get(meta.grup) || { sum: 0, count: 0 };
+        cur.sum += meta.hargaPokok;
+        cur.count += 1;
+        grupTotals.set(meta.grup, cur);
+      }
+    }
   }
-  if (rakCol === -1) return map;
-
-  for (let r = 2; r <= ws.rowCount; r++) {
-    const row = ws.getRow(r);
-    const kode = str(cellVal(row.getCell(kodeCol)));
-    const rak = cleanGrupName(cellVal(row.getCell(rakCol)));
-    if (kode && rak) map.set(kode, rak);
+  const byGrup = new Map();
+  for (const [grup, { sum, count }] of grupTotals.entries()) {
+    byGrup.set(grup, Math.round(sum / count));
   }
-  return map;
+  return { byGrup, byKode };
 }
 
 async function readStokTsgd(filePath) {
@@ -467,6 +412,7 @@ async function readPoGrupBranches(poGrupByBranch) {
           key: grup,
           subLabel: jenis,
           branches: new Set(),
+          branchStocks: {},
           totalKeluar: 0,
           totalStokCab: 0,
           totalKebutuhan: 0,
@@ -476,6 +422,7 @@ async function readPoGrupBranches(poGrupByBranch) {
       const rec = map.get(grup);
       if (!rec.subLabel && jenis) rec.subLabel = jenis;
       rec.branches.add(branch);
+      rec.branchStocks[branch] = (rec.branchStocks[branch] || 0) + sisaStok;
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
@@ -510,6 +457,7 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
           key: kode,
           subLabel: namaItem,
           branches: new Set(),
+          branchStocks: {},
           totalKeluar: 0,
           totalStokCab: 0,
           totalKebutuhan: 0,
@@ -519,6 +467,7 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
       const rec = map.get(kode);
       if (!rec.subLabel && namaItem) rec.subLabel = namaItem;
       rec.branches.add(branch);
+      rec.branchStocks[branch] = (rec.branchStocks[branch] || 0) + sisaStok;
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
@@ -528,7 +477,7 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
   return map;
 }
 
-function computePriority(saranBeli, totalStokCab, totalKeluar, poBerjalan, batasLaris) {
+export function computePriority(saranBeli, totalStokCab, totalKeluar, poBerjalan, batasLaris) {
   if (saranBeli > 0) {
     if (totalStokCab <= 0) {
       return totalKeluar >= batasLaris ? 'P1 - KOSONG & LARIS' : 'P3 - KOSONG (LAMBAT)';
@@ -633,12 +582,20 @@ async function readLostSalesFreq(filePaths) {
   return byNormGrup;
 }
 
-function buildRows(aggMap, stokMap, poMap, lostSalesMap, { salesByBranchMap, salesMap, returMap, useNetSales }, { periode, sm, batasLaris }) {
+export function buildRows(
+  aggMap,
+  stokMap,
+  poMap,
+  lostSalesMap,
+  { salesByBranchMap, salesMap, returMap, hppMap, useNetSales },
+  { periode, sm, batasLaris }
+) {
   const rows = [];
   for (const rec of aggMap.values()) {
     const stokGd = stokMap.get(rec.key) || 0;
     const poBerjalan = poMap.get(rec.key) || 0;
-    const returQty = returMap ? returMap.get(rec.key) || 0 : 0;
+    const rawRetur = returMap ? returMap.get(rec.key) : 0;
+    const returQty = typeof rawRetur === 'object' && rawRetur !== null ? rawRetur.qty || 0 : rawRetur || 0;
 
     let effectiveKeluar = rec.totalKeluar;
     let effectiveKebutuhan = rec.totalKebutuhan;
@@ -648,17 +605,29 @@ function buildRows(aggMap, stokMap, poMap, lostSalesMap, { salesByBranchMap, sal
         for (const br of rec.branches) {
           grossSales += salesByBranchMap.get(`${br}::${rec.key}`) || 0;
         }
+        effectiveKeluar = Math.max(0, grossSales - returQty);
+        // Hitung kebutuhan PER CABANG agar overstock Cabang A tidak menyembunyikan stockout Cabang B
+        let perBranchNeed = 0;
+        for (const br of rec.branches) {
+          const brGross = salesByBranchMap.get(`${br}::${rec.key}`) || 0;
+          const brNet = grossSales > 0 ? Math.max(0, brGross - returQty * (brGross / grossSales)) : 0;
+          const brSm = Math.ceil((periode > 0 ? brNet / periode : 0) * sm);
+          const brStock = rec.branchStocks ? rec.branchStocks[br] || 0 : 0;
+          perBranchNeed += Math.max(0, brSm - brStock);
+        }
+        effectiveKebutuhan = perBranchNeed;
       } else {
         grossSales = salesMap.get(rec.key) || 0;
+        effectiveKeluar = Math.max(0, grossSales - returQty);
+        const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * sm);
+        effectiveKebutuhan = Math.max(0, netSm - rec.totalStokCab);
       }
-      effectiveKeluar = Math.max(0, grossSales - returQty);
-      const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * sm);
-      effectiveKebutuhan = Math.max(0, netSm - rec.totalStokCab);
     }
 
     const saranBeli = Math.max(0, effectiveKebutuhan - stokGd - poBerjalan);
     const prioritas = computePriority(saranBeli, rec.totalStokCab, effectiveKeluar, poBerjalan, batasLaris);
-    const estHargaSatuan = rec.totalKebutuhan > 0 ? Math.round(rec.totalEstPo / rec.totalKebutuhan) : 0;
+    const estHargaFromPo = rec.totalKebutuhan > 0 ? Math.round(rec.totalEstPo / rec.totalKebutuhan) : 0;
+    const estHargaSatuan = estHargaFromPo > 0 ? estHargaFromPo : hppMap ? hppMap.get(rec.key) || 0 : 0;
     const estTotal = saranBeli * estHargaSatuan;
     const keluarPerHari = periode > 0 ? effectiveKeluar / periode : 0;
     const smQty = Math.ceil(keluarPerHari * sm);
@@ -697,240 +666,249 @@ function buildRows(aggMap, stokMap, poMap, lostSalesMap, { salesByBranchMap, sal
   return rows;
 }
 
-// ---------------------------------------------------------------------------
-// Excel Styling Helpers
-// ---------------------------------------------------------------------------
-const BORDER_THIN = {
-  top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-  right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
-};
-const FILL_HEADER = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
-const FILL_PARAM = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-const FILL_INPUT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
-const FILL_P1 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-const FILL_P2 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEDD5' } };
-const FILL_P3 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
-const FILL_P5 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
-const FILL_P6 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-
-function priorityStyle(prioritas) {
-  if (prioritas.startsWith('P1')) return { fill: FILL_P1, color: 'FF991B1B', bold: true };
-  if (prioritas.startsWith('P2')) return { fill: FILL_P2, color: 'FF9A3412', bold: true };
-  if (prioritas.startsWith('P3')) return { fill: FILL_P3, color: 'FF92400E', bold: false };
-  if (prioritas.startsWith('P5')) return { fill: FILL_P5, color: 'FF075985', bold: false };
-  if (prioritas.startsWith('P6')) return { fill: FILL_P6, color: 'FF166534', bold: false };
-  return { fill: null, color: 'FF374151', bold: false };
-}
-
 function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batasLaris, budget }) {
-  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
-  const lastRow = Math.max(4, rows.length + 3);
+  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', xSplit: 3, ySplit: 4 }] });
+  const dataStartRow = 5;
+  const lastRow = Math.max(dataStartRow, rows.length + dataStartRow - 1);
 
-  // Row 1: Parameters (editable)
-  ws.getCell('A1').value = 'Periode (Hari):';
+  // Row 1: Parameters (editable — mengubah C1/F1 otomatis hitung ulang Saran Beli!)
+  ws.getCell('A1').value = 'Periode (H):';
   ws.mergeCells('A1:B1');
   ws.getCell('C1').value = periode;
   ws.getCell('D1').value = 'SM (Hari):';
-  ws.mergeCells('D1:E1');
-  ws.getCell('F1').value = sm;
-  ws.getCell('G1').value = 'Batas Laris:';
-  ws.mergeCells('G1:H1');
-  ws.getCell('I1').value = batasLaris;
-  ws.getCell('J1').value =
-    'Ketik "Y" di kolom A & pangkas "Qty Beli" di kolom M (kuning) -> otomatis masuk Sheet 3_Kerja_PO_Estafet!';
-  ws.mergeCells('J1:R1');
+  ws.getCell('E1').value = sm;
+  ws.getCell('F1').value = 'Batas Laris:';
+  ws.getCell('G1').value = batasLaris;
+  ws.getCell('H1').value =
+    'Pilih "Y" di kol A & ubah Qty Beli di kol G (kuning) -> otomatis masuk Sheet 3. Kol O..U (detail teknis) bisa di-unhide kapan saja.';
+  ws.mergeCells('H1:N1');
 
   // Row 2: Budget & KPI bar
-  ws.getCell('A2').value = 'Budget Tersedia:';
+  ws.getCell('A2').value = 'Budget (Rp):';
   ws.mergeCells('A2:B2');
   ws.getCell('C2').value = budget;
-  ws.mergeCells('C2:D2');
-  ws.getCell('C2').numFmt = '#,##0';
-  ws.getCell('E2').value = 'Terpilih (Y) Rp:';
+  ws.getCell('C2').numFmt = NUM_FMT_QTY;
+  ws.getCell('D2').value = 'Terpilih (Y) Rp:';
+  ws.getCell('E2').value = { formula: `SUMIF(A${dataStartRow}:A${lastRow},"*Y*",H${dataStartRow}:H${lastRow})`, result: 0 };
   ws.mergeCells('E2:F2');
-  ws.getCell('G2').value = { formula: `SUMIF(A4:A${lastRow},"Y",R4:R${lastRow})`, result: 0 };
-  ws.mergeCells('G2:H2');
-  ws.getCell('G2').numFmt = '#,##0';
-  ws.getCell('I2').value = 'Sisa Budget:';
-  ws.getCell('J2').value = { formula: 'C2-G2', result: budget };
+  ws.getCell('E2').numFmt = NUM_FMT_QTY;
+  ws.getCell('G2').value = 'Sisa Budget:';
+  ws.getCell('H2').value = { formula: 'C2-E2', result: budget };
+  ws.mergeCells('H2:I2');
+  ws.getCell('H2').numFmt = NUM_FMT_QTY;
+  ws.getCell('J2').value = { formula: 'IF(H2<0,"OVER BUDGET!","BUDGET AMAN")', result: 'BUDGET AMAN' };
   ws.mergeCells('J2:K2');
-  ws.getCell('J2').numFmt = '#,##0';
-  ws.getCell('L2').value = { formula: 'IF(J2<0,"OVER BUDGET!","BUDGET AMAN")', result: 'BUDGET AMAN' };
-  ws.mergeCells('L2:N2');
-  ws.getCell('O2').value = 'Terpilih (Y):';
-  ws.mergeCells('O2:P2');
-  ws.getCell('Q2').value = { formula: `COUNTIF(A4:A${lastRow},"Y")`, result: 0 };
-  ws.getCell('R2').value = `dari ${rows.length} item`;
+  ws.getCell('L2').value = 'Dipilih:';
+  ws.getCell('M2').value = { formula: `COUNTIF(A${dataStartRow}:A${lastRow},"*Y*")`, result: 0 };
+  ws.getCell('N2').value = `/ ${rows.length} item`;
 
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
-    row.height = 20;
-    for (let c = 1; c <= 18; c++) {
+    row.height = 21;
+    for (let c = 1; c <= 14; c++) {
       const cell = row.getCell(c);
       cell.fill = FILL_PARAM;
-      cell.font = { name: 'Calibri', size: 10, bold: true };
+      cell.font = FONT_BOLD;
       cell.alignment = { vertical: 'middle' };
       cell.border = BORDER_THIN;
     }
   }
-  for (const addr of ['C1', 'F1', 'I1', 'C2']) {
+  for (const addr of ['C1', 'E1', 'G1', 'C2']) {
     ws.getCell(addr).fill = FILL_INPUT;
     ws.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
   }
-  ws.getCell('Q2').alignment = { horizontal: 'right', vertical: 'middle' };
-  ws.getCell('R2').alignment = { horizontal: 'left', vertical: 'middle' };
+  ws.getCell('H1').font = FONT_SUBTITLE;
+  ws.getCell('J2').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getCell('M2').alignment = { horizontal: 'right', vertical: 'middle' };
+  ws.getCell('N2').alignment = { horizontal: 'left', vertical: 'middle' };
+  applyBudgetStatusCF(ws, 'J2:K2');
 
-  // Row 3: Table headers (18 visible columns A..R + hidden helper col S for Y-index)
+  // Row 3: 2-Row Grouped Section Header (Decision Flow Left-to-Right)
+  const groupDefs = [
+    { from: 1, to: 5, label: 'AKSI & IDENTITAS ITEM', fill: FILL_NAVY },
+    { from: 6, to: 9, label: 'KEPUTUSAN ORDER', fill: FILL_EMERALD },
+    { from: 10, to: 14, label: 'STOK & KECEPATAN', fill: FILL_SLATE },
+    { from: 15, to: 21, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
+  ];
+  const gRow = ws.getRow(3);
+  gRow.height = 19;
+  for (const g of groupDefs) {
+    ws.mergeCells(3, g.from, 3, g.to);
+    for (let c = g.from; c <= g.to; c++) {
+      const cell = gRow.getCell(c);
+      cell.fill = g.fill;
+      cell.font = FONT_SUBHDR;
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      cell.border = makeBorder({ leftDivider: c === g.from && c > 1 });
+    }
+    gRow.getCell(g.from).value = g.label;
+  }
+
+  // Row 4: Table column headers (14 visible A..N + 7 hidden technical O..U)
   const headers = [
     'Pilih (Y)',
+    'Prioritas',
     isNonGrup ? 'Kode Item' : 'Nama Grup',
     isNonGrup ? 'Nama Item' : 'Jenis',
-    'Cabang Butuh',
-    { formula: '"Total Keluar ("&C1&"H)"', result: `Total Keluar (${periode}H)` },
-    'Keluar / Hari',
-    { formula: '"SM ("&F1&"H)"', result: `SM (${sm}H)` },
-    'Total Stok Cab.',
-    'Stok GD',
-    'PO Berjalan',
-    'Total Kebutuhan',
+    'Fase HP',
     'Saran Beli',
     'Qty Beli',
-    'Cover (Hari)',
-    'Lost Sales',
-    'Prioritas',
-    'Est. Harga Satuan',
     'Est. Total (Rp)',
-    '_PickIdx',
+    'Lost Sales',
+    { formula: '"Jual ("&C1&"H)"', result: `Jual (${periode}H)` },
+    'Stok Cab',
+    'Stok GD',
+    'PO Jalan',
+    'Cover (H)',
+    'Cab. Butuh',
+    'Jual/Hari',
+    { formula: '"SM ("&E1&"H)"', result: `SM (${sm}H)` },
+    'Total Kebutuhan',
+    'Est. Harga',
     'Tahun Rilis',
-    'Fase Device',
+    '_PickIdx',
   ];
-  const hRow = ws.getRow(3);
+  const hRow = ws.getRow(4);
   hRow.height = 24;
   headers.forEach((h, idx) => {
-    const cell = hRow.getCell(idx + 1);
+    const c = idx + 1;
+    const cell = hRow.getCell(c);
     cell.value = h;
-    cell.fill = FILL_HEADER;
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = c <= 5 ? FILL_NAVY : c <= 9 ? FILL_EMERALD : FILL_SLATE;
+    cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = BORDER_THIN;
+    cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 15 });
   });
 
-  // Data rows (0 blank rows)
+  // Data rows (Row 5+)
   rows.forEach((rec, idx) => {
-    const r = 4 + idx;
+    const r = dataStartRow + idx;
     const row = ws.getRow(r);
     row.height = 20;
+    const zebraFill = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+
+    const faseLabel = rec.releaseYear && rec.deviceLifecycle
+      ? `${rec.releaseYear} • ${rec.deviceLifecycle}`
+      : rec.deviceLifecycle || '';
 
     row.getCell(1).value = ''; // A: Pilih (Y)
-    row.getCell(2).value = rec.key;
-    row.getCell(3).value = rec.subLabel;
-    row.getCell(4).value = rec.cabangCount;
-    row.getCell(5).value = rec.totalKeluar;
-    row.getCell(6).value = { formula: `E${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
-    row.getCell(7).value = { formula: `ROUNDUP((E${r}/$C$1)*$F$1,0)`, result: rec.smQty };
-    row.getCell(8).value = rec.totalStokCab;
-    row.getCell(9).value = rec.stokGd;
-    row.getCell(10).value = rec.poBerjalan;
-    row.getCell(11).value = rec.totalKebutuhan;
-    row.getCell(12).value = { formula: `MAX(0,K${r}-I${r}-J${r})`, result: rec.saranBeli };
-    row.getCell(13).value = null; // M: Qty Beli (kosong = pakai Saran Beli; isi angka untuk override)
-    const coverResult = rec.keluarPerHari > 0 ? Number((rec.saranBeli / rec.keluarPerHari).toFixed(1)) : 0;
-    row.getCell(14).value = { formula: `IF(F${r}>0,IF(M${r}="",L${r},M${r})/F${r},0)`, result: coverResult };
-    row.getCell(15).value = rec.lostSales; // O: Lost Sales (frekuensi WA dari 03_Lost_Sales_*.xlsx)
-    row.getCell(16).value = {
+    row.getCell(2).value = {
       formula:
-        `IF(L${r}>0,IF(H${r}<=0,IF(E${r}>=$I$1,"P1 - KOSONG & LARIS","P3 - KOSONG (LAMBAT)"),` +
-        `IF(E${r}>=$I$1,"P2 - MENIPIS & LARIS","P4 - MENIPIS (LAMBAT)")),` +
-        `IF(J${r}>0,"P5 - SUDAH ADA PO","P6 - AMAN / CUKUP GD"))`,
+        `IF(F${r}>0,IF(K${r}<=0,IF(J${r}>=$G$1,"P1 - KOSONG & LARIS","P3 - KOSONG (LAMBAT)"),` +
+        `IF(J${r}>=$G$1,"P2 - MENIPIS & LARIS","P4 - MENIPIS (LAMBAT)")),` +
+        `IF(M${r}>0,"P5 - SUDAH ADA PO","P6 - AMAN / CUKUP GD"))`,
       result: rec.prioritas,
     };
-    row.getCell(17).value = rec.estHargaSatuan;
-    row.getCell(18).value = { formula: `IF(M${r}="",L${r},M${r})*Q${r}`, result: rec.estTotal };
-    // S (hidden): cumulative count of "Y" rows for 100% Excel/Calc-compatible INDEX/MATCH in Sheet 3
-    row.getCell(19).value = {
-      formula: r === 4 ? `IF(UPPER(TRIM(A4))="Y",1,0)` : `S${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
+    row.getCell(3).value = rec.key;
+    row.getCell(4).value = rec.subLabel;
+    row.getCell(5).value = faseLabel;
+    row.getCell(6).value = { formula: `MAX(0,R${r}-L${r}-M${r})`, result: rec.saranBeli };
+    row.getCell(7).value = null; // G: Qty Beli override (kosong = pakai Saran Beli)
+    row.getCell(8).value = { formula: `IF(G${r}="",F${r},G${r})*S${r}`, result: rec.estTotal };
+    row.getCell(9).value = rec.lostSales;
+    row.getCell(10).value = rec.totalKeluar;
+    row.getCell(11).value = rec.totalStokCab;
+    row.getCell(12).value = rec.stokGd;
+    row.getCell(13).value = rec.poBerjalan;
+    const coverResult = rec.keluarPerHari > 0 ? Number((rec.saranBeli / rec.keluarPerHari).toFixed(1)) : 0;
+    row.getCell(14).value = { formula: `IF(P${r}>0,IF(G${r}="",F${r},G${r})/P${r},0)`, result: coverResult };
+    // Hidden technical columns O..U
+    row.getCell(15).value = rec.cabangCount;
+    row.getCell(16).value = { formula: `J${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
+    row.getCell(17).value = { formula: `ROUNDUP((J${r}/$C$1)*$E$1,0)`, result: rec.smQty };
+    // R: Total Kebutuhan — pakai kebutuhan per-cabang presisi saat parameter default, dan otomatis recalc saat C1/E1 diubah!
+    row.getCell(18).value = {
+      formula: `IF(AND($C$1=${periode},$E$1=${sm}),${rec.totalKebutuhan},MAX(0,Q${r}-K${r}))`,
+      result: rec.totalKebutuhan,
+    };
+    row.getCell(19).value = rec.estHargaSatuan;
+    row.getCell(20).value = rec.releaseYear || '';
+    row.getCell(21).value = {
+      formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `U${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
       result: 0,
     };
 
-    for (let c = 1; c <= 18; c++) {
+    for (let c = 1; c <= 21; c++) {
       const cell = row.getCell(c);
-      cell.font = { name: 'Calibri', size: 10 };
-      cell.border = BORDER_THIN;
+      cell.font = c >= 10 && c <= 14 ? FONT_MUTED : FONT_BASE;
+      cell.fill = zebraFill;
+      cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 15 });
       cell.alignment = {
         vertical: 'middle',
-        horizontal: c === 1 || c === 4 || c === 15 ? 'center' : c >= 5 && c !== 16 ? 'right' : 'left',
+        horizontal:
+          c === 1 || c === 5 || c === 9 || c === 15 || c === 20
+            ? 'center'
+            : [6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 19].includes(c)
+              ? 'right'
+              : 'left',
       };
     }
 
+    // Highlight input columns
     row.getCell(1).fill = FILL_INPUT;
-    row.getCell(13).fill = FILL_INPUT;
-    row.getCell(6).numFmt = '0.00';
-    row.getCell(14).numFmt = '0.0';
-    for (const c of [5, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18]) {
-      row.getCell(c).numFmt = '#,##0';
-    }
-    row.getCell(12).font = { name: 'Calibri', size: 10, bold: rec.saranBeli > 0 };
-    row.getCell(13).font = { name: 'Calibri', size: 10, bold: true };
+    row.getCell(7).fill = FILL_INPUT;
+    row.getCell(7).font = FONT_BOLD;
+    if (rec.saranBeli > 0) row.getCell(6).font = FONT_BOLD;
+
+    // Number formatting (0 tampil "-" agar bersih di-scanning)
+    for (const c of [6, 7, 9, 10, 11, 12, 13, 17, 18]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
+    for (const c of [8, 19]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
+    row.getCell(14).numFmt = NUM_FMT_DEC1_DASH;
+    row.getCell(16).numFmt = NUM_FMT_DEC2_DASH;
+
+    // Semantic highlights
+    const ps = priorityBadgeStyle(rec.prioritas);
+    if (ps.fill) row.getCell(2).fill = ps.fill;
+    row.getCell(2).font = ps.font;
+
+    const lcStyle = lifecycleBadgeStyle(rec.deviceLifecycle);
+    if (lcStyle.fill) row.getCell(5).fill = lcStyle.fill;
+    row.getCell(5).font = lcStyle.font;
+
     if (rec.lostSales > 0) {
-      row.getCell(15).fill = FILL_P1;
-      row.getCell(15).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+      row.getCell(9).fill = FILL_P1;
+      row.getCell(9).font = FONT_DANGER;
     }
-
-    const ps = priorityStyle(rec.prioritas);
-    if (ps.fill) row.getCell(16).fill = ps.fill;
-    row.getCell(16).font = { name: 'Calibri', size: 10, bold: ps.bold, color: { argb: ps.color } };
-
-    row.getCell(20).value = rec.releaseYear || '';
-    row.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
-    row.getCell(20).font = { name: 'Calibri', size: 10 };
-    row.getCell(20).border = BORDER_THIN;
-
-    row.getCell(21).value = rec.deviceLifecycle || '';
-    row.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
-    row.getCell(21).border = BORDER_THIN;
-    if (rec.deviceLifecycle === 'LEGACY') {
-      row.getCell(21).fill = FILL_P1;
-      row.getCell(21).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
-    } else if (rec.deviceLifecycle === 'NEW' || rec.deviceLifecycle === 'PRIME') {
-      row.getCell(21).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-      row.getCell(21).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
-    } else {
-      row.getCell(21).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
+    if (rec.totalStokCab <= 0 && rec.totalKeluar >= batasLaris) {
+      row.getCell(11).font = FONT_DANGER;
     }
   });
 
   ws.columns = [
-    { width: 10 }, // A: Pilih (Y)
-    { width: isNonGrup ? 14 : 34 }, // B: Nama Grup / Kode Item
-    { width: isNonGrup ? 38 : 18 }, // C: Jenis / Nama Item
-    { width: 12 }, // D: Cabang Butuh
-    { width: 14 }, // E: Total Keluar
-    { width: 12 }, // F: Keluar / Hari
-    { width: 10 }, // G: SM
-    { width: 13 }, // H: Total Stok Cab
-    { width: 10 }, // I: Stok GD
-    { width: 12 }, // J: PO Berjalan
-    { width: 14 }, // K: Total Kebutuhan
-    { width: 12 }, // L: Saran Beli
-    { width: 11 }, // M: Qty Beli (Override)
-    { width: 12 }, // N: Cover (Hari)
-    { width: 11 }, // O: Lost Sales (WA)
-    { width: 24 }, // P: Prioritas
-    { width: 16 }, // Q: Est. Harga Satuan
-    { width: 18 }, // R: Est. Total (Rp)
-    { width: 8, hidden: true }, // S: _PickIdx (hidden helper)
-    { width: 12 }, // T: Tahun Rilis
-    { width: 13 }, // U: Fase Device
+    { width: 9 }, // A: Pilih (Y)
+    { width: 22 }, // B: Prioritas
+    { width: isNonGrup ? 14 : 34 }, // C: Nama Grup / Kode Item
+    { width: isNonGrup ? 36 : 18 }, // D: Jenis / Nama Item
+    { width: 15 }, // E: Fase HP
+    { width: 11 }, // F: Saran Beli
+    { width: 10 }, // G: Qty Beli
+    { width: 15 }, // H: Est. Total (Rp)
+    { width: 10 }, // I: Lost Sales
+    { width: 11 }, // J: Jual (90H)
+    { width: 10 }, // K: Stok Cab
+    { width: 9 }, // L: Stok GD
+    { width: 9 }, // M: PO Jalan
+    { width: 10 }, // N: Cover (H)
+    { width: 10, hidden: true }, // O: Cab. Butuh
+    { width: 10, hidden: true }, // P: Jual/Hari
+    { width: 10, hidden: true }, // Q: SM
+    { width: 12, hidden: true }, // R: Total Kebutuhan
+    { width: 13, hidden: true }, // S: Est. Harga
+    { width: 10, hidden: true }, // T: Tahun Rilis
+    { width: 8, hidden: true }, // U: _PickIdx
   ];
-  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastRow, column: 21 } };
+
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 14 } };
+  applyYesDropdownValidation(ws, 'A', dataStartRow, lastRow);
+  applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'N');
+  applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:4' });
   return lastRow;
 }
 
 function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, budget, maxSlots = 250 }) {
-  const ws = wb.addWorksheet('3_Kerja_PO_Estafet', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
-  const lastRow = 3 + maxSlots;
+  const ws = wb.addWorksheet('3_Kerja_PO_Estafet', { views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }] });
+  const dataStartRow = 5;
+  const lastRow = dataStartRow + maxSlots - 1;
   const gRef = `'1_Hasil_PO_Grup'`;
   const ngRef = `'2_Hasil_PO_NonGrup'`;
 
@@ -942,37 +920,62 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
   ws.mergeCells('A2:B2');
   ws.getCell('C2').value = { formula: `${gRef}!C2`, result: budget };
   ws.mergeCells('C2:D2');
-  ws.getCell('C2').numFmt = '#,##0';
+  ws.getCell('C2').numFmt = NUM_FMT_QTY;
   ws.getCell('E2').value = 'Total PO (Rp):';
   ws.mergeCells('E2:F2');
-  ws.getCell('G2').value = { formula: `SUM(H4:H${lastRow})`, result: 0 };
+  ws.getCell('G2').value = { formula: `SUM(H${dataStartRow}:H${lastRow})`, result: 0 };
   ws.mergeCells('G2:H2');
-  ws.getCell('G2').numFmt = '#,##0';
+  ws.getCell('G2').numFmt = NUM_FMT_QTY;
   ws.getCell('I2').value = 'Sisa Budget:';
   ws.getCell('J2').value = { formula: 'C2-G2', result: budget };
   ws.mergeCells('J2:K2');
-  ws.getCell('J2').numFmt = '#,##0';
+  ws.getCell('J2').numFmt = NUM_FMT_QTY;
   ws.getCell('L2').value = { formula: 'IF(J2<0,"OVER BUDGET!","BUDGET AMAN")', result: 'BUDGET AMAN' };
   ws.mergeCells('L2:M2');
   ws.getCell('N2').value = 'Grup (Y):';
-  ws.getCell('O2').value = { formula: `COUNTIF(${gRef}!$A$4:$A$${grupLastRow},"Y")`, result: 0 };
+  ws.getCell('O2').value = { formula: `COUNTIF(${gRef}!$A$5:$A$${grupLastRow},"*Y*")`, result: 0 };
   ws.getCell('P2').value = 'Non-Grup (Y):';
   ws.mergeCells('P2:Q2');
   ws.getCell('R2').value = hasNonGrup
-    ? { formula: `COUNTIF(${ngRef}!$A$4:$A$${nonGrupLastRow},"Y")`, result: 0 }
+    ? { formula: `COUNTIF(${ngRef}!$A$5:$A$${nonGrupLastRow},"*Y*")`, result: 0 }
     : 0;
   ws.getCell('S2').value = { formula: `O2+R2`, result: 0 };
 
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
-    row.height = 20;
+    row.height = 21;
     for (let c = 1; c <= 19; c++) {
       const cell = row.getCell(c);
       cell.fill = FILL_PARAM;
-      cell.font = { name: 'Calibri', size: 10, bold: true };
+      cell.font = FONT_BOLD;
       cell.alignment = { vertical: 'middle' };
       cell.border = BORDER_THIN;
     }
+  }
+  ws.getCell('A1').font = FONT_SUBTITLE;
+  ws.getCell('L2').alignment = { horizontal: 'center', vertical: 'middle' };
+  applyBudgetStatusCF(ws, 'L2:M2');
+
+  // Row 3: Grouped section header
+  const gRow = ws.getRow(3);
+  gRow.height = 19;
+  const groups3 = [
+    { from: 1, to: 4, label: 'ITEM TERPILIH (AUTO)', fill: FILL_NAVY },
+    { from: 5, to: 9, label: 'RINGKASAN ORDER', fill: FILL_EMERALD },
+    { from: 10, to: 12, label: 'SUPPLIER 1', fill: FILL_BLUE },
+    { from: 13, to: 15, label: 'SUPPLIER 2', fill: FILL_AMBER_DARK },
+    { from: 16, to: 19, label: 'SUPPLIER 3 & STATUS', fill: FILL_SLATE },
+  ];
+  for (const g of groups3) {
+    ws.mergeCells(3, g.from, 3, g.to);
+    for (let c = g.from; c <= g.to; c++) {
+      const cell = gRow.getCell(c);
+      cell.fill = g.fill;
+      cell.font = FONT_SUBHDR;
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      cell.border = makeBorder({ leftDivider: c === g.from && c > 1 });
+    }
+    gRow.getCell(g.from).value = g.label;
   }
 
   const headers = [
@@ -981,51 +984,54 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
     'Jenis / Nama Item',
     'Prioritas',
     'Saran Beli',
-    'Est. Harga Satuan',
-    'Qty Final Order',
-    'Est. Total Final (Rp)',
+    'Est. Harga',
+    'Qty Final',
+    'Est. Total (Rp)',
     'Total Deal',
     'Sup 1',
-    'Deal Sup 1',
+    'Deal 1',
     'Sisa 1',
     'Sup 2',
-    'Deal Sup 2',
+    'Deal 2',
     'Sisa 2',
     'Sup 3',
-    'Deal Sup 3',
+    'Deal 3',
     'Sisa Akhir',
     'Status Estafet',
   ];
-  const hRow = ws.getRow(3);
+  const hRow = ws.getRow(4);
   hRow.height = 24;
   headers.forEach((h, idx) => {
-    const cell = hRow.getCell(idx + 1);
+    const c = idx + 1;
+    const cell = hRow.getCell(c);
     cell.value = h;
-    cell.fill = FILL_HEADER;
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = c <= 4 ? FILL_NAVY : c <= 9 ? FILL_EMERALD : c <= 12 ? FILL_BLUE : c <= 15 ? FILL_AMBER_DARK : FILL_SLATE;
+    cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = BORDER_THIN;
+    cell.border = makeBorder({ leftDivider: [5, 10, 13, 16].includes(c) });
   });
 
+  // Referensi ke kolom baru Sheet 1 (data mulai Row 5, _PickIdx di kolom U)
   const gPickRaw = (col, k) =>
-    `INDEX(${gRef}!$${col}$4:$${col}$${grupLastRow},MATCH(${k},${gRef}!$S$4:$S$${grupLastRow},0))`;
+    `INDEX(${gRef}!$${col}$5:$${col}$${grupLastRow},MATCH(${k},${gRef}!$U$5:$U$${grupLastRow},0))`;
   const ngPickRaw = (col, k) =>
-    `INDEX(${ngRef}!$${col}$4:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$S$4:$S$${nonGrupLastRow},0))`;
+    `INDEX(${ngRef}!$${col}$5:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$U$5:$U$${nonGrupLastRow},0))`;
 
   const gPick = (col, k) => `IFERROR(${gPickRaw(col, k)},"")`;
   const ngPick = (col, k) => (hasNonGrup ? `IFERROR(${ngPickRaw(col, k)},"")` : `""`);
 
   const gPickQty = (k) =>
-    `IFERROR(IF(ISBLANK(${gPickRaw('M', k)}),${gPickRaw('L', k)},${gPickRaw('M', k)}),0)`;
+    `IFERROR(IF(ISBLANK(${gPickRaw('G', k)}),${gPickRaw('F', k)},${gPickRaw('G', k)}),0)`;
   const ngPickQty = (k) =>
     hasNonGrup
-      ? `IFERROR(IF(ISBLANK(${ngPickRaw('M', k)}),${ngPickRaw('L', k)},${ngPickRaw('M', k)}),0)`
+      ? `IFERROR(IF(ISBLANK(${ngPickRaw('G', k)}),${ngPickRaw('F', k)},${ngPickRaw('G', k)}),0)`
       : `0`;
 
   for (let k = 1; k <= maxSlots; k++) {
-    const r = 3 + k;
+    const r = dataStartRow + k - 1;
     const row = ws.getRow(r);
     row.height = 20;
+    const zebraFill = k % 2 === 0 ? FILL_ZEBRA : FILL_WHITE;
 
     row.getCell(1).value = {
       formula: hasNonGrup
@@ -1034,26 +1040,25 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
       result: '',
     };
     row.getCell(2).value = {
-      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('B', k)},${ngPick('B', k)}))`,
-      result: '',
-    };
-    row.getCell(3).value = {
       formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('C', k)},${ngPick('C', k)}))`,
       result: '',
     };
+    row.getCell(3).value = {
+      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('D', k)},${ngPick('D', k)}))`,
+      result: '',
+    };
     row.getCell(4).value = {
-      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('P', k)},${ngPick('P', k)}))`,
+      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('B', k)},${ngPick('B', k)}))`,
       result: '',
     };
     row.getCell(5).value = {
-      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('L', k)},${ngPick('L', k)}))`,
+      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('F', k)},${ngPick('F', k)}))`,
       result: '',
     };
     row.getCell(6).value = {
-      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPick('Q', k)},${ngPick('Q', k)}))`,
+      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPick('S', k)},${ngPick('S', k)}))`,
       result: 0,
     };
-    // G: Qty Final Order otomatis ambil Qty Beli (override) dari Sheet 1, fallback ke Saran Beli
     row.getCell(7).value = {
       formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPickQty(k)},${ngPickQty(k)}))`,
       result: '',
@@ -1076,8 +1081,9 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
 
     for (let c = 1; c <= 19; c++) {
       const cell = row.getCell(c);
-      cell.font = { name: 'Calibri', size: 10 };
-      cell.border = BORDER_THIN;
+      cell.font = FONT_BASE;
+      cell.fill = zebraFill;
+      cell.border = makeBorder({ leftDivider: [5, 10, 13, 16].includes(c) });
       cell.alignment = {
         vertical: 'middle',
         horizontal: c === 1 || c === 19 ? 'center' : [5, 6, 7, 8, 9, 11, 12, 14, 15, 17, 18].includes(c) ? 'right' : 'left',
@@ -1087,34 +1093,35 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
     for (const c of [10, 11, 13, 14, 16, 17]) {
       row.getCell(c).fill = FILL_INPUT;
     }
-    row.getCell(7).font = { name: 'Calibri', size: 10, bold: true };
+    row.getCell(7).font = FONT_BOLD;
     for (const c of [5, 6, 7, 8, 9, 11, 12, 14, 15, 17, 18]) {
-      row.getCell(c).numFmt = '#,##0';
+      row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
     }
   }
 
   ws.columns = [
-    { width: 11 }, // A: Tipe
+    { width: 10 }, // A: Tipe
     { width: 32 }, // B: Nama Grup / Kode
-    { width: 22 }, // C: Jenis / Nama Item
-    { width: 23 }, // D: Prioritas
-    { width: 11 }, // E: Saran Beli
-    { width: 15 }, // F: Est Harga
-    { width: 13 }, // G: Qty Final
-    { width: 17 }, // H: Est Total Final
-    { width: 11 }, // I: Total Deal
-    { width: 18 }, // J: Sup 1
-    { width: 11 }, // K: Deal Sup 1
-    { width: 9 }, // L: Sisa 1
-    { width: 18 }, // M: Sup 2
-    { width: 11 }, // N: Deal Sup 2
-    { width: 9 }, // O: Sisa 2
-    { width: 18 }, // P: Sup 3
-    { width: 11 }, // Q: Deal Sup 3
-    { width: 11 }, // R: Sisa Akhir
+    { width: 20 }, // C: Jenis / Nama Item
+    { width: 22 }, // D: Prioritas
+    { width: 10 }, // E: Saran Beli
+    { width: 13 }, // F: Est Harga
+    { width: 11 }, // G: Qty Final
+    { width: 15 }, // H: Est Total Final
+    { width: 10 }, // I: Total Deal
+    { width: 15 }, // J: Sup 1
+    { width: 9 }, // K: Deal Sup 1
+    { width: 8 }, // L: Sisa 1
+    { width: 15 }, // M: Sup 2
+    { width: 9 }, // N: Deal Sup 2
+    { width: 8 }, // O: Sisa 2
+    { width: 15 }, // P: Sup 3
+    { width: 9 }, // Q: Deal Sup 3
+    { width: 10 }, // R: Sisa Akhir
     { width: 15 }, // S: Status Estafet
   ];
-  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastRow, column: 19 } };
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 19 } };
+  applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:4' });
   return lastRow;
 }
 
@@ -1123,8 +1130,8 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
 
   ws.getCell('A1').value =
     'Otomatis menjumlahkan Deal dari Sheet 3_Kerja_PO_Estafet lintas Sup 1 + Sup 2 + Sup 3. Ketik nama supplier di kolom A.';
-  ws.mergeCells('A1:E1');
-  ws.getCell('A1').font = { name: 'Calibri', size: 10, italic: true };
+  ws.mergeCells('A1:D1');
+  ws.getCell('A1').font = FONT_SUBTITLE;
 
   const headers = ['Nama Supplier', 'Jumlah Baris Deal', 'Total Qty Deal', 'Total Estimasi Budget (Rp)'];
   const hRow = ws.getRow(3);
@@ -1132,8 +1139,8 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
   headers.forEach((h, idx) => {
     const cell = hRow.getCell(idx + 1);
     cell.value = h;
-    cell.fill = FILL_HEADER;
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = FILL_NAVY;
+    cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle' };
     cell.border = BORDER_THIN;
   });
@@ -1145,35 +1152,36 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
     const r = 4 + i;
     const row = ws.getRow(r);
     row.height = 20;
+    const zebraFill = i % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
     row.getCell(1).value = supList[i] || '';
-    row.getCell(1).fill = FILL_INPUT;
     row.getCell(2).value = {
       formula:
-        `IF(A${r}="","",COUNTIF(${kRef}!$J$4:$J$${kerjaLastRow},A${r})+` +
-        `COUNTIF(${kRef}!$M$4:$M$${kerjaLastRow},A${r})+` +
-        `COUNTIF(${kRef}!$P$4:$P$${kerjaLastRow},A${r}))`,
+        `IF(A${r}="","",COUNTIF(${kRef}!$J$5:$J$${kerjaLastRow},A${r})+` +
+        `COUNTIF(${kRef}!$M$5:$M$${kerjaLastRow},A${r})+` +
+        `COUNTIF(${kRef}!$P$5:$P$${kerjaLastRow},A${r}))`,
       result: '',
     };
     row.getCell(3).value = {
       formula:
-        `IF(A${r}="","",SUMIF(${kRef}!$J$4:$J$${kerjaLastRow},A${r},${kRef}!$K$4:$K$${kerjaLastRow})+` +
-        `SUMIF(${kRef}!$M$4:$M$${kerjaLastRow},A${r},${kRef}!$N$4:$N$${kerjaLastRow})+` +
-        `SUMIF(${kRef}!$P$4:$P$${kerjaLastRow},A${r},${kRef}!$Q$4:$Q$${kerjaLastRow}))`,
+        `IF(A${r}="","",SUMIF(${kRef}!$J$5:$J$${kerjaLastRow},A${r},${kRef}!$K$5:$K$${kerjaLastRow})+` +
+        `SUMIF(${kRef}!$M$5:$M$${kerjaLastRow},A${r},${kRef}!$N$5:$N$${kerjaLastRow})+` +
+        `SUMIF(${kRef}!$P$5:$P$${kerjaLastRow},A${r},${kRef}!$Q$5:$Q$${kerjaLastRow}))`,
       result: '',
     };
     row.getCell(4).value = {
       formula:
-        `IF(A${r}="","",SUMPRODUCT((${kRef}!$J$4:$J$${kerjaLastRow}=A${r})*(${kRef}!$K$4:$K$${kerjaLastRow})*(${kRef}!$F$4:$F$${kerjaLastRow}))+` +
-        `SUMPRODUCT((${kRef}!$M$4:$M$${kerjaLastRow}=A${r})*(${kRef}!$N$4:$N$${kerjaLastRow})*(${kRef}!$F$4:$F$${kerjaLastRow}))+` +
-        `SUMPRODUCT((${kRef}!$P$4:$P$${kerjaLastRow}=A${r})*(${kRef}!$Q$4:$Q$${kerjaLastRow})*(${kRef}!$F$4:$F$${kerjaLastRow})))`,
+        `IF(A${r}="","",SUMPRODUCT((${kRef}!$J$5:$J$${kerjaLastRow}=A${r})*(${kRef}!$K$5:$K$${kerjaLastRow})*(${kRef}!$F$5:$F$${kerjaLastRow}))+` +
+        `SUMPRODUCT((${kRef}!$M$5:$M$${kerjaLastRow}=A${r})*(${kRef}!$N$5:$N$${kerjaLastRow})*(${kRef}!$F$5:$F$${kerjaLastRow}))+` +
+        `SUMPRODUCT((${kRef}!$P$5:$P$${kerjaLastRow}=A${r})*(${kRef}!$Q$5:$Q$${kerjaLastRow})*(${kRef}!$F$5:$F$${kerjaLastRow})))`,
       result: '',
     };
     for (let c = 1; c <= 4; c++) {
       const cell = row.getCell(c);
-      cell.font = { name: 'Calibri', size: 10 };
+      cell.font = FONT_BASE;
+      cell.fill = c === 1 ? FILL_INPUT : zebraFill;
       cell.border = BORDER_THIN;
       if (c >= 2) {
-        cell.numFmt = '#,##0';
+        cell.numFmt = NUM_FMT_QTY_DASH;
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
       }
     }
@@ -1186,11 +1194,13 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
   cur++;
 
   const auditHeader = ws.getRow(cur);
+  auditHeader.height = 22;
   ['Sumber', 'File Terdeteksi', 'Tanggal Modifikasi', 'Status / Catatan'].forEach((h, idx) => {
     const cell = auditHeader.getCell(idx + 1);
     cell.value = h;
-    cell.fill = FILL_HEADER;
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = FILL_NAVY;
+    cell.font = FONT_HDR;
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
     cell.border = BORDER_THIN;
   });
   cur++;
@@ -1213,7 +1223,7 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
       audit.masterPath && fs.existsSync(audit.masterPath)
         ? fs.statSync(audit.masterPath).mtime.toLocaleString('id-ID')
         : '-',
-      audit.masterPath ? 'Dipakai untuk lookup Kode Item -> Nama Grup' : 'Tidak tersedia',
+      audit.masterPath ? 'Dipakai untuk lookup Kode Item -> Nama Grup & Fallback HPP' : 'Tidak tersedia',
     ],
     [
       'Lost Sales (WA)',
@@ -1225,10 +1235,10 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
     ],
     [
       'Mode Velocity',
-      audit.salesFile ? 'NET SALES (Jual - Retur)' : 'MUTASI KELUAR (PO Khusus Grup)',
+      audit.salesFile ? 'NET SALES PER CABANG (Jual - Retur)' : 'MUTASI KELUAR (PO Khusus Grup)',
       '-',
       audit.salesFile
-        ? '100% bebas noise Transfer antar-cabang & Retur Pembelian'
+        ? '100% bebas noise Transfer antar-cabang & Retur Pembelian; anti-masking overstock'
         : 'Opsional: taruh Laporan Jual Per Item Per Gudang di input/ untuk mode Net Sales',
     ],
     [
@@ -1262,19 +1272,21 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
     if (f) auditRows.push([`PO NonGrup ${b}`, f.name, fmtTime(f), 'OK (Opsional)']);
   }
 
-  for (const vals of auditRows) {
+  auditRows.forEach((vals, idx) => {
     const row = ws.getRow(cur++);
+    row.height = 20;
     const isWarn = String(vals[3] || '').includes('PERINGATAN');
-    vals.forEach((v, idx) => {
-      const cell = row.getCell(idx + 1);
+    vals.forEach((v, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
       cell.value = v;
-      cell.font = { name: 'Calibri', size: 10, bold: isWarn && idx === 3, color: isWarn && idx === 3 ? { argb: 'FF991B1B' } : undefined };
-      if (isWarn && idx === 3) cell.fill = FILL_P1;
+      cell.font = isWarn && cIdx === 3 ? FONT_DANGER : FONT_BASE;
+      cell.fill = isWarn && cIdx === 3 ? FILL_P1 : idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
       cell.border = BORDER_THIN;
     });
-  }
+  });
 
-  ws.columns = [{ width: 26 }, { width: 46 }, { width: 22 }, { width: 40 }];
+  ws.columns = [{ width: 24 }, { width: 44 }, { width: 22 }, { width: 46 }];
+  applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3' });
 }
 
 async function main() {
@@ -1283,8 +1295,16 @@ async function main() {
   const inputDir = args.dir || dayPaths.inputDir;
   const rawOutPath = args.out || path.join(dayPaths.outputDirs.po, `02_PO_${args.date}.xlsx`);
 
-  const { tsgdFile, outstandingPoFile, salesFile, returFile, poGrupByBranch, poNonGrupByBranch, duplicateWarnings } =
-    await detectSourceFiles(inputDir);
+  const {
+    tsgdFile,
+    outstandingPoFile,
+    pendingOrderTxtFiles,
+    salesFile,
+    returFile,
+    poGrupByBranch,
+    poNonGrupByBranch,
+    duplicateWarnings,
+  } = await detectSourceFiles(inputDir);
   const masterPath = resolveDatasheetMaster({ inputDir, explicitPath: args.master });
   const lostSalesFiles = detectLostSalesFiles({
     explicitPath: args.lostSales,
@@ -1294,8 +1314,8 @@ async function main() {
     inputDir,
   });
 
-  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, args.periode) : null;
-  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, args.periode) : null;
+  const salesPeriod = salesFile ? evaluatePeriodGuard(salesFile.periodeText, args.periode, args.date) : null;
+  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, args.periode, args.date) : null;
 
   console.log('=== FILE SUMBER PO TERDETEKSI OTOMATIS ===');
   console.log(`  Input Dir      : ${inputDir}`);
@@ -1327,15 +1347,33 @@ async function main() {
     console.log('  NonGrup        : (opsional, tidak ada di folder input -> dilewati)');
   }
 
-  const datasheetKodeToGrup = await loadDatasheetKodeToGrup(masterPath);
+  const masterMeta = await loadDatasheetMeta(masterPath);
+  const hppMaps = buildHppMaps(masterMeta);
   const tsgdData = await readStokTsgd(tsgdFile?.path);
   // Gabungkan lookup Kode Item -> Nama Grup: prioritas TSGD (live) lalu fallback Datasheet_Master
-  const combinedKodeToGrup = new Map([...datasheetKodeToGrup, ...tsgdData.kodeToGrup]);
+  const combinedMeta = new Map(masterMeta);
+  for (const [kode, grup] of tsgdData.kodeToGrup.entries()) {
+    const prev = combinedMeta.get(kode) || { nama: '', jenis: '', grup: '', hargaPokok: 0 };
+    combinedMeta.set(kode, { ...prev, grup });
+  }
+  const combinedKodeToGrup = new Map();
+  for (const [kode, meta] of combinedMeta.entries()) {
+    if (meta.grup) combinedKodeToGrup.set(kode, meta.grup);
+  }
   const poData = await readOutstandingPo(outstandingPoFile?.path, combinedKodeToGrup);
+  const pendingOrderData = await readPendingFixOrderTxts(pendingOrderTxtFiles, dayPaths.opsRoot);
+  for (const [grup, qty] of pendingOrderData.byGrup.entries()) {
+    poData.byGrup.set(grup, (poData.byGrup.get(grup) || 0) + qty);
+  }
+  if (pendingOrderTxtFiles.length > 0) {
+    console.log(
+      `  Pending Order  : ${pendingOrderTxtFiles.map((f) => f.name).join(', ')} -> ${pendingOrderData.matchedCount} grup (${pendingOrderData.totalQty} pcs) dipotong sebagai PO Berjalan`
+    );
+  }
 
   const lostSalesMap = await readLostSalesFreq(lostSalesFiles.map((f) => f.path));
-  const salesData = await readSalesPerGudang(salesFile?.path, combinedKodeToGrup);
-  const returData = await readReturJual(returFile?.path, combinedKodeToGrup);
+  const salesData = await readSalesDetailed(salesFile?.path, combinedMeta);
+  const returData = await readReturDetailed(returFile?.path, combinedMeta);
   const useNetSales = Boolean(salesFile);
 
   const { map: grupAgg, branchStats: poGrupStats } = await readPoGrupBranches(poGrupByBranch);
@@ -1351,6 +1389,11 @@ async function main() {
 
     const zeroCheck = checkZeroStockFilter(poGrupStats, 'PO Khusus Grup');
     if (!zeroCheck.ok) guardErrors.push(...zeroCheck.messages);
+  }
+
+  if (salesFile) {
+    const gudangCheck = checkSalesPerGudangFormat(salesData.hasGudangHeaders, salesFile.name);
+    if (!gudangCheck.ok) guardErrors.push(gudangCheck.message);
   }
 
   if (salesPeriod) {
@@ -1402,16 +1445,19 @@ async function main() {
 
   enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
 
-  // Baru arsipkan file lama & tentukan outPath setelah semua guardrail lulus
-  const outPath = resolveSafeOutputPath(rawOutPath, args.overwrite);
-
   const params = { periode: args.periode, sm: args.sm, batasLaris: args.batasLaris };
   const grupRows = buildRows(
     grupAgg,
     tsgdData.byGrup,
     poData.byGrup,
     lostSalesMap,
-    { salesByBranchMap: salesData.byBranchGrup, salesMap: salesData.byGrup, returMap: returData.byGrup, useNetSales },
+    {
+      salesByBranchMap: salesData.byBranchGrup,
+      salesMap: salesData.byGrup,
+      returMap: returData.byGrup,
+      hppMap: hppMaps.byGrup,
+      useNetSales,
+    },
     params
   );
   const nonGrupRows = buildRows(
@@ -1419,7 +1465,13 @@ async function main() {
     tsgdData.byKode,
     poData.byKode,
     lostSalesMap,
-    { salesByBranchMap: salesData.byBranchKode, salesMap: salesData.byKode, returMap: returData.byKode, useNetSales },
+    {
+      salesByBranchMap: salesData.byBranchKode,
+      salesMap: salesData.byKode,
+      returMap: returData.byKode,
+      hppMap: hppMaps.byKode,
+      useNetSales,
+    },
     params
   );
   const lostSalesMatched = [...grupRows, ...nonGrupRows].filter((r) => r.lostSales > 0).length;
@@ -1496,8 +1548,7 @@ async function main() {
     },
   });
 
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  await wb.xlsx.writeFile(outPath);
+  const outPath = await writeWorkbookAtomically(wb, rawOutPath, { overwrite: args.overwrite });
 
   const prioCounts = {};
   for (const r of [...grupRows, ...nonGrupRows]) {
@@ -1515,7 +1566,10 @@ async function main() {
   console.log(`  Output File    : ${outPath}`);
 }
 
-main().catch((err) => {
-  console.error('ERROR:', err.message);
-  process.exit(1);
-});
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isCli) {
+  main().catch((err) => {
+    console.error('ERROR:', err.message);
+    process.exit(1);
+  });
+}

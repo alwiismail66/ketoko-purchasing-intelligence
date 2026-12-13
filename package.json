@@ -18,7 +18,9 @@
     "devices": "node src/build-device-master.mjs",
     "audit": "node src/generate-catalog-audit.mjs",
     "template:transfer": "node src/build-transfer-template.mjs",
-    "test:guard": "node src/test-security-guard.mjs"
+    "test:guard": "node src/test-security-guard.mjs",
+    "test:engine": "node src/test-engine.mjs",
+    "test": "npm run test:guard && npm run test:engine"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

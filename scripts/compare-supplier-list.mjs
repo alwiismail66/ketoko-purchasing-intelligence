@@ -24,9 +24,14 @@ import {
   expandHome,
   getLocalDateStr,
   resolveDatasheetMaster,
-  resolveSafeOutputPath,
+  writeWorkbookAtomically,
 } from "../src/ops-paths.mjs";
 import { loadDeviceMaster } from "../src/device-master.mjs";
+import {
+  applyPickedRowHighlightCF,
+  applyPrintSetup,
+  applyYesDropdownValidation,
+} from "../src/excel-theme.mjs";
 
 // ---------------------------------------------------------------------------
 // 1. CLI Argument Parsing
@@ -1248,6 +1253,7 @@ async function writeOutputWorkbook({
   outputPath,
   supplierName,
   results,
+  overwrite = false,
 }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Ketoko Purchasing Intelligence";
@@ -1295,7 +1301,7 @@ async function writeOutputWorkbook({
 
   // --- Sheet 1: Barang Baru (Bersih + Pilih Y + Saran Nama/Grup/Kompatibel) ---
   const wsBaru = wb.addWorksheet("Barang Baru", {
-    views: [{ state: "frozen", ySplit: 1 }],
+    views: [{ state: "frozen", xSplit: 3, ySplit: 1 }],
   });
   wsBaru.columns = [
     { header: "Pilih (Y)", key: "pilih", width: 11 },
@@ -1375,6 +1381,9 @@ async function writeOutputWorkbook({
     from: { row: 1, column: 1 },
     to: { row: Math.max(1, onlyBaru.length + 1), column: 11 },
   };
+  applyYesDropdownValidation(wsBaru, "A", 2, Math.max(2, onlyBaru.length + 1));
+  applyPickedRowHighlightCF(wsBaru, "A", 2, Math.max(2, onlyBaru.length + 1), "K");
+  applyPrintSetup(wsBaru, { orientation: "landscape", fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" });
 
   // --- Sheet 2: Full List <Supplier> (Tetap 3 Kolom Bersih) ---
   const fullSheetName = `Full List ${supplierName}`.slice(0, 31);
@@ -1426,6 +1435,7 @@ async function writeOutputWorkbook({
     from: { row: 1, column: 1 },
     to: { row: Math.max(1, results.length + 1), column: 3 },
   };
+  applyPrintSetup(wsFull, { orientation: "landscape", fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" });
 
   // --- Sheet 3: Siap_Import_Ketoko (14 Kolom Persis Datasheet Ketoko, Auto-Pull baris "Y") ---
   const wsImport = wb.addWorksheet("Siap_Import_Ketoko", {
@@ -1487,8 +1497,8 @@ async function writeOutputWorkbook({
     row.height = 20;
   }
 
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  await wb.xlsx.writeFile(outputPath);
+  applyPrintSetup(wsImport, { orientation: "landscape", fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" });
+  return writeWorkbookAtomically(wb, outputPath, { overwrite });
 }
 
 // ---------------------------------------------------------------------------
@@ -1594,8 +1604,7 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
   const rawOut = args.out
     ? path.resolve(expandHome(args.out))
     : path.join(outDir, `04B_Import_Ketoko_${safeSup}_${dateStr}.xlsx`);
-  const finalOut = resolveSafeOutputPath(rawOut, Boolean(args.overwrite));
-  await wbOut.xlsx.writeFile(finalOut);
+  const finalOut = await writeWorkbookAtomically(wbOut, rawOut, { overwrite: Boolean(args.overwrite) });
 
   console.log(
     JSON.stringify(
@@ -1786,12 +1795,11 @@ async function main() {
   const rawOutputFile = args.out
     ? path.resolve(expandHome(args.out))
     : path.join(outDir, `04_Supplier_${safeSupplier}_${dateStr}.xlsx`);
-  const outputFile = resolveSafeOutputPath(rawOutputFile, Boolean(args.overwrite));
-
-  await writeOutputWorkbook({
-    outputPath: outputFile,
+  const outputFile = await writeOutputWorkbook({
+    outputPath: rawOutputFile,
     supplierName,
     results,
+    overwrite: Boolean(args.overwrite),
   });
 
   const countAda = results.filter((r) => r.match.status === "ADA").length;

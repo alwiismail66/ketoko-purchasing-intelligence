@@ -27,8 +27,9 @@ import {
   getLocalDateStr,
   resolveDatasheetMaster,
   resolveDayPaths,
-  resolveSafeOutputPath,
+  writeWorkbookAtomically,
 } from './ops-paths.mjs';
+import { applyPrintSetup } from './excel-theme.mjs';
 import {
   STORE_BRANCHES,
   detectSalesAndReturFiles,
@@ -70,8 +71,97 @@ const BORDER_THIN = {
   right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
 };
 const FILL_HEADER = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
-const FILL_TOTAL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+const FILL_TOTAL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+const FILL_ZEBRA = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
 const FILL_WARN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+const FILL_TOP3 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
+
+const PHASE_STYLES = {
+  NEW: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E40AF' } },
+  },
+  PRIME: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } },
+  },
+  MATURE: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF92400E' } },
+  },
+  LEGACY: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF64748B' } },
+  },
+};
+
+const ABC_STYLES = {
+  A: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } },
+  },
+  B: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF92400E' } },
+  },
+  C: {
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } },
+    font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF64748B' } },
+  },
+};
+
+const FMT_INT = '#,##0';
+const FMT_DASH = '#,##0;-#,##0;"-"';
+const FMT_DEC1 = '#,##0.0';
+const FMT_PCT = '0.0%';
+
+const PHASE_LEGEND =
+  'Fase: NEW (≤1 thn) | PRIME (2–4 thn) | MATURE (5–6 thn) | LEGACY (>6 thn)  •  ABC: A = 80% omzet teratas, B = 15%, C = 5%';
+
+function applyPhaseStyle(cell, phase) {
+  const key = String(phase || '').trim().toUpperCase();
+  const st = PHASE_STYLES[key];
+  if (st) {
+    cell.fill = st.fill;
+    cell.font = st.font;
+  }
+}
+
+function applyAbcStyle(cell, abc) {
+  const st = ABC_STYLES[abc];
+  if (st) {
+    cell.fill = st.fill;
+    cell.font = st.font;
+  }
+}
+
+function applyTop3RankStyle(cell, rank) {
+  if (rank >= 1 && rank <= 3) {
+    cell.fill = FILL_TOP3;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF854D0E' } };
+  }
+}
+
+function applyHighReturStyle(cell, pctRetur, returQty, minQty = 3) {
+  if (pctRetur >= 0.05 && returQty >= minQty) {
+    cell.fill = FILL_WARN;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+  }
+}
+
+function computeAbcGrades(items, getValue) {
+  const total = items.reduce((s, x) => s + Math.max(0, getValue(x) || 0), 0);
+  if (total <= 0) return items.map(() => ({ share: 0, abc: 'C' }));
+  let cum = 0;
+  return items.map((x) => {
+    const val = Math.max(0, getValue(x) || 0);
+    const share = val / total;
+    const prevCum = cum;
+    cum += share;
+    const abc = prevCum < 0.8 ? 'A' : prevCum < 0.95 ? 'B' : 'C';
+    return { share, abc };
+  });
+}
 
 function safeSheetName(prefix, rawName, usedNames) {
   const cleaned = rawName
@@ -259,89 +349,135 @@ function aggregateTopSales(salesRows, returData, deviceMaster) {
   return { categories, grupList, skuList, deviceList };
 }
 
-async function writeWorkbook(outPath, { categories, grupList, skuList, deviceList = [] }, { salesFile, returFile, salesPeriod, topTabs }) {
+async function writeWorkbook(rawOutPath, { categories, grupList, skuList, deviceList = [] }, { salesFile, returFile, salesPeriod, topTabs, overwrite = false }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Ketoko Purchasing Intelligence';
   wb.created = new Date();
   wb.calcProperties.fullCalcOnLoad = true;
   const usedNames = new Set();
 
-  // 1. Ringkasan Kategori
-  const s1 = wb.addWorksheet('1_Ringkasan_Kategori', { views: [{ state: 'frozen', ySplit: 3 }] });
-  usedNames.add('1_RINGKASAN_KATEGORI');
-  s1.getCell('A1').value = `RINGKASAN PENJUALAN PER KATEGORI (${salesPeriod?.label || salesFile.name})`;
-  s1.mergeCells('A1:H1');
-  s1.getCell('A1').font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1E3A5F' } };
-  s1.getCell('A2').value = `Sumber: ${salesFile.name}${returFile ? ` | Retur: ${returFile.name}` : ' (tanpa file retur)'}`;
-  s1.mergeCells('A2:H2');
-  s1.getCell('A2').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+  const effectiveDays = Math.max(1, Number(salesPeriod?.days) || 90);
+  const effectiveMonths = effectiveDays / 30;
+  const periodInfo = `${salesPeriod?.label || salesFile.name} (~${effectiveMonths.toFixed(1)} bln)`;
 
-  styleHeaderRow(s1, 3, ['Rank', 'Kategori (Jenis)', 'Net Qty', 'Gross Jual', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Jumlah Grup']);
+  // 1. Ringkasan Kategori
+  const s1 = wb.addWorksheet('1_Ringkasan_Kategori', {
+    views: [{ state: 'frozen', ySplit: 3 }],
+    properties: { tabColor: { argb: 'FF1E3A5F' } },
+  });
+  usedNames.add('1_RINGKASAN_KATEGORI');
+  s1.getCell('A1').value = `RINGKASAN PENJUALAN PER KATEGORI (${periodInfo})`;
+  s1.mergeCells('A1:K1');
+  s1.getCell('A1').font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1E3A5F' } };
+  s1.getCell('A2').value = `Sumber: ${salesFile.name}${returFile ? ` | Retur: ${returFile.name}` : ' (tanpa file retur)'}  •  ${PHASE_LEGEND}`;
+  s1.mergeCells('A2:K2');
+  s1.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+
+  styleHeaderRow(s1, 3, [
+    'Rank', 'Kategori (Jenis)', 'Net Qty', 'Avg/Bln', 'Gross Jual', 'Retur', '% Retur', 'Omzet Net (Rp)', '% Share', 'ABC', 'Jumlah Grup',
+  ]);
+  const catAbc = computeAbcGrades(categories, (c) => c.netOmzet);
   categories.forEach((c, idx) => {
     const r = 4 + idx;
     const row = s1.getRow(r);
     row.height = 20;
     const pctRetur = c.grossQty > 0 ? c.returQty / c.grossQty : 0;
+    const avgBln = c.netQty / effectiveMonths;
+    const { share, abc } = catAbc[idx];
+
     row.getCell(1).value = idx + 1;
     row.getCell(2).value = c.jenis;
     row.getCell(3).value = c.netQty;
-    row.getCell(4).value = c.grossQty;
-    row.getCell(5).value = c.returQty;
-    row.getCell(6).value = pctRetur;
-    row.getCell(7).value = c.netOmzet;
-    row.getCell(8).value = c.grupCount;
+    row.getCell(4).value = avgBln;
+    row.getCell(5).value = c.grossQty;
+    row.getCell(6).value = c.returQty;
+    row.getCell(7).value = pctRetur;
+    row.getCell(8).value = c.netOmzet;
+    row.getCell(9).value = share;
+    row.getCell(10).value = abc;
+    row.getCell(11).value = c.grupCount;
 
-    for (let col = 1; col <= 8; col++) {
+    for (let col = 1; col <= 11; col++) {
       const cell = row.getCell(col);
+      if (idx % 2 === 1) cell.fill = FILL_ZEBRA;
       cell.font = { name: 'Calibri', size: 10, bold: col === 3 };
       cell.border = BORDER_THIN;
-      cell.alignment = { vertical: 'middle', horizontal: col === 1 ? 'center' : col === 2 ? 'left' : 'right' };
+      cell.alignment = { vertical: 'middle', horizontal: col === 1 || col === 10 ? 'center' : col === 2 ? 'left' : 'right' };
     }
-    for (const col of [3, 4, 5, 7, 8]) row.getCell(col).numFmt = '#,##0';
-    row.getCell(6).numFmt = '0.0%';
-    if (pctRetur >= 0.05 && c.returQty >= 5) {
-      row.getCell(6).fill = FILL_WARN;
-      row.getCell(6).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
-    }
+    row.getCell(3).numFmt = FMT_INT;
+    row.getCell(4).numFmt = FMT_DEC1;
+    row.getCell(5).numFmt = FMT_INT;
+    row.getCell(6).numFmt = FMT_DASH;
+    row.getCell(7).numFmt = FMT_PCT;
+    row.getCell(8).numFmt = FMT_INT;
+    row.getCell(9).numFmt = FMT_PCT;
+    row.getCell(11).numFmt = FMT_INT;
+
+    applyTop3RankStyle(row.getCell(1), idx + 1);
+    applyHighReturStyle(row.getCell(7), pctRetur, c.returQty, 5);
+    applyAbcStyle(row.getCell(10), abc);
   });
 
   const lastCatRow = Math.max(4, categories.length + 3);
   const totRow = s1.getRow(lastCatRow + 1);
   totRow.height = 22;
+  const sumCatNet = categories.reduce((s, x) => s + x.netQty, 0);
+  const sumCatGross = categories.reduce((s, x) => s + x.grossQty, 0);
+  const sumCatRet = categories.reduce((s, x) => s + x.returQty, 0);
+  const sumCatOmzet = categories.reduce((s, x) => s + x.netOmzet, 0);
+  const sumCatGrup = categories.reduce((s, x) => s + x.grupCount, 0);
+
   totRow.getCell(2).value = 'GRAND TOTAL';
-  totRow.getCell(3).value = { formula: `SUM(C4:C${lastCatRow})`, result: categories.reduce((s, x) => s + x.netQty, 0) };
-  totRow.getCell(4).value = { formula: `SUM(D4:D${lastCatRow})`, result: categories.reduce((s, x) => s + x.grossQty, 0) };
-  totRow.getCell(5).value = { formula: `SUM(E4:E${lastCatRow})`, result: categories.reduce((s, x) => s + x.returQty, 0) };
-  totRow.getCell(6).value = { formula: `IF(D${lastCatRow + 1}>0,E${lastCatRow + 1}/D${lastCatRow + 1},0)`, result: 0 };
-  totRow.getCell(7).value = { formula: `SUM(G4:G${lastCatRow})`, result: categories.reduce((s, x) => s + x.netOmzet, 0) };
-  totRow.getCell(8).value = { formula: `SUM(H4:H${lastCatRow})`, result: categories.reduce((s, x) => s + x.grupCount, 0) };
-  for (let col = 1; col <= 8; col++) {
+  totRow.getCell(3).value = { formula: `SUBTOTAL(9,C4:C${lastCatRow})`, result: sumCatNet };
+  totRow.getCell(4).value = { formula: `SUBTOTAL(9,D4:D${lastCatRow})`, result: sumCatNet / effectiveMonths };
+  totRow.getCell(5).value = { formula: `SUBTOTAL(9,E4:E${lastCatRow})`, result: sumCatGross };
+  totRow.getCell(6).value = { formula: `SUBTOTAL(9,F4:F${lastCatRow})`, result: sumCatRet };
+  totRow.getCell(7).value = { formula: `IF(E${lastCatRow + 1}>0,F${lastCatRow + 1}/E${lastCatRow + 1},0)`, result: sumCatGross > 0 ? sumCatRet / sumCatGross : 0 };
+  totRow.getCell(8).value = { formula: `SUBTOTAL(9,H4:H${lastCatRow})`, result: sumCatOmzet };
+  totRow.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastCatRow})`, result: 1 };
+  totRow.getCell(11).value = { formula: `SUBTOTAL(9,K4:K${lastCatRow})`, result: sumCatGrup };
+  for (let col = 1; col <= 11; col++) {
     const cell = totRow.getCell(col);
     cell.fill = FILL_TOTAL;
     cell.font = { name: 'Calibri', size: 10, bold: true };
     cell.border = BORDER_THIN;
-    if (col >= 3) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    if (col >= 3) cell.alignment = { horizontal: col === 10 ? 'center' : 'right', vertical: 'middle' };
   }
-  for (const col of [3, 4, 5, 7, 8]) totRow.getCell(col).numFmt = '#,##0';
-  totRow.getCell(6).numFmt = '0.0%';
+  for (const col of [3, 5, 6, 8, 11]) totRow.getCell(col).numFmt = FMT_INT;
+  totRow.getCell(4).numFmt = FMT_DEC1;
+  totRow.getCell(7).numFmt = FMT_PCT;
+  totRow.getCell(9).numFmt = FMT_PCT;
 
-  s1.columns = [{ width: 7 }, { width: 28 }, { width: 12 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 18 }, { width: 13 }];
-  s1.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastCatRow, column: 8 } };
+  s1.columns = [
+    { width: 7 }, { width: 26 }, { width: 11 }, { width: 10 }, { width: 11 },
+    { width: 9 }, { width: 9 }, { width: 17 }, { width: 9 }, { width: 7 }, { width: 12 },
+  ];
+  s1.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastCatRow, column: 11 } };
 
-  // 2B. Top Per Device (Agregasi lintas semua kategori sparepart per tipe HP)
+  // 2. Top Per Device (Agregasi lintas semua kategori sparepart per tipe HP)
   if (deviceList.length > 0) {
-    const sDev = wb.addWorksheet('2B_Top_Per_Device', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
-    usedNames.add('2B_TOP_PER_DEVICE');
-    sDev.getCell('A1').value = `TOP TIPE HP PALING LAKU LINTAS SEMUA KATEGORI SPAREPART (${deviceList.length} model HP terdeteksi dari Device_Master)`;
-    sDev.mergeCells('A1:I1');
+    const sDev = wb.addWorksheet('2_Top_Per_Device', {
+      views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+      properties: { tabColor: { argb: 'FF1E3A5F' } },
+    });
+    usedNames.add('2_TOP_PER_DEVICE');
+    sDev.getCell('A1').value = `TOP TIPE HP PALING LAKU LINTAS SEMUA KATEGORI SPAREPART (${deviceList.length} model HP terdeteksi — ${periodInfo})`;
+    sDev.mergeCells('A1:L1');
     sDev.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
-    styleHeaderRow(sDev, 2, [
-      'Rank', 'Brand', 'Model HP', 'Model Code', 'Tahun Rilis', 'Fase', 'Total Net Qty', 'Omzet Net (Rp)', 'Top Kategori Terjual',
+    sDev.getCell('A2').value = PHASE_LEGEND;
+    sDev.mergeCells('A2:L2');
+    sDev.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+
+    styleHeaderRow(sDev, 3, [
+      'Rank', 'Brand', 'Model HP', 'Model Code', 'Tahun Rilis', 'Fase', 'Total Net Qty', 'Avg/Bln', 'Omzet Net (Rp)', '% Share', 'ABC', 'Top Kategori Terjual',
     ]);
+    const devAbc = computeAbcGrades(deviceList, (d) => d.netOmzet);
     deviceList.forEach((d, idx) => {
-      const r = 3 + idx;
+      const r = 4 + idx;
       const row = sDev.getRow(r);
       row.height = 20;
+      const { share, abc } = devAbc[idx];
+
       row.getCell(1).value = idx + 1;
       row.getCell(2).value = d.brand;
       row.getCell(3).value = d.device;
@@ -349,145 +485,322 @@ async function writeWorkbook(outPath, { categories, grupList, skuList, deviceLis
       row.getCell(5).value = d.releaseYear;
       row.getCell(6).value = d.lifecycle;
       row.getCell(7).value = d.netQty;
-      row.getCell(8).value = d.netOmzet;
-      row.getCell(9).value = d.catSummary;
-      for (let col = 1; col <= 9; col++) {
+      row.getCell(8).value = d.netQty / effectiveMonths;
+      row.getCell(9).value = d.netOmzet;
+      row.getCell(10).value = share;
+      row.getCell(11).value = abc;
+      row.getCell(12).value = d.catSummary;
+
+      for (let col = 1; col <= 12; col++) {
         const cell = row.getCell(col);
+        if (idx % 2 === 1) cell.fill = FILL_ZEBRA;
         cell.font = { name: 'Calibri', size: 10, bold: col === 7 };
         cell.border = BORDER_THIN;
         cell.alignment = {
           vertical: 'middle',
-          horizontal: col === 1 || col === 5 || col === 6 ? 'center' : col === 7 || col === 8 ? 'right' : 'left',
+          horizontal: col === 1 || col === 5 || col === 6 || col === 11 ? 'center' : col >= 7 && col <= 10 ? 'right' : 'left',
         };
       }
-      row.getCell(7).numFmt = '#,##0';
-      row.getCell(8).numFmt = '#,##0';
+      row.getCell(7).numFmt = FMT_INT;
+      row.getCell(8).numFmt = FMT_DEC1;
+      row.getCell(9).numFmt = FMT_INT;
+      row.getCell(10).numFmt = FMT_PCT;
+
+      applyTop3RankStyle(row.getCell(1), idx + 1);
+      applyPhaseStyle(row.getCell(6), d.lifecycle);
+      applyAbcStyle(row.getCell(11), abc);
     });
+
+    const lastDevRow = Math.max(4, deviceList.length + 3);
+    const devTot = sDev.getRow(lastDevRow + 1);
+    devTot.height = 22;
+    const sumDevQty = deviceList.reduce((s, x) => s + x.netQty, 0);
+    const sumDevOmzet = deviceList.reduce((s, x) => s + x.netOmzet, 0);
+    devTot.getCell(3).value = 'TOTAL (SESUAI FILTER)';
+    devTot.getCell(7).value = { formula: `SUBTOTAL(9,G4:G${lastDevRow})`, result: sumDevQty };
+    devTot.getCell(8).value = { formula: `SUBTOTAL(9,H4:H${lastDevRow})`, result: sumDevQty / effectiveMonths };
+    devTot.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastDevRow})`, result: sumDevOmzet };
+    devTot.getCell(10).value = { formula: `SUBTOTAL(9,J4:J${lastDevRow})`, result: 1 };
+    for (let col = 1; col <= 12; col++) {
+      const cell = devTot.getCell(col);
+      cell.fill = FILL_TOTAL;
+      cell.font = { name: 'Calibri', size: 10, bold: true };
+      cell.border = BORDER_THIN;
+      if (col >= 7 && col <= 10) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    }
+    devTot.getCell(7).numFmt = FMT_INT;
+    devTot.getCell(8).numFmt = FMT_DEC1;
+    devTot.getCell(9).numFmt = FMT_INT;
+    devTot.getCell(10).numFmt = FMT_PCT;
+
     sDev.columns = [
-      { width: 7 }, { width: 12 }, { width: 24 }, { width: 20 },
-      { width: 12 }, { width: 11 }, { width: 14 }, { width: 18 }, { width: 48 },
+      { width: 7 }, { width: 12 }, { width: 24 }, { width: 20 }, { width: 11 }, { width: 10 },
+      { width: 13 }, { width: 10 }, { width: 17 }, { width: 9 }, { width: 7 }, { width: 46 },
     ];
-    sDev.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, deviceList.length + 2), column: 9 } };
+    sDev.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastDevRow, column: 12 } };
   }
 
-  // 2. Top Per Kategori (Semua Grup)
-  const s2 = wb.addWorksheet('2_Top_Per_Kategori', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
-  usedNames.add('2_TOP_PER_KATEGORI');
-  s2.getCell('A1').value = 'Gunakan AutoFilter di kolom A (Kategori), K (Tahun Rilis), atau L (Fase) — otomatis urut Rank #1 terbanyak.';
-  s2.mergeCells('A1:L1');
-  s2.getCell('A1').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-  styleHeaderRow(s2, 2, ['Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase']);
+  // 3. Top Per Kategori (Semua Grup)
+  const s2 = wb.addWorksheet('3_Top_Per_Kategori', {
+    views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+    properties: { tabColor: { argb: 'FF2563EB' } },
+  });
+  usedNames.add('3_TOP_PER_KATEGORI');
+  s2.getCell('A1').value = `TOP GRUP PER KATEGORI (${periodInfo}) — Filter di kolom A (Kategori), M (Tahun Rilis), atau N (Fase)`;
+  s2.mergeCells('A1:N1');
+  s2.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
+  s2.getCell('A2').value = PHASE_LEGEND;
+  s2.mergeCells('A2:N2');
+  s2.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+
+  styleHeaderRow(s2, 3, [
+    'Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'Avg/Bln', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase',
+  ]);
 
   grupList.forEach((g, idx) => {
-    const r = 3 + idx;
+    const r = 4 + idx;
     const row = s2.getRow(r);
     row.height = 20;
+    const pctRetur = g.grossQty > 0 ? g.returQty / g.grossQty : 0;
+
     row.getCell(1).value = g.jenis;
     row.getCell(2).value = g.rankInCat;
     row.getCell(3).value = g.grup;
     row.getCell(4).value = g.netQty;
-    row.getCell(5).value = g.branches.TSBJ;
-    row.getCell(6).value = g.branches.TSBS;
-    row.getCell(7).value = g.branches.TSSR;
-    row.getCell(8).value = g.branches.UTM;
-    row.getCell(9).value = g.returQty;
-    row.getCell(10).value = g.netOmzet;
-    row.getCell(11).value = g.releaseYear || '';
-    row.getCell(12).value = g.lifecycle || '';
+    row.getCell(5).value = g.netQty / effectiveMonths;
+    row.getCell(6).value = g.branches.TSBJ;
+    row.getCell(7).value = g.branches.TSBS;
+    row.getCell(8).value = g.branches.TSSR;
+    row.getCell(9).value = g.branches.UTM;
+    row.getCell(10).value = g.returQty;
+    row.getCell(11).value = pctRetur;
+    row.getCell(12).value = g.netOmzet;
+    row.getCell(13).value = g.releaseYear || '';
+    row.getCell(14).value = g.lifecycle || '';
 
-    for (let col = 1; col <= 12; col++) {
+    for (let col = 1; col <= 14; col++) {
       const cell = row.getCell(col);
+      if (idx % 2 === 1) cell.fill = FILL_ZEBRA;
       cell.font = { name: 'Calibri', size: 10, bold: col === 4 };
       cell.border = BORDER_THIN;
-      cell.alignment = { vertical: 'middle', horizontal: col === 2 || col >= 11 ? 'center' : col <= 3 ? 'left' : 'right' };
+      cell.alignment = { vertical: 'middle', horizontal: col === 2 || col >= 13 ? 'center' : col <= 3 ? 'left' : 'right' };
     }
-    for (let col = 4; col <= 10; col++) row.getCell(col).numFmt = '#,##0';
-  });
-  s2.columns = [
-    { width: 22 }, { width: 7 }, { width: 42 }, { width: 11 },
-    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 17 }, { width: 12 }, { width: 11 },
-  ];
-  s2.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, grupList.length + 2), column: 12 } };
+    row.getCell(4).numFmt = FMT_INT;
+    row.getCell(5).numFmt = FMT_DEC1;
+    for (let col = 6; col <= 10; col++) row.getCell(col).numFmt = FMT_DASH;
+    row.getCell(11).numFmt = FMT_PCT;
+    row.getCell(12).numFmt = FMT_INT;
 
-  // 3. Detail Per SKU
-  const s3 = wb.addWorksheet('3_Top_Detail_SKU', { views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }] });
-  usedNames.add('3_TOP_DETAIL_SKU');
-  s3.getCell('A1').value = 'Rincian per SKU (untuk membandingkan merek/kualitas di dalam 1 grup yang sama).';
-  s3.mergeCells('A1:K1');
-  s3.getCell('A1').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-  styleHeaderRow(s3, 2, ['Kategori', 'Nama Grup', 'Kode Item', 'Nama Item', 'Net Qty', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', 'Omzet Net (Rp)']);
+    applyTop3RankStyle(row.getCell(2), g.rankInCat);
+    applyHighReturStyle(row.getCell(11), pctRetur, g.returQty, 3);
+    applyPhaseStyle(row.getCell(14), g.lifecycle);
+  });
+
+  const lastGrupRow = Math.max(4, grupList.length + 3);
+  const gTot = s2.getRow(lastGrupRow + 1);
+  gTot.height = 22;
+  gTot.getCell(3).value = 'TOTAL (SESUAI FILTER)';
+  gTot.getCell(4).value = { formula: `SUBTOTAL(9,D4:D${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.netQty, 0) };
+  gTot.getCell(5).value = { formula: `SUBTOTAL(9,E4:E${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.netQty, 0) / effectiveMonths };
+  gTot.getCell(6).value = { formula: `SUBTOTAL(9,F4:F${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.branches.TSBJ, 0) };
+  gTot.getCell(7).value = { formula: `SUBTOTAL(9,G4:G${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.branches.TSBS, 0) };
+  gTot.getCell(8).value = { formula: `SUBTOTAL(9,H4:H${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.branches.TSSR, 0) };
+  gTot.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.branches.UTM, 0) };
+  gTot.getCell(10).value = { formula: `SUBTOTAL(9,J4:J${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.returQty, 0) };
+  gTot.getCell(12).value = { formula: `SUBTOTAL(9,L4:L${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.netOmzet, 0) };
+  for (let col = 1; col <= 14; col++) {
+    const cell = gTot.getCell(col);
+    cell.fill = FILL_TOTAL;
+    cell.font = { name: 'Calibri', size: 10, bold: true };
+    cell.border = BORDER_THIN;
+    if (col >= 4 && col <= 12) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+  }
+  for (const col of [4, 6, 7, 8, 9, 10, 12]) gTot.getCell(col).numFmt = FMT_INT;
+  gTot.getCell(5).numFmt = FMT_DEC1;
+
+  s2.columns = [
+    { width: 22 }, { width: 7 }, { width: 40 }, { width: 10 }, { width: 10 },
+    { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 9 }, { width: 17 }, { width: 11 }, { width: 10 },
+  ];
+  s2.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastGrupRow, column: 14 } };
+
+  // 4. Detail Per SKU
+  const s3 = wb.addWorksheet('4_Top_Detail_SKU', {
+    views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }],
+    properties: { tabColor: { argb: 'FF2563EB' } },
+  });
+  usedNames.add('4_TOP_DETAIL_SKU');
+  s3.getCell('A1').value = `RINCIAN PER SKU (${periodInfo}) — Untuk membandingkan merek/kualitas di dalam 1 grup yang sama`;
+  s3.mergeCells('A1:O1');
+  s3.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
+  s3.getCell('A2').value = PHASE_LEGEND;
+  s3.mergeCells('A2:O2');
+  s3.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+
+  styleHeaderRow(s3, 3, [
+    'Kategori', 'Nama Grup', 'Kode Item', 'Nama Item', 'Net Qty', 'Avg/Bln', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase',
+  ]);
 
   skuList.forEach((s, idx) => {
-    const r = 3 + idx;
+    const r = 4 + idx;
     const row = s3.getRow(r);
     row.height = 20;
+    const pctRetur = s.grossQty > 0 ? s.returQty / s.grossQty : 0;
+
     row.getCell(1).value = s.jenis;
     row.getCell(2).value = s.grup;
     row.getCell(3).value = s.kode;
     row.getCell(4).value = s.nama;
     row.getCell(5).value = s.netQty;
-    row.getCell(6).value = s.branches.TSBJ;
-    row.getCell(7).value = s.branches.TSBS;
-    row.getCell(8).value = s.branches.TSSR;
-    row.getCell(9).value = s.branches.UTM;
-    row.getCell(10).value = s.returQty;
-    row.getCell(11).value = s.netOmzet;
+    row.getCell(6).value = s.netQty / effectiveMonths;
+    row.getCell(7).value = s.branches.TSBJ;
+    row.getCell(8).value = s.branches.TSBS;
+    row.getCell(9).value = s.branches.TSSR;
+    row.getCell(10).value = s.branches.UTM;
+    row.getCell(11).value = s.returQty;
+    row.getCell(12).value = pctRetur;
+    row.getCell(13).value = s.netOmzet;
+    row.getCell(14).value = s.releaseYear || '';
+    row.getCell(15).value = s.lifecycle || '';
 
-    for (let col = 1; col <= 11; col++) {
+    for (let col = 1; col <= 15; col++) {
       const cell = row.getCell(col);
+      if (idx % 2 === 1) cell.fill = FILL_ZEBRA;
       cell.font = { name: 'Calibri', size: 10, bold: col === 5 };
       cell.border = BORDER_THIN;
-      cell.alignment = { vertical: 'middle', horizontal: col <= 4 ? 'left' : 'right' };
+      cell.alignment = { vertical: 'middle', horizontal: col >= 14 ? 'center' : col <= 4 ? 'left' : 'right' };
     }
-    for (let col = 5; col <= 11; col++) row.getCell(col).numFmt = '#,##0';
-  });
-  s3.columns = [
-    { width: 20 }, { width: 34 }, { width: 13 }, { width: 42 }, { width: 11 },
-    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 17 },
-  ];
-  s3.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, skuList.length + 2), column: 11 } };
+    row.getCell(5).numFmt = FMT_INT;
+    row.getCell(6).numFmt = FMT_DEC1;
+    for (let col = 7; col <= 11; col++) row.getCell(col).numFmt = FMT_DASH;
+    row.getCell(12).numFmt = FMT_PCT;
+    row.getCell(13).numFmt = FMT_INT;
 
-  // 4..8. Tab Terpisah Top 5 Kategori Terbesar
+    applyHighReturStyle(row.getCell(12), pctRetur, s.returQty, 3);
+    applyPhaseStyle(row.getCell(15), s.lifecycle);
+  });
+
+  const lastSkuRow = Math.max(4, skuList.length + 3);
+  const skuTot = s3.getRow(lastSkuRow + 1);
+  skuTot.height = 22;
+  skuTot.getCell(4).value = 'TOTAL (SESUAI FILTER)';
+  skuTot.getCell(5).value = { formula: `SUBTOTAL(9,E4:E${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.netQty, 0) };
+  skuTot.getCell(6).value = { formula: `SUBTOTAL(9,F4:F${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.netQty, 0) / effectiveMonths };
+  skuTot.getCell(7).value = { formula: `SUBTOTAL(9,G4:G${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.branches.TSBJ, 0) };
+  skuTot.getCell(8).value = { formula: `SUBTOTAL(9,H4:H${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.branches.TSBS, 0) };
+  skuTot.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.branches.TSSR, 0) };
+  skuTot.getCell(10).value = { formula: `SUBTOTAL(9,J4:J${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.branches.UTM, 0) };
+  skuTot.getCell(11).value = { formula: `SUBTOTAL(9,K4:K${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.returQty, 0) };
+  skuTot.getCell(13).value = { formula: `SUBTOTAL(9,M4:M${lastSkuRow})`, result: skuList.reduce((s, x) => s + x.netOmzet, 0) };
+  for (let col = 1; col <= 15; col++) {
+    const cell = skuTot.getCell(col);
+    cell.fill = FILL_TOTAL;
+    cell.font = { name: 'Calibri', size: 10, bold: true };
+    cell.border = BORDER_THIN;
+    if (col >= 5 && col <= 13) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+  }
+  for (const col of [5, 7, 8, 9, 10, 11, 13]) skuTot.getCell(col).numFmt = FMT_INT;
+  skuTot.getCell(6).numFmt = FMT_DEC1;
+
+  s3.columns = [
+    { width: 20 }, { width: 32 }, { width: 13 }, { width: 40 }, { width: 10 }, { width: 10 },
+    { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 9 }, { width: 17 }, { width: 11 }, { width: 10 },
+  ];
+  s3.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastSkuRow, column: 15 } };
+
+  // 5..9. Tab Terpisah Top 5 Kategori Terbesar
   const topCats = categories.slice(0, topTabs);
   topCats.forEach((cat, idx) => {
-    const tabName = safeSheetName(`${4 + idx}_Top${idx + 1}`, cat.jenis, usedNames);
-    const ws = wb.addWorksheet(tabName, { views: [{ state: 'frozen', xSplit: 2, ySplit: 2 }] });
+    const tabName = safeSheetName(`${5 + idx}_Top${idx + 1}`, cat.jenis, usedNames);
+    const ws = wb.addWorksheet(tabName, {
+      views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }],
+      properties: { tabColor: { argb: 'FF0D9488' } },
+    });
     const items = grupList.filter((g) => g.jenis === cat.jenis);
     ws.getCell('A1').value = `TOP #${idx + 1} KATEGORI: ${cat.jenis} — ${items.length} grup | Total Net: ${cat.netQty.toLocaleString('id-ID')} pcs | Omzet: Rp ${cat.netOmzet.toLocaleString('id-ID')}`;
-    ws.mergeCells('A1:I1');
+    ws.mergeCells('A1:M1');
     ws.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
-    styleHeaderRow(ws, 2, ['Rank', 'Nama Grup', 'Net Qty', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', 'Omzet Net (Rp)']);
+    ws.getCell('A2').value = `${periodInfo}  •  ${PHASE_LEGEND}`;
+    ws.mergeCells('A2:M2');
+    ws.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+
+    styleHeaderRow(ws, 3, [
+      'Rank', 'Nama Grup', 'Net Qty', 'Avg/Bln', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase',
+    ]);
 
     items.forEach((g, i) => {
-      const r = 3 + i;
+      const r = 4 + i;
       const row = ws.getRow(r);
       row.height = 20;
+      const pctRetur = g.grossQty > 0 ? g.returQty / g.grossQty : 0;
+
       row.getCell(1).value = i + 1;
       row.getCell(2).value = g.grup;
       row.getCell(3).value = g.netQty;
-      row.getCell(4).value = g.branches.TSBJ;
-      row.getCell(5).value = g.branches.TSBS;
-      row.getCell(6).value = g.branches.TSSR;
-      row.getCell(7).value = g.branches.UTM;
-      row.getCell(8).value = g.returQty;
-      row.getCell(9).value = g.netOmzet;
+      row.getCell(4).value = g.netQty / effectiveMonths;
+      row.getCell(5).value = g.branches.TSBJ;
+      row.getCell(6).value = g.branches.TSBS;
+      row.getCell(7).value = g.branches.TSSR;
+      row.getCell(8).value = g.branches.UTM;
+      row.getCell(9).value = g.returQty;
+      row.getCell(10).value = pctRetur;
+      row.getCell(11).value = g.netOmzet;
+      row.getCell(12).value = g.releaseYear || '';
+      row.getCell(13).value = g.lifecycle || '';
 
-      for (let col = 1; col <= 9; col++) {
+      for (let col = 1; col <= 13; col++) {
         const cell = row.getCell(col);
+        if (i % 2 === 1) cell.fill = FILL_ZEBRA;
         cell.font = { name: 'Calibri', size: 10, bold: col === 3 };
         cell.border = BORDER_THIN;
-        cell.alignment = { vertical: 'middle', horizontal: col === 1 ? 'center' : col === 2 ? 'left' : 'right' };
+        cell.alignment = { vertical: 'middle', horizontal: col === 1 || col >= 12 ? 'center' : col === 2 ? 'left' : 'right' };
       }
-      for (let col = 3; col <= 9; col++) row.getCell(col).numFmt = '#,##0';
+      row.getCell(3).numFmt = FMT_INT;
+      row.getCell(4).numFmt = FMT_DEC1;
+      for (let col = 5; col <= 9; col++) row.getCell(col).numFmt = FMT_DASH;
+      row.getCell(10).numFmt = FMT_PCT;
+      row.getCell(11).numFmt = FMT_INT;
+
+      applyTop3RankStyle(row.getCell(1), i + 1);
+      applyHighReturStyle(row.getCell(10), pctRetur, g.returQty, 3);
+      applyPhaseStyle(row.getCell(13), g.lifecycle);
     });
 
-    ws.columns = [{ width: 7 }, { width: 46 }, { width: 11 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 17 }];
-    ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, items.length + 2), column: 9 } };
+    const lastRow = Math.max(4, items.length + 3);
+    const tRow = ws.getRow(lastRow + 1);
+    tRow.height = 22;
+    tRow.getCell(2).value = 'TOTAL (SESUAI FILTER)';
+    tRow.getCell(3).value = { formula: `SUBTOTAL(9,C4:C${lastRow})`, result: items.reduce((s, x) => s + x.netQty, 0) };
+    tRow.getCell(4).value = { formula: `SUBTOTAL(9,D4:D${lastRow})`, result: items.reduce((s, x) => s + x.netQty, 0) / effectiveMonths };
+    tRow.getCell(5).value = { formula: `SUBTOTAL(9,E4:E${lastRow})`, result: items.reduce((s, x) => s + x.branches.TSBJ, 0) };
+    tRow.getCell(6).value = { formula: `SUBTOTAL(9,F4:F${lastRow})`, result: items.reduce((s, x) => s + x.branches.TSBS, 0) };
+    tRow.getCell(7).value = { formula: `SUBTOTAL(9,G4:G${lastRow})`, result: items.reduce((s, x) => s + x.branches.TSSR, 0) };
+    tRow.getCell(8).value = { formula: `SUBTOTAL(9,H4:H${lastRow})`, result: items.reduce((s, x) => s + x.branches.UTM, 0) };
+    tRow.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastRow})`, result: items.reduce((s, x) => s + x.returQty, 0) };
+    tRow.getCell(11).value = { formula: `SUBTOTAL(9,K4:K${lastRow})`, result: items.reduce((s, x) => s + x.netOmzet, 0) };
+    for (let col = 1; col <= 13; col++) {
+      const cell = tRow.getCell(col);
+      cell.fill = FILL_TOTAL;
+      cell.font = { name: 'Calibri', size: 10, bold: true };
+      cell.border = BORDER_THIN;
+      if (col >= 3 && col <= 11) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    }
+    for (const col of [3, 5, 6, 7, 8, 9, 11]) tRow.getCell(col).numFmt = FMT_INT;
+    tRow.getCell(4).numFmt = FMT_DEC1;
+
+    ws.columns = [
+      { width: 7 }, { width: 44 }, { width: 10 }, { width: 10 },
+      { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 9 }, { width: 17 }, { width: 11 }, { width: 10 },
+    ];
+    ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastRow, column: 13 } };
   });
 
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  await wb.xlsx.writeFile(outPath);
-  return topCats.map((c) => c.jenis);
+  for (const sheet of wb.worksheets) {
+    applyPrintSetup(sheet, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3' });
+  }
+
+  const outPath = await writeWorkbookAtomically(wb, rawOutPath, { overwrite });
+  return { topTabs: topCats.map((c) => c.jenis), outPath };
 }
 
 async function main() {
@@ -495,7 +808,7 @@ async function main() {
   const dayPaths = args.dir ? resolveDayPaths(args.date) : ensureDayDirs(args.date);
   const inputDir = args.dir || dayPaths.inputDir;
 
-  const { salesFile, returFile } = await detectSalesAndReturFiles(inputDir);
+  const { salesFile, returFile, duplicateWarnings } = await detectSalesAndReturFiles(inputDir);
   if (!salesFile) {
     throw new Error(
       `Tidak ditemukan file "Laporan Jual Per Item Per Gudang" (Invoice*.xlsx) di ${inputDir}.\n` +
@@ -503,11 +816,11 @@ async function main() {
     );
   }
 
-  const salesPeriod = evaluatePeriodGuard(salesFile.periodeText, 90);
-  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, 90) : null;
+  const salesPeriod = evaluatePeriodGuard(salesFile.periodeText, 90, args.date);
+  const returPeriod = returFile ? evaluatePeriodGuard(returFile.periodeText, 90, args.date) : null;
 
   const guardErrors = [];
-  const guardWarnings = [];
+  const guardWarnings = [...(duplicateWarnings || [])];
   const pCheck = checkPeriodGuardStrict(salesPeriod, 90, 'Laporan Jual Per Item');
   if (!pCheck.ok) {
     if (pCheck.blocking) guardErrors.push(pCheck.message);
@@ -542,12 +855,12 @@ async function main() {
 
   const agg = aggregateTopSales(salesData.rows, returData, deviceMaster);
   const rawOut = args.out || path.join(dayPaths.outputDirs.analisa, `05_Top_Sales_${args.date}.xlsx`);
-  const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
-  const topTabNames = await writeWorkbook(outPath, agg, {
+  const { topTabs: topTabNames, outPath } = await writeWorkbook(rawOut, agg, {
     salesFile,
     returFile,
     salesPeriod,
     topTabs: args.topTabs,
+    overwrite: args.overwrite,
   });
 
   console.log('\n=== RINGKASAN TOP SALES PER KATEGORI ===');

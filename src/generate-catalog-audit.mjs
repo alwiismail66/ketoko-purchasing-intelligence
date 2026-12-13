@@ -29,8 +29,9 @@ import {
   getLocalDateStr,
   resolveDatasheetMaster,
   resolveDayPaths,
-  resolveSafeOutputPath,
+  writeWorkbookAtomically,
 } from './ops-paths.mjs';
+import { applyPrintSetup } from './excel-theme.mjs';
 import {
   detectSalesAndReturFiles,
   loadDatasheetMeta,
@@ -474,10 +475,13 @@ async function main() {
   ];
   ws4.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, matrixRows.length + 2), column: 6 + MATRIX_CATS.length } };
 
+  applyPrintSetup(ws1, { orientation: 'portrait', fitToWidth: 1, fitToHeight: 1, printTitlesRow: '1:3' });
+  applyPrintSetup(ws2, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
+  applyPrintSetup(ws3, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
+  applyPrintSetup(ws4, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
+
   const rawOut = args.out || path.join(dayPaths.outputDirs.analisa, `06_Audit_Katalog_${args.date}.xlsx`);
-  const outPath = resolveSafeOutputPath(rawOut, args.overwrite);
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  await wb.xlsx.writeFile(outPath);
+  const outPath = await writeWorkbookAtomically(wb, rawOut, { overwrite: args.overwrite });
 
   console.log('=== AUDIT KATALOG & KANDIDAT STOP ORDER ===');
   console.log(`  Datasheet      : ${masterPath} (${items.length} SKU)`);

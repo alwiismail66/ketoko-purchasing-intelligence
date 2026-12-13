@@ -68,8 +68,15 @@ export function checkZeroStockFilter(branchStats, label = 'PO Khusus Grup') {
 }
 
 export function checkPeriodGuardStrict(periodResult, expectedDays = 90, label = 'Laporan Jual') {
-  if (!periodResult || periodResult.effectiveDays == null) {
+  if (!periodResult) {
     return { ok: true, blocking: false, message: '' };
+  }
+  if (periodResult.effectiveDays == null) {
+    return {
+      ok: false,
+      blocking: false,
+      message: `Rentang tanggal pada ${label} tidak terbaca di header file (${periodResult.label || 'kosong'}) — pastikan filter periode benar ~${expectedDays} hari.`,
+    };
   }
   const diff = Math.abs(periodResult.effectiveDays - expectedDays);
   if (diff > 15) {
@@ -87,6 +94,19 @@ export function checkPeriodGuardStrict(periodResult, expectedDays = 90, label = 
     };
   }
   return { ok: true, blocking: false, message: '' };
+}
+
+export function checkSalesPerGudangFormat(hasGudangHeaders, fileName = 'Laporan Jual') {
+  if (hasGudangHeaders) {
+    return { ok: true, blocking: false, message: '' };
+  }
+  return {
+    ok: false,
+    blocking: true,
+    message:
+      `File ${fileName} tidak memiliki header "Gudang :" — kemungkinan salah pilih template di Ketoko! ` +
+      `Pilih "Laporan Jual Per Item Per Gudang" (scroll ke bawah), bukan "Laporan Jual Per Item" biasa.`,
+  };
 }
 
 export function checkSalesVsMutasiSanity(totalMutasiKeluar, totalNetSales) {

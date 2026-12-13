@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getLocalDateStr } from './ops-paths.mjs';
+import { selectNewestCandidate } from './input-guard.mjs';
 
 export const STORE_BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
 
@@ -14,12 +15,22 @@ function str(v) {
   return v === null || v === undefined ? '' : String(v).trim();
 }
 
-function num(v) {
+export function parseNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-  const cleaned = str(v).replace(/,/g, '');
+  let cleaned = str(v).replace(/^Rp\s*/i, '').replace(/\s+/g, '');
+  if (!cleaned) return 0;
+  // Deteksi format Indonesia (1.500,00 atau 1.500.000) vs US (1,500.00 / 1,500)
+  if (/^\-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (/^\-?\d+,\d{1,2}$/.test(cleaned) && !cleaned.includes('.')) {
+    cleaned = cleaned.replace(',', '.');
+  } else {
+    cleaned = cleaned.replace(/,/g, '');
+  }
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : 0;
 }
+const num = parseNum;
 
 export function cleanGrupName(rawRak) {
   const s = str(rawRak);
@@ -57,14 +68,14 @@ export async function peekReportMeta(filePath) {
   return { title, periodeText };
 }
 
-export function evaluatePeriodGuard(periodeText, expectedDays = 90) {
+export function evaluatePeriodGuard(periodeText, expectedDays = 90, refDateStr = null) {
   if (!periodeText) return { ok: true, effectiveDays: null, label: '(periode tidak terbaca)', warning: '' };
   const m = periodeText.match(/(\d{4}-\d{2}-\d{2}).*?-\s*(\d{4}-\d{2}-\d{2})/);
   if (!m) return { ok: true, effectiveDays: null, label: periodeText, warning: '' };
   const start = new Date(`${m[1]}T00:00:00`);
   const endRaw = new Date(`${m[2]}T00:00:00`);
-  const today = new Date(`${getLocalDateStr()}T00:00:00`);
-  const effectiveEnd = endRaw > today ? today : endRaw;
+  const refDate = new Date(`${refDateStr || getLocalDateStr()}T00:00:00`);
+  const effectiveEnd = endRaw > refDate ? refDate : endRaw;
   const effectiveDays = Math.round((effectiveEnd - start) / 86400000) + 1;
   const ok = Math.abs(effectiveDays - expectedDays) <= 7;
   return {
@@ -80,7 +91,7 @@ export function evaluatePeriodGuard(periodeText, expectedDays = 90) {
 }
 
 export async function detectSalesAndReturFiles(dir) {
-  if (!dir || !fs.existsSync(dir)) return { salesFile: null, returFile: null };
+  if (!dir || !fs.existsSync(dir)) return { salesFile: null, returFile: null, duplicateWarnings: [] };
   const entries = fs
     .readdirSync(dir)
     .filter(
@@ -98,23 +109,28 @@ export async function detectSalesAndReturFiles(dir) {
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
-  let salesFile = null;
-  let returFile = null;
+  const salesCandidates = [];
+  const returCandidates = [];
   for (const cand of entries) {
-    if (salesFile && returFile) break;
     const meta = await peekReportMeta(cand.path);
     if (!meta.title) continue;
-    if (!salesFile && /laporan\s+jual\s+per\s+item/i.test(meta.title)) {
-      salesFile = { ...cand, periodeText: meta.periodeText };
-    } else if (!returFile && /laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
-      returFile = { ...cand, periodeText: meta.periodeText };
+    if (/laporan\s+jual\s+per\s+item/i.test(meta.title)) {
+      salesCandidates.push({ ...cand, periodeText: meta.periodeText });
+    } else if (/laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
+      returCandidates.push({ ...cand, periodeText: meta.periodeText });
     }
   }
-  return { salesFile, returFile };
+  const duplicateWarnings = [];
+  const salesRes = selectNewestCandidate(salesCandidates, 'Laporan Jual Per Item');
+  if (salesRes.warning) duplicateWarnings.push(salesRes.warning);
+  const returRes = selectNewestCandidate(returCandidates, 'Laporan Retur Jual');
+  if (returRes.warning) duplicateWarnings.push(returRes.warning);
+
+  return { salesFile: salesRes.chosen, returFile: returRes.chosen, duplicateWarnings };
 }
 
 export async function loadDatasheetMeta(masterPath) {
-  const byKode = new Map(); // kode -> { nama, jenis, grup }
+  const byKode = new Map(); // kode -> { nama, jenis, grup, hargaPokok }
   if (!masterPath || !fs.existsSync(masterPath)) return byKode;
 
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(masterPath, {
@@ -127,16 +143,18 @@ export async function loadDatasheetMeta(masterPath) {
   let namaCol = 4;
   let jenisCol = 5;
   let rakCol = 7;
+  let hppCol = 10;
 
   for await (const ws of reader) {
     for await (const row of ws) {
       if (row.number === 1) {
         for (let c = 1; c <= row.cellCount; c++) {
-          const h = str(row.getCell(c).value).toLowerCase();
-          if (h === 'kodeitem' || h === 'kode item') kodeCol = c;
-          else if (h === 'namaitem' || h === 'nama item') namaCol = c;
+          const h = str(row.getCell(c).value).toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (h === 'kodeitem') kodeCol = c;
+          else if (h === 'namaitem') namaCol = c;
           else if (h === 'jenis') jenisCol = c;
-          else if (h === 'rak' || h === 'nama grup') rakCol = c;
+          else if (h === 'rak' || h === 'namagrup') rakCol = c;
+          else if (h === 'hargapokok' || h === 'hargabeli' || h === 'hpp') hppCol = c;
         }
         continue;
       }
@@ -146,6 +164,7 @@ export async function loadDatasheetMeta(masterPath) {
         nama: str(row.getCell(namaCol).value),
         jenis: str(row.getCell(jenisCol).value),
         grup: cleanGrupName(row.getCell(rakCol).value),
+        hargaPokok: num(row.getCell(hppCol).value),
       });
     }
     break;
@@ -156,7 +175,15 @@ export async function loadDatasheetMeta(masterPath) {
 export async function readSalesDetailed(filePath, masterByKode = new Map()) {
   const rows = []; // { branch, kode, nama, jenis, grup, qty, omzet }
   const byBranchGrup = new Map(); // `${branch}::${grup}` -> qty
-  if (!filePath || !fs.existsSync(filePath)) return { rows, byBranchGrup };
+  const byBranchKode = new Map(); // `${branch}::${kode}` -> qty
+  const byGrup = new Map(); // grup -> qty
+  const byKode = new Map(); // kode -> qty
+  let hasGudangHeaders = false;
+  let rowCount = 0;
+  let unmappedCount = 0;
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { rows, byBranchGrup, byBranchKode, byGrup, byKode, hasGudangHeaders, rowCount, unmappedCount };
+  }
 
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
     sharedStrings: 'cache',
@@ -165,7 +192,10 @@ export async function readSalesDetailed(filePath, masterByKode = new Map()) {
   });
 
   let currentGudang = null;
-  let hasGudangHeaders = false;
+  let namaCol = 4;
+  let jenisCol = 7;
+  let qtyCol = 8;
+  let omzetCol = 13;
 
   for await (const ws of reader) {
     for await (const row of ws) {
@@ -176,38 +206,60 @@ export async function readSalesDetailed(filePath, masterByKode = new Map()) {
         currentGudang = colB.toUpperCase();
         continue;
       }
-      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
+      if (colA === 'Kode Item') {
+        for (let c = 1; c <= row.cellCount; c++) {
+          const h = str(row.getCell(c).value).toLowerCase();
+          if (h.includes('nama item')) namaCol = c;
+          else if (h === 'jenis') jenisCol = c;
+          else if (h === 'jumlah' || h === 'qty') qtyCol = c;
+          else if (h.includes('total harga') || h === 'total') omzetCol = c;
+        }
+        continue;
+      }
+      if (!colA || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
       if (hasGudangHeaders && !STORE_BRANCHES.includes(currentGudang)) continue;
 
-      const qty = num(row.getCell(8).value); // Col H = Jumlah
+      const qty = num(row.getCell(qtyCol).value);
       if (qty <= 0) continue;
 
-      const namaRaw = str(row.getCell(4).value); // Col D = Nama Item
-      const jenisRaw = str(row.getCell(7).value); // Col G = Jenis
-      const omzet = num(row.getCell(13).value); // Col M = Total Harga
+      const namaRaw = str(row.getCell(namaCol).value);
+      const jenisRaw = str(row.getCell(jenisCol).value);
+      const omzet = num(row.getCell(omzetCol).value);
       const meta = masterByKode.get(colA);
       const nama = namaRaw || meta?.nama || colA;
       const jenis = (meta?.jenis && meta.jenis.toUpperCase() !== 'STOP ORDER' ? meta.jenis : jenisRaw) || 'LAINNYA';
       const grup = meta?.grup || nama;
       const branch = currentGudang || 'ALL';
 
+      rowCount++;
       rows.push({ branch, kode: colA, nama, jenis, grup, qty, omzet });
-      if (meta?.grup && currentGudang) {
-        const key = `${currentGudang}::${meta.grup}`;
-        byBranchGrup.set(key, (byBranchGrup.get(key) || 0) + qty);
+      byKode.set(colA, (byKode.get(colA) || 0) + qty);
+      if (currentGudang) {
+        const bk = `${currentGudang}::${colA}`;
+        byBranchKode.set(bk, (byBranchKode.get(bk) || 0) + qty);
+      }
+      if (meta?.grup) {
+        byGrup.set(meta.grup, (byGrup.get(meta.grup) || 0) + qty);
+        if (currentGudang) {
+          const key = `${currentGudang}::${meta.grup}`;
+          byBranchGrup.set(key, (byBranchGrup.get(key) || 0) + qty);
+        }
+      } else {
+        unmappedCount++;
       }
     }
     break;
   }
 
-  return { rows, byBranchGrup };
+  return { rows, byBranchGrup, byBranchKode, byGrup, byKode, hasGudangHeaders, rowCount, unmappedCount };
 }
 
 export async function readReturDetailed(filePath, masterByKode = new Map()) {
   const byKode = new Map(); // kode -> { qty, omzet }
   const byGrup = new Map(); // grup -> { qty, omzet }
   let rowCount = 0;
-  if (!filePath || !fs.existsSync(filePath)) return { byKode, byGrup, rowCount };
+  let unmappedCount = 0;
+  if (!filePath || !fs.existsSync(filePath)) return { byKode, byGrup, rowCount, unmappedCount };
 
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
     sharedStrings: 'cache',
@@ -215,14 +267,25 @@ export async function readReturDetailed(filePath, masterByKode = new Map()) {
     styles: 'ignore',
   });
 
+  let qtyCol = 8;
+  let omzetCol = 12;
+
   for await (const ws of reader) {
     for await (const row of ws) {
       const colA = str(row.getCell(1).value);
-      if (!colA || colA === 'Kode Item' || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
+      if (colA === 'Kode Item') {
+        for (let c = 1; c <= row.cellCount; c++) {
+          const h = str(row.getCell(c).value).toLowerCase();
+          if (h === 'jumlah' || h === 'qty') qtyCol = c;
+          else if (h.includes('total harga') || h === 'total') omzetCol = c;
+        }
+        continue;
+      }
+      if (!colA || /^(Sub Total|Grand Total|Total)/i.test(colA)) continue;
 
-      const qty = num(row.getCell(8).value); // Col H = Jumlah
+      const qty = num(row.getCell(qtyCol).value);
       if (qty <= 0) continue;
-      const omzet = num(row.getCell(12).value); // Col L = Total Harga
+      const omzet = num(row.getCell(omzetCol).value);
 
       rowCount++;
       const curK = byKode.get(colA) || { qty: 0, omzet: 0 };
@@ -237,10 +300,12 @@ export async function readReturDetailed(filePath, masterByKode = new Map()) {
         curG.qty += qty;
         curG.omzet += omzet;
         byGrup.set(grup, curG);
+      } else {
+        unmappedCount++;
       }
     }
     break;
   }
 
-  return { byKode, byGrup, rowCount };
+  return { byKode, byGrup, rowCount, unmappedCount };
 }
