@@ -9,6 +9,7 @@ import ExcelJS from 'exceljs';
 import {
   REPO_ROOT,
   getLocalDateStr,
+  resolveBarangLangkaPath,
   resolveDatasheetMaster,
   resolveDayPaths,
 } from './ops-paths.mjs';
@@ -150,7 +151,7 @@ export const COMMANDS = [
   {
     name: 'supplier',
     group: 'adhoc',
-    summary: 'Bandingkan broadcast list supplier vs Datasheet (04_Supplier)',
+    summary: 'Bandingkan broadcast list supplier vs Datasheet (04_Supplier + Alert Langka)',
     usage: 'ketoko supplier --name <Nama> [opsi]',
     quickExample: 'ketoko supplier --name GMT',
     outputDir: 'output/04_supplier/',
@@ -160,8 +161,31 @@ export const COMMANDS = [
       { flag: '--export', value: '', desc: 'Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus' },
     ],
     examples: [
-      'ketoko supplier --name GMT              # analisa barang baru & cocokkan katalog',
+      'ketoko supplier --name GMT              # analisa barang baru & cek barang langka READY',
       'ketoko supplier --name GMT --export     # export item "Y" siap import Ketoko',
+    ],
+  },
+  {
+    name: 'langka',
+    group: 'adhoc',
+    summary: 'Catat & sinkronkan barang langka supplier ke _master/Barang_Langka.xlsx',
+    usage: 'ketoko langka [opsi]',
+    quickExample: 'ketoko langka',
+    outputDir: '_master/Barang_Langka.xlsx',
+    options: [
+      { flag: '--txt', value: '<file.txt>', desc: 'Path manual copas chat WA kosong (default: input/Barang_Langka.txt)' },
+      { flag: '--from-rfq', value: '', desc: 'Tarik otomatis sisa akhir kurang dari 02B_RFQ_SISA*.xlsx' },
+      { flag: '--sync', value: '', desc: 'Sinkronisasi ulang Jual 90H/180H, Stok, Device & deteksi Ex-Laris' },
+      { flag: '--add', value: '"<Nama>"', desc: 'Tambah cepat 1 item kosong langsung dari terminal' },
+      { flag: '--supplier', value: '<Sup1,Sup2>', desc: 'Daftar supplier yang sudah ditanya' },
+      { flag: '--qty', value: '<N>', desc: 'Qty sisa kurang (dipakai bersama --add)' },
+      { flag: '--cutoff-year', value: '<YYYY>', desc: 'Batas tahun device tua/EOL tanpa buffer (default: 2020)' },
+    ],
+    examples: [
+      'ketoko langka                                                  # proses input/Barang_Langka.txt & sync',
+      'ketoko langka --from-rfq                                       # tarik sisa akhir estafet RFQ',
+      'ketoko langka --add "LCD SAM A15 OLED" --supplier "GMT,BRADER" --qty 5',
+      'ketoko langka --sync                                           # sync 90H/180H + deteksi Ex-Laris',
     ],
   },
   {
@@ -458,9 +482,13 @@ export async function runStatus(dateStr = getLocalDateStr(), { useColor = should
   const missingBranches = ['TSBJ', 'TSBS', 'TSSR', 'UTM'].filter((b) => !branchesFound.has(b));
   const tsgd = xlsxFiles.find((e) => /stok\s+ready\s+gudang\s+tsgd/i.test(e.name));
   const outPo = xlsxFiles.find((e) => /outstanding\s+po|pesanan\s+pembelian/i.test(e.name));
-  const { salesFile, returFile } = await detectSalesAndReturFiles(paths.inputDir);
+  const { salesFile, sales180File, returFile } = await detectSalesAndReturFiles(paths.inputDir, paths.dateStr);
   const masterPath = resolveDatasheetMaster({ inputDir: paths.inputDir });
   const deviceMasterPath = resolveDeviceMasterPath();
+  const langkaMasterPath = resolveBarangLangkaPath();
+  const langkaTxt = fs
+    .readdirSync(paths.inputDir)
+    .find((f) => f.toLowerCase().endsWith('.txt') && /(barang[\s_-]*langka|kosong[\s_-]*supplier|oos[\s_-]*supplier)/i.test(f));
 
   lines.push(st.bold('1. KESIAPAN FILE INPUT'));
   if (missingBranches.length === 0) {
@@ -478,6 +506,9 @@ export async function runStatus(dateStr = getLocalDateStr(), { useColor = should
       ? `  ${okTag} Laporan Jual 90H   : ${salesFile.name} ${st.dim(`(${evaluatePeriodGuard(salesFile.periodeText, 90, paths.dateStr).label})`)}`
       : `  ${warnTag} Laporan Jual 90H   : Belum ada (PO/Transfer fallback ke Mutasi)`
   );
+  if (sales180File) {
+    lines.push(`  ${okTag} Laporan Jual 180H  : ${sales180File.name} ${st.dim('(Deteksi Ex-Laris aktif)')}`);
+  }
   lines.push(
     returFile
       ? `  ${okTag} Laporan Retur 90H  : ${returFile.name}`
@@ -497,6 +528,11 @@ export async function runStatus(dateStr = getLocalDateStr(), { useColor = should
     deviceMasterPath
       ? `  ${okTag} Device Master      : ${path.basename(deviceMasterPath)}`
       : `  ${warnTag} Device Master      : Tidak ditemukan`
+  );
+  lines.push(
+    fs.existsSync(langkaMasterPath)
+      ? `  ${okTag} Barang Langka      : ${path.basename(langkaMasterPath)}${langkaTxt ? ` (+ input: ${langkaTxt})` : ''}`
+      : `  ${warnTag} Barang Langka      : Belum dibuat${langkaTxt ? ` (input siap: ${langkaTxt} -> jalankan "ketoko langka")` : ''}`
   );
 
   lines.push('');

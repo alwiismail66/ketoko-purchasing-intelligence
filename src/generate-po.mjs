@@ -29,11 +29,13 @@ import {
   ensureDayDirs,
   expandHome,
   getLocalDateStr,
+  resolveBarangLangkaPath,
   resolveDatasheetMaster,
   resolveDayPaths,
   writeWorkbookAtomically,
 } from './ops-paths.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
+import { buildLangkaLookupForPo, readBarangLangkaWorkbook } from './barang-langka.mjs';
 import {
   cleanGrupName,
   detectSalesAndReturFiles,
@@ -63,7 +65,10 @@ import {
   FILL_NAVY,
   FILL_P1,
   FILL_PARAM,
+  FILL_PURPLE,
+  FILL_REBALANCE,
   FILL_SLATE,
+  FILL_TOTAL,
   FILL_WHITE,
   FILL_ZEBRA,
   FONT_BASE,
@@ -71,8 +76,10 @@ import {
   FONT_DANGER,
   FONT_HDR,
   FONT_MUTED,
+  FONT_REBALANCE,
   FONT_SUBHDR,
   FONT_SUBTITLE,
+  FONT_TITLE,
   NUM_FMT_DEC1_DASH,
   NUM_FMT_DEC2_DASH,
   NUM_FMT_QTY,
@@ -88,6 +95,7 @@ import {
 } from './excel-theme.mjs';
 
 const BRANCHES = ['TSBJ', 'TSBS', 'TSSR', 'UTM'];
+const SHORT_BRANCH = { TSBJ: 'BJ', TSBS: 'BS', TSSR: 'SR', UTM: 'UT' };
 
 function parseArgs(argv) {
   const args = {
@@ -413,6 +421,8 @@ async function readPoGrupBranches(poGrupByBranch) {
           subLabel: jenis,
           branches: new Set(),
           branchStocks: {},
+          branchKeluar: {},
+          branchNeeds: {},
           totalKeluar: 0,
           totalStokCab: 0,
           totalKebutuhan: 0,
@@ -423,6 +433,8 @@ async function readPoGrupBranches(poGrupByBranch) {
       if (!rec.subLabel && jenis) rec.subLabel = jenis;
       rec.branches.add(branch);
       rec.branchStocks[branch] = (rec.branchStocks[branch] || 0) + sisaStok;
+      rec.branchKeluar[branch] = (rec.branchKeluar[branch] || 0) + keluar;
+      rec.branchNeeds[branch] = (rec.branchNeeds[branch] || 0) + qtyOrder;
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
@@ -458,6 +470,8 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
           subLabel: namaItem,
           branches: new Set(),
           branchStocks: {},
+          branchKeluar: {},
+          branchNeeds: {},
           totalKeluar: 0,
           totalStokCab: 0,
           totalKebutuhan: 0,
@@ -468,6 +482,8 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
       if (!rec.subLabel && namaItem) rec.subLabel = namaItem;
       rec.branches.add(branch);
       rec.branchStocks[branch] = (rec.branchStocks[branch] || 0) + sisaStok;
+      rec.branchKeluar[branch] = (rec.branchKeluar[branch] || 0) + keluar;
+      rec.branchNeeds[branch] = (rec.branchNeeds[branch] || 0) + qtyOrder;
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
@@ -582,6 +598,47 @@ async function readLostSalesFreq(filePaths) {
   return byNormGrup;
 }
 
+export function computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan) {
+  if (!branchDetails || branchDetails.length < 2 || saranBeli <= 0) return null;
+  const donors = [];
+  const receivers = [];
+  for (const d of branchDetails) {
+    // Surplus Aman: sisakan minimal max(ceil(1.5 * SM), SM + 2) di cabang pengirim agar tidak ikut kosong
+    const safeBuffer = Math.max(Math.ceil(d.sm * 1.5), d.sm + 2);
+    const surplus = Math.max(0, d.stock - safeBuffer);
+    if (surplus > 0) {
+      donors.push({ ...d, short: SHORT_BRANCH[d.branch] || d.branch, surplus });
+    } else if (d.need > 0) {
+      receivers.push({ ...d, short: SHORT_BRANCH[d.branch] || d.branch });
+    }
+  }
+  if (donors.length === 0 || receivers.length === 0) return null;
+
+  donors.sort((a, b) => b.surplus - a.surplus);
+  receivers.sort((a, b) => (a.stock === 0 ? 0 : 1) - (b.stock === 0 ? 0 : 1) || b.need - a.need);
+
+  const totalSurplus = donors.reduce((s, d) => s + d.surplus, 0);
+  const totalNeed = receivers.reduce((s, r) => s + r.need, 0);
+  const saranTf = Math.min(totalSurplus, totalNeed, saranBeli);
+  if (saranTf <= 0) return null;
+
+  const donorText = donors.map((d) => `${d.short}(+${d.surplus})`).join(',');
+  const recvText = receivers.map((r) => `${r.short}(${r.need})`).join(',');
+  const donorDetail = donors.map((d) => `${d.branch} (Stok ${d.stock}, SM ${d.sm}, Surplus +${d.surplus})`).join('; ');
+  const recvDetail = receivers.map((r) => `${r.branch} (Stok ${r.stock}, Butuh ${r.need})`).join('; ');
+
+  return {
+    donors,
+    receivers,
+    totalSurplus,
+    saranTf,
+    hematBudget: saranTf * estHargaSatuan,
+    label: `${donorText} → ${recvText}`,
+    donorDetail,
+    recvDetail,
+  };
+}
+
 export function buildRows(
   aggMap,
   stokMap,
@@ -599,6 +656,8 @@ export function buildRows(
 
     let effectiveKeluar = rec.totalKeluar;
     let effectiveKebutuhan = rec.totalKebutuhan;
+    const branchDetails = [];
+
     if (useNetSales && salesMap) {
       let grossSales = 0;
       if (salesByBranchMap && salesByBranchMap.size > 0) {
@@ -613,7 +672,9 @@ export function buildRows(
           const brNet = grossSales > 0 ? Math.max(0, brGross - returQty * (brGross / grossSales)) : 0;
           const brSm = Math.ceil((periode > 0 ? brNet / periode : 0) * sm);
           const brStock = rec.branchStocks ? rec.branchStocks[br] || 0 : 0;
-          perBranchNeed += Math.max(0, brSm - brStock);
+          const brNeed = Math.max(0, brSm - brStock);
+          perBranchNeed += brNeed;
+          branchDetails.push({ branch: br, stock: brStock, sm: brSm, need: brNeed });
         }
         effectiveKebutuhan = perBranchNeed;
       } else {
@@ -621,6 +682,14 @@ export function buildRows(
         effectiveKeluar = Math.max(0, grossSales - returQty);
         const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * sm);
         effectiveKebutuhan = Math.max(0, netSm - rec.totalStokCab);
+      }
+    } else if (rec.branchStocks) {
+      for (const br of rec.branches) {
+        const brKeluar = rec.branchKeluar ? rec.branchKeluar[br] || 0 : 0;
+        const brSm = Math.ceil((periode > 0 ? brKeluar / periode : 0) * sm);
+        const brStock = rec.branchStocks[br] || 0;
+        const brNeed = rec.branchNeeds ? rec.branchNeeds[br] || 0 : Math.max(0, brSm - brStock);
+        branchDetails.push({ branch: br, stock: brStock, sm: brSm, need: brNeed });
       }
     }
 
@@ -632,6 +701,7 @@ export function buildRows(
     const keluarPerHari = periode > 0 ? effectiveKeluar / periode : 0;
     const smQty = Math.ceil(keluarPerHari * sm);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
+    const rebalance = computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan);
 
     rows.push({
       key: rec.key,
@@ -651,6 +721,7 @@ export function buildRows(
       prioritas,
       estHargaSatuan,
       estTotal,
+      rebalance,
     });
   }
 
@@ -664,6 +735,86 @@ export function buildRows(
   });
 
   return rows;
+}
+
+/**
+ * Enrich baris PO dengan indikator Barang Langka (advisory) & tarik kembali
+ * item EX-LARIS (Jual 90H = 0 karena kosong lama, tapi Baseline/180H ramai & device aktif).
+ */
+export function enrichRowsWithLangka(rows, langkaLookup, { hppMap = null, deviceMaster = null } = {}) {
+  if (!langkaLookup || langkaLookup.size === 0) return { matchedCount: 0, exLarisPulled: 0 };
+
+  const existingKeys = new Set();
+  let matchedCount = 0;
+
+  for (const r of rows) {
+    const nk = normKey(r.key);
+    existingKeys.add(nk);
+    const info = langkaLookup.get(nk);
+    if (info) {
+      r.statusLangka = info.shortLabel;
+      r.saranBufferLangka = info.totalBufferQty || 0;
+      r.saranStrategiLangka = info.saranStrategi || '';
+      matchedCount++;
+    } else {
+      r.statusLangka = '';
+      r.saranBufferLangka = 0;
+      r.saranStrategiLangka = '';
+    }
+  }
+
+  let exLarisPulled = 0;
+  for (const [nk, info] of langkaLookup.entries()) {
+    if (existingKeys.has(nk)) continue;
+    if (info.statusDevice === 'Tua/EOL') continue;
+    const worthy =
+      info.isExLaris ||
+      ((info.statusLangka === 'Kritis' || info.statusLangka === 'Langka') &&
+        ((info.baselineJual90H || 0) > 0 || (info.jual180H || 0) > 0 || (info.lostSales14H || 0) > 0));
+    if (!worthy) continue;
+
+    const key = info.kodeGrup || info.namaGrupItem;
+    const dm = deviceMaster ? deviceMaster.matchText(key) : null;
+    rows.push({
+      key,
+      subLabel: 'EX-LARIS / LANGKA',
+      cabangCount: 0,
+      cabangList: '-',
+      totalKeluar: 0,
+      returQty: 0,
+      keluarPerHari: 0,
+      smQty: 0,
+      totalStokCab: 0,
+      stokGd: 0,
+      poBerjalan: 0,
+      totalKebutuhan: 0,
+      saranBeli: 0,
+      lostSales: info.lostSales14H || 0,
+      prioritas: 'P3 - KOSONG (LAMBAT)',
+      estHargaSatuan: hppMap ? hppMap.get(key) || 0 : 0,
+      estTotal: 0,
+      rebalance: null,
+      releaseYear: info.tahunRilis || dm?.latestYear || '',
+      deviceLifecycle: dm?.lifecycle || '',
+      statusLangka: info.shortLabel,
+      saranBufferLangka: info.totalBufferQty || 0,
+      saranStrategiLangka: info.saranStrategi || '',
+    });
+    exLarisPulled++;
+    matchedCount++;
+  }
+
+  if (exLarisPulled > 0) {
+    rows.sort((a, b) => {
+      const pCmp = a.prioritas.localeCompare(b.prioritas);
+      if (pCmp !== 0) return pCmp;
+      if (b.lostSales !== a.lostSales) return b.lostSales - a.lostSales;
+      if (b.totalKeluar !== a.totalKeluar) return b.totalKeluar - a.totalKeluar;
+      return a.key.localeCompare(b.key);
+    });
+  }
+
+  return { matchedCount, exLarisPulled };
 }
 
 function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batasLaris, budget }) {
@@ -680,8 +831,8 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   ws.getCell('F1').value = 'Batas Laris:';
   ws.getCell('G1').value = batasLaris;
   ws.getCell('H1').value =
-    'Pilih "Y" di kol A & ubah Qty Beli di kol G (kuning) -> otomatis masuk Sheet 3. Kol O..U (detail teknis) bisa di-unhide kapan saja.';
-  ws.mergeCells('H1:N1');
+    'Pilih "Y" di kol A & ubah Qty Beli di kol G. Saran Beli UNGU = ada surplus aman cabang lain (cek kol O / Sheet 5 sebelum PO!).';
+  ws.mergeCells('H1:O1');
 
   // Row 2: Budget & KPI bar
   ws.getCell('A2').value = 'Budget (Rp):';
@@ -705,7 +856,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
     row.height = 21;
-    for (let c = 1; c <= 14; c++) {
+    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24]) {
       const cell = row.getCell(c);
       cell.fill = FILL_PARAM;
       cell.font = FONT_BOLD;
@@ -713,6 +864,14 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
       cell.border = BORDER_THIN;
     }
   }
+  ws.mergeCells('W1:X1');
+  ws.getCell('W1').value = 'Kolom W-X: Advisory Barang Langka';
+  ws.getCell('W1').font = FONT_SUBTITLE;
+  ws.getCell('W1').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.mergeCells('W2:X2');
+  ws.getCell('W2').value = 'Sumber: _master/Barang_Langka.xlsx';
+  ws.getCell('W2').font = FONT_SUBTITLE;
+  ws.getCell('W2').alignment = { horizontal: 'center', vertical: 'middle' };
   for (const addr of ['C1', 'E1', 'G1', 'C2']) {
     ws.getCell(addr).fill = FILL_INPUT;
     ws.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
@@ -727,8 +886,9 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   const groupDefs = [
     { from: 1, to: 5, label: 'AKSI & IDENTITAS ITEM', fill: FILL_NAVY },
     { from: 6, to: 9, label: 'KEPUTUSAN ORDER', fill: FILL_EMERALD },
-    { from: 10, to: 14, label: 'STOK & KECEPATAN', fill: FILL_SLATE },
-    { from: 15, to: 21, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
+    { from: 10, to: 15, label: 'STOK, KECEPATAN & OPSI TF CABANG', fill: FILL_SLATE },
+    { from: 16, to: 22, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
+    { from: 23, to: 24, label: 'BARANG LANGKA (ADVISORY)', fill: FILL_AMBER_DARK },
   ];
   const gRow = ws.getRow(3);
   gRow.height = 19;
@@ -744,7 +904,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     gRow.getCell(g.from).value = g.label;
   }
 
-  // Row 4: Table column headers (14 visible A..N + 7 hidden technical O..U)
+  // Row 4: Table column headers (15 visible A..O + 7 hidden technical P..V + 2 visible advisory W..X)
   const headers = [
     'Pilih (Y)',
     'Prioritas',
@@ -760,6 +920,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     'Stok GD',
     'PO Jalan',
     'Cover (H)',
+    'Opsi TF Cabang',
     'Cab. Butuh',
     'Jual/Hari',
     { formula: '"SM ("&E1&"H)"', result: `SM (${sm}H)` },
@@ -767,6 +928,8 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     'Est. Harga',
     'Tahun Rilis',
     '_PickIdx',
+    'Status Langka',
+    'Saran Buffer',
   ];
   const hRow = ws.getRow(4);
   hRow.height = 24;
@@ -774,10 +937,19 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     const c = idx + 1;
     const cell = hRow.getCell(c);
     cell.value = h;
-    cell.fill = c <= 5 ? FILL_NAVY : c <= 9 ? FILL_EMERALD : FILL_SLATE;
+    cell.fill =
+      c <= 5
+        ? FILL_NAVY
+        : c <= 9
+          ? FILL_EMERALD
+          : c === 15
+            ? FILL_PURPLE
+            : c >= 23
+              ? FILL_AMBER_DARK
+              : FILL_SLATE;
     cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 15 });
+    cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 });
   });
 
   // Data rows (Row 5+)
@@ -802,43 +974,47 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     row.getCell(3).value = rec.key;
     row.getCell(4).value = rec.subLabel;
     row.getCell(5).value = faseLabel;
-    row.getCell(6).value = { formula: `MAX(0,R${r}-L${r}-M${r})`, result: rec.saranBeli };
+    row.getCell(6).value = { formula: `MAX(0,S${r}-L${r}-M${r})`, result: rec.saranBeli };
     row.getCell(7).value = null; // G: Qty Beli override (kosong = pakai Saran Beli)
-    row.getCell(8).value = { formula: `IF(G${r}="",F${r},G${r})*S${r}`, result: rec.estTotal };
+    row.getCell(8).value = { formula: `IF(G${r}="",F${r},G${r})*T${r}`, result: rec.estTotal };
     row.getCell(9).value = rec.lostSales;
     row.getCell(10).value = rec.totalKeluar;
     row.getCell(11).value = rec.totalStokCab;
     row.getCell(12).value = rec.stokGd;
     row.getCell(13).value = rec.poBerjalan;
     const coverResult = rec.keluarPerHari > 0 ? Number((rec.saranBeli / rec.keluarPerHari).toFixed(1)) : 0;
-    row.getCell(14).value = { formula: `IF(P${r}>0,IF(G${r}="",F${r},G${r})/P${r},0)`, result: coverResult };
-    // Hidden technical columns O..U
-    row.getCell(15).value = rec.cabangCount;
-    row.getCell(16).value = { formula: `J${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
-    row.getCell(17).value = { formula: `ROUNDUP((J${r}/$C$1)*$E$1,0)`, result: rec.smQty };
-    // R: Total Kebutuhan — pakai kebutuhan per-cabang presisi saat parameter default, dan otomatis recalc saat C1/E1 diubah!
-    row.getCell(18).value = {
-      formula: `IF(AND($C$1=${periode},$E$1=${sm}),${rec.totalKebutuhan},MAX(0,Q${r}-K${r}))`,
+    row.getCell(14).value = { formula: `IF(Q${r}>0,IF(G${r}="",F${r},G${r})/Q${r},0)`, result: coverResult };
+    row.getCell(15).value = rec.rebalance ? rec.rebalance.label : '-';
+    // Hidden technical columns P..V
+    row.getCell(16).value = rec.cabangCount;
+    row.getCell(17).value = { formula: `J${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
+    row.getCell(18).value = { formula: `ROUNDUP((J${r}/$C$1)*$E$1,0)`, result: rec.smQty };
+    // S: Total Kebutuhan — pakai kebutuhan per-cabang presisi saat parameter default, dan otomatis recalc saat C1/E1 diubah!
+    row.getCell(19).value = {
+      formula: `IF(AND($C$1=${periode},$E$1=${sm}),${rec.totalKebutuhan},MAX(0,R${r}-K${r}))`,
       result: rec.totalKebutuhan,
     };
-    row.getCell(19).value = rec.estHargaSatuan;
-    row.getCell(20).value = rec.releaseYear || '';
-    row.getCell(21).value = {
-      formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `U${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
+    row.getCell(20).value = rec.estHargaSatuan;
+    row.getCell(21).value = rec.releaseYear || '';
+    row.getCell(22).value = {
+      formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `V${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
       result: 0,
     };
+    // Visible Advisory Columns W..X (muncul langsung di kanan Opsi TF Cabang tanpa menggeser P..V)
+    row.getCell(23).value = rec.statusLangka || '-';
+    row.getCell(24).value = rec.saranBufferLangka || 0;
 
-    for (let c = 1; c <= 21; c++) {
+    for (let c = 1; c <= 24; c++) {
       const cell = row.getCell(c);
-      cell.font = c >= 10 && c <= 14 ? FONT_MUTED : FONT_BASE;
+      cell.font = c >= 10 && c <= 15 ? FONT_MUTED : FONT_BASE;
       cell.fill = zebraFill;
-      cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 15 });
+      cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 });
       cell.alignment = {
         vertical: 'middle',
         horizontal:
-          c === 1 || c === 5 || c === 9 || c === 15 || c === 20
+          c === 1 || c === 5 || c === 9 || c === 15 || c === 16 || c === 21 || c === 23
             ? 'center'
-            : [6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 19].includes(c)
+            : [6, 7, 8, 10, 11, 12, 13, 14, 17, 18, 19, 20, 24].includes(c)
               ? 'right'
               : 'left',
       };
@@ -850,11 +1026,29 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     row.getCell(7).font = FONT_BOLD;
     if (rec.saranBeli > 0) row.getCell(6).font = FONT_BOLD;
 
+    // Highlight UNGU khusus bila ada surplus aman di cabang lain (opsi tarik antar-cabang sebelum PO!)
+    if (rec.rebalance) {
+      row.getCell(6).fill = FILL_REBALANCE;
+      row.getCell(6).font = FONT_REBALANCE;
+      row.getCell(15).fill = FILL_REBALANCE;
+      row.getCell(15).font = FONT_REBALANCE;
+    }
+
     // Number formatting (0 tampil "-" agar bersih di-scanning)
-    for (const c of [6, 7, 9, 10, 11, 12, 13, 17, 18]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
-    for (const c of [8, 19]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
+    for (const c of [6, 7, 9, 10, 11, 12, 13, 18, 19, 24]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
+    for (const c of [8, 20]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
     row.getCell(14).numFmt = NUM_FMT_DEC1_DASH;
-    row.getCell(16).numFmt = NUM_FMT_DEC2_DASH;
+    row.getCell(17).numFmt = NUM_FMT_DEC2_DASH;
+
+    // Highlight Status Langka & Saran Buffer (advisory)
+    if (rec.statusLangka) {
+      row.getCell(23).fill = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FILL_P1 : FILL_P2;
+      row.getCell(23).font = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FONT_DANGER : FONT_WARN;
+    }
+    if ((rec.saranBufferLangka || 0) > 0) {
+      row.getCell(24).fill = FILL_P2;
+      row.getCell(24).font = FONT_WARN;
+    }
 
     // Semantic highlights
     const ps = priorityBadgeStyle(rec.prioritas);
@@ -889,18 +1083,21 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     { width: 9 }, // L: Stok GD
     { width: 9 }, // M: PO Jalan
     { width: 10 }, // N: Cover (H)
-    { width: 10, hidden: true }, // O: Cab. Butuh
-    { width: 10, hidden: true }, // P: Jual/Hari
-    { width: 10, hidden: true }, // Q: SM
-    { width: 12, hidden: true }, // R: Total Kebutuhan
-    { width: 13, hidden: true }, // S: Est. Harga
-    { width: 10, hidden: true }, // T: Tahun Rilis
-    { width: 8, hidden: true }, // U: _PickIdx
+    { width: 18 }, // O: Opsi TF Cabang
+    { width: 10, hidden: true }, // P: Cab. Butuh
+    { width: 10, hidden: true }, // Q: Jual/Hari
+    { width: 10, hidden: true }, // R: SM
+    { width: 12, hidden: true }, // S: Total Kebutuhan
+    { width: 13, hidden: true }, // T: Est. Harga
+    { width: 10, hidden: true }, // U: Tahun Rilis
+    { width: 8, hidden: true }, // V: _PickIdx
+    { width: 22 }, // W: Status Langka (advisory)
+    { width: 12 }, // X: Saran Buffer (advisory)
   ];
 
-  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 14 } };
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 24 } };
   applyYesDropdownValidation(ws, 'A', dataStartRow, lastRow);
-  applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'N');
+  applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'O');
   applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:4' });
   return lastRow;
 }
@@ -1011,11 +1208,11 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
     cell.border = makeBorder({ leftDivider: [5, 10, 13, 16].includes(c) });
   });
 
-  // Referensi ke kolom baru Sheet 1 (data mulai Row 5, _PickIdx di kolom U)
+  // Referensi ke kolom baru Sheet 1 (data mulai Row 5, _PickIdx di kolom V, Est Harga di kolom T)
   const gPickRaw = (col, k) =>
-    `INDEX(${gRef}!$${col}$5:$${col}$${grupLastRow},MATCH(${k},${gRef}!$U$5:$U$${grupLastRow},0))`;
+    `INDEX(${gRef}!$${col}$5:$${col}$${grupLastRow},MATCH(${k},${gRef}!$V$5:$V$${grupLastRow},0))`;
   const ngPickRaw = (col, k) =>
-    `INDEX(${ngRef}!$${col}$5:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$U$5:$U$${nonGrupLastRow},0))`;
+    `INDEX(${ngRef}!$${col}$5:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$V$5:$V$${nonGrupLastRow},0))`;
 
   const gPick = (col, k) => `IFERROR(${gPickRaw(col, k)},"")`;
   const ngPick = (col, k) => (hasNonGrup ? `IFERROR(${ngPickRaw(col, k)},"")` : `""`);
@@ -1056,7 +1253,7 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
       result: '',
     };
     row.getCell(6).value = {
-      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPick('S', k)},${ngPick('S', k)}))`,
+      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPick('T', k)},${ngPick('T', k)}))`,
       result: 0,
     };
     row.getCell(7).value = {
@@ -1289,6 +1486,128 @@ function writeRekapAndAuditSheet(wb, { kerjaLastRow, knownSuppliers, grupRows, n
   applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3' });
 }
 
+function writeRebalancingSheet(wb, grupRows, nonGrupRows) {
+  const candidates = [
+    ...grupRows.filter((r) => r.rebalance).map((r) => ({ ...r, tipe: 'GRUP' })),
+    ...nonGrupRows.filter((r) => r.rebalance).map((r) => ({ ...r, tipe: 'NON-GRUP' })),
+  ].sort((a, b) => b.rebalance.hematBudget - a.rebalance.hematBudget || b.rebalance.saranTf - a.rebalance.saranTf);
+
+  const ws = wb.addWorksheet('5_Saran_TF_Antar_Cabang', {
+    views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }],
+    properties: { tabColor: { argb: 'FF6D28D9' } },
+  });
+
+  const totalSaranTf = candidates.reduce((s, r) => s + r.rebalance.saranTf, 0);
+  const totalHemat = candidates.reduce((s, r) => s + r.rebalance.hematBudget, 0);
+
+  ws.getCell('A1').value =
+    `SARAN REBALANCING / TRANSFER ANTAR-CABANG — ${candidates.length} Item | Total ${totalSaranTf} pcs | Potensi Hemat Budget PO: Rp ${totalHemat.toLocaleString('id-ID')}`;
+  ws.mergeCells('A1:J1');
+  ws.getCell('A1').font = FONT_TITLE;
+  ws.getRow(1).height = 24;
+
+  ws.getCell('A2').value =
+    'Hanya menampilkan item yang punya Surplus Aman di cabang lain (sisa >= 1.5x SM & SM+2). Tarik dari cabang pengirim sebelum membeli ke supplier!';
+  ws.mergeCells('A2:J2');
+  ws.getCell('A2').font = FONT_SUBTITLE;
+  ws.getRow(2).height = 18;
+
+  const headers = [
+    'No',
+    'Nama Grup / Item',
+    'Jenis',
+    'Prioritas',
+    'Cabang Pengirim (Surplus Aman)',
+    'Cabang Penerima (Butuh)',
+    'Saran Qty TF',
+    'Saran Beli PO',
+    'Est. Harga',
+    'Potensi Hemat PO (Rp)',
+  ];
+  const hRow = ws.getRow(3);
+  hRow.height = 24;
+  headers.forEach((h, idx) => {
+    const cell = hRow.getCell(idx + 1);
+    cell.value = h;
+    cell.fill = FILL_PURPLE;
+    cell.font = FONT_HDR;
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = BORDER_THIN;
+  });
+
+  candidates.forEach((rec, idx) => {
+    const r = 4 + idx;
+    const row = ws.getRow(r);
+    row.height = 20;
+    const zebraFill = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+
+    row.getCell(1).value = idx + 1;
+    row.getCell(2).value = rec.key;
+    row.getCell(3).value = rec.subLabel;
+    row.getCell(4).value = rec.prioritas;
+    row.getCell(5).value = rec.rebalance.donorDetail;
+    row.getCell(6).value = rec.rebalance.recvDetail;
+    row.getCell(7).value = rec.rebalance.saranTf;
+    row.getCell(8).value = rec.saranBeli;
+    row.getCell(9).value = rec.estHargaSatuan;
+    row.getCell(10).value = { formula: `G${r}*I${r}`, result: rec.rebalance.hematBudget };
+
+    for (let c = 1; c <= 10; c++) {
+      const cell = row.getCell(c);
+      cell.font = FONT_BASE;
+      cell.fill = zebraFill;
+      cell.border = BORDER_THIN;
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: c === 1 ? 'center' : c >= 7 ? 'right' : 'left',
+      };
+    }
+
+    const ps = priorityBadgeStyle(rec.prioritas);
+    if (ps.fill) row.getCell(4).fill = ps.fill;
+    row.getCell(4).font = ps.font;
+
+    row.getCell(7).fill = FILL_REBALANCE;
+    row.getCell(7).font = FONT_REBALANCE;
+    for (const c of [7, 8, 9, 10]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
+  });
+
+  const lastDataRow = Math.max(4, candidates.length + 3);
+  if (candidates.length > 0) {
+    const totRow = ws.getRow(lastDataRow + 1);
+    totRow.height = 22;
+    totRow.getCell(2).value = 'TOTAL POTENSI REBALANCING';
+    totRow.getCell(7).value = { formula: `SUM(G4:G${lastDataRow})`, result: totalSaranTf };
+    totRow.getCell(10).value = { formula: `SUM(J4:J${lastDataRow})`, result: totalHemat };
+    for (let c = 1; c <= 10; c++) {
+      const cell = totRow.getCell(c);
+      cell.fill = FILL_TOTAL;
+      cell.font = FONT_BOLD;
+      cell.border = BORDER_THIN;
+      if (c >= 7) {
+        cell.numFmt = NUM_FMT_QTY_DASH;
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      }
+    }
+  }
+
+  ws.columns = [
+    { width: 6 },  // A: No
+    { width: 34 }, // B: Nama Grup
+    { width: 18 }, // C: Jenis
+    { width: 22 }, // D: Prioritas
+    { width: 38 }, // E: Pengirim
+    { width: 34 }, // F: Penerima
+    { width: 13 }, // G: Saran Qty TF
+    { width: 13 }, // H: Saran Beli PO
+    { width: 13 }, // I: Est Harga
+    { width: 18 }, // J: Potensi Hemat
+  ];
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastDataRow, column: 10 } };
+  applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3' });
+  return { count: candidates.length, totalSaranTf, totalHemat };
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   const dayPaths = args.dir ? resolveDayPaths(args.date) : ensureDayDirs(args.date);
@@ -1489,6 +1808,25 @@ async function main() {
     r.deviceLifecycle = dm.lifecycle || '';
   }
 
+  // Enrich PO Grup dengan Buku Barang Langka (_master/Barang_Langka.xlsx) — advisory + tarik EX-LARIS
+  try {
+    const langkaData = await readBarangLangkaWorkbook(resolveBarangLangkaPath());
+    if (langkaData.exists && langkaData.rekap.length > 0) {
+      const langkaLookup = buildLangkaLookupForPo(langkaData.rekap);
+      const { matchedCount, exLarisPulled } = enrichRowsWithLangka(grupRows, langkaLookup, {
+        hppMap: hppMaps.byGrup,
+        deviceMaster,
+      });
+      if (matchedCount > 0) {
+        console.log(
+          `  Barang Langka  : ${matchedCount} grup ditandai di 02_PO (termasuk ${exLarisPulled} EX-LARIS ditarik kembali)`
+        );
+      }
+    }
+  } catch {
+    // Opsional: jangan blokir generate PO jika Barang_Langka belum ada
+  }
+
   const actionableRows = [
     ...grupRows.filter((r) => r.saranBeli > 0).map((r) => ({ ...r, tipe: 'GRUP' })),
     ...nonGrupRows.filter((r) => r.saranBeli > 0).map((r) => ({ ...r, tipe: 'NON-GRUP' })),
@@ -1548,6 +1886,8 @@ async function main() {
     },
   });
 
+  const rebalSummary = writeRebalancingSheet(wb, grupRows, nonGrupRows);
+
   const outPath = await writeWorkbookAtomically(wb, rawOutPath, { overwrite: args.overwrite });
 
   const prioCounts = {};
@@ -1563,6 +1903,11 @@ async function main() {
   console.log(`  Perlu Beli     : ${actionableRows.length} baris (Saran Beli > 0)`);
   console.log(`  Distribusi     :`, prioCounts);
   console.log(`  Est. Total PO  : Rp ${totalEst.toLocaleString('id-ID')}`);
+  if (rebalSummary.count > 0) {
+    console.log(
+      `  Opsi TF Cabang : ${rebalSummary.count} item (${rebalSummary.totalSaranTf} pcs) -> Potensi Hemat PO Rp ${rebalSummary.totalHemat.toLocaleString('id-ID')} (lihat Sheet 5)`
+    );
+  }
   console.log(`  Output File    : ${outPath}`);
 }
 

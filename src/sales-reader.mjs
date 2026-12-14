@@ -90,8 +90,10 @@ export function evaluatePeriodGuard(periodeText, expectedDays = 90, refDateStr =
   };
 }
 
-export async function detectSalesAndReturFiles(dir) {
-  if (!dir || !fs.existsSync(dir)) return { salesFile: null, returFile: null, duplicateWarnings: [] };
+export async function detectSalesAndReturFiles(dir, refDateStr = null) {
+  if (!dir || !fs.existsSync(dir)) {
+    return { salesFile: null, sales180File: null, returFile: null, duplicateWarnings: [] };
+  }
   const entries = fs
     .readdirSync(dir)
     .filter(
@@ -99,7 +101,7 @@ export async function detectSalesAndReturFiles(dir) {
         f.toLowerCase().endsWith('.xlsx') &&
         !f.startsWith('.~lock.') &&
         !f.startsWith('~$') &&
-        !/^(datasheet|po\s+khusus|stok\s+ready|outstanding\s+po|pesanan\s+pembelian)/i.test(f) &&
+        !/^(datasheet|po\s+khusus|stok\s+ready|outstanding\s+po|pesanan\s+pembelian|barang[\s_-]*langka)/i.test(f) &&
         !/(lost[\s_-]*sales|rfq|balasan|reply)/i.test(f)
     )
     .map((f) => {
@@ -110,12 +112,21 @@ export async function detectSalesAndReturFiles(dir) {
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
   const salesCandidates = [];
+  const sales180Candidates = [];
   const returCandidates = [];
   for (const cand of entries) {
     const meta = await peekReportMeta(cand.path);
     if (!meta.title) continue;
     if (/laporan\s+jual\s+per\s+item/i.test(meta.title)) {
-      salesCandidates.push({ ...cand, periodeText: meta.periodeText });
+      const guard = evaluatePeriodGuard(meta.periodeText, 90, refDateStr);
+      const is180 =
+        (guard.effectiveDays !== null && guard.effectiveDays >= 140) ||
+        /\b180\s*(h|hari|d|days)?\b/i.test(cand.name);
+      if (is180) {
+        sales180Candidates.push({ ...cand, periodeText: meta.periodeText });
+      } else {
+        salesCandidates.push({ ...cand, periodeText: meta.periodeText });
+      }
     } else if (/laporan\s+retur\s+jual\s+per\s+item/i.test(meta.title)) {
       returCandidates.push({ ...cand, periodeText: meta.periodeText });
     }
@@ -123,10 +134,17 @@ export async function detectSalesAndReturFiles(dir) {
   const duplicateWarnings = [];
   const salesRes = selectNewestCandidate(salesCandidates, 'Laporan Jual Per Item');
   if (salesRes.warning) duplicateWarnings.push(salesRes.warning);
+  const sales180Res = selectNewestCandidate(sales180Candidates, 'Laporan Jual Per Item (180H)');
+  if (sales180Res.warning) duplicateWarnings.push(sales180Res.warning);
   const returRes = selectNewestCandidate(returCandidates, 'Laporan Retur Jual');
   if (returRes.warning) duplicateWarnings.push(returRes.warning);
 
-  return { salesFile: salesRes.chosen, returFile: returRes.chosen, duplicateWarnings };
+  return {
+    salesFile: salesRes.chosen,
+    sales180File: sales180Res.chosen,
+    returFile: returRes.chosen,
+    duplicateWarnings,
+  };
 }
 
 export async function loadDatasheetMeta(masterPath) {

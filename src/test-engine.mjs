@@ -24,10 +24,19 @@ import {
   checkZeroStockFilter,
 } from './input-guard.mjs';
 import { evaluatePeriodGuard, parseNum } from './sales-reader.mjs';
-import { buildRows, computePriority } from './generate-po.mjs';
+import { buildRows, computeBranchRebalance, computePriority, enrichRowsWithLangka } from './generate-po.mjs';
 import { allocateRow } from './generate-transfer-picking.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
 import { readPickedItemsFromPo } from './generate-rfq.mjs';
+import {
+  buildLangkaLookupForPo,
+  evaluateScarcityRecord,
+  extractGradeVarian,
+  matchSupplierItemsAgainstLangka,
+  parseBarangLangkaTxt,
+  readBarangLangkaWorkbook,
+  writeBarangLangkaWorkbook,
+} from './barang-langka.mjs';
 import {
   renderCommandHelp,
   renderCommandList,
@@ -128,7 +137,22 @@ async function run() {
     assert.equal(rows[0].saranBeli, 5);
     assert.equal(rows[0].estHargaSatuan, 125000, 'Must fall back to Datasheet HPP when totalKebutuhan raw is 0');
     assert.equal(rows[0].estTotal, 625000);
+    assert.ok(rows[0].rebalance, 'Must flag Inter-Branch Rebalancing when TSBJ has safe surplus');
+    assert.equal(rows[0].rebalance.saranTf, 5);
+    assert.equal(rows[0].rebalance.hematBudget, 625000);
+    assert.equal(rows[0].rebalance.label, 'BJ(+17) → BS(5)');
     assert.equal(computePriority(5, 0, 60, 0, 10), 'P1 - KOSONG & LARIS');
+
+    // Buffer aman: jika stok hanya SM+1 (tidak memenuhi buffer 1.5x SM & SM+2), TIDAK boleh disarankan tarik
+    const noRebal = computeBranchRebalance(
+      [
+        { branch: 'TSBJ', stock: 5, sm: 4, need: 0 },
+        { branch: 'TSBS', stock: 0, sm: 3, need: 3 },
+      ],
+      3,
+      50000
+    );
+    assert.equal(noRebal, null, 'Must NOT suggest transfer when donor stock is below safe buffer');
   });
 
   await test('Transfer allocateRow prioritizes stockout branch (stock=0) first on conflict', () => {
@@ -197,6 +221,158 @@ async function run() {
     const bashComp = renderCompletionScript('bash');
     assert.ok(bashComp.includes('complete -F _ketoko_completions ketoko'));
     assert.ok(bashComp.includes('--budget'));
+    assert.ok(listText.includes('langka'));
+  });
+
+  await test('Barang Langka: WA parser, Grade/Varian extraction, EOL deadstock guard, Ex-Laris 180H, Supplier Ready alert & PO enrichment', async () => {
+    // 1. Parse WA chat (natural + pipe)
+    const waSample = [
+      'Supplier: GMT, BRADER',
+      '[14/12, 10:20] Sales GMT: - LCD SAM A15 OLED kosong',
+      '2. BATT VIVO Y12 cuma ada 2/10',
+      'LCD INF HOT 30 INCELL | GMT, BRADER | kurang 5',
+      'Terima kasih bos',
+    ].join('\n');
+    const parsed = parseBarangLangkaTxt(waSample);
+    assert.equal(parsed.length, 3);
+    assert.equal(extractGradeVarian(parsed[0].rawName), 'OLED');
+    assert.equal(parsed[1].qtyDapat, 2);
+    assert.equal(parsed[1].qtyMinta, 10);
+    assert.equal(parsed[1].qtyKurang, 8);
+    assert.equal(parsed[2].qtyKurang, 5);
+
+    // 2. Active device + Laris + 2x OOS -> Kritis + Buffer > 0 (capped)
+    const activeEval = evaluateScarcityRecord(
+      {
+        kunciLangka: 'LCD SAM A15 | OLED',
+        kodeGrup: 'LCD SAM A15',
+        namaGrupItem: 'LCD SAM A15',
+        gradeVarian: 'OLED',
+        tahunRilis: 2024,
+        lifecycle: 'PRIME',
+        tglTerakhirKosong: '2026-12-14',
+        baselineJual90H: 45,
+        jual90HSekarang: 30,
+        jual180H: 90,
+        lostSales14H: 2,
+        stokTotalSekarang: 0,
+        sisaKurangTerakhir: 5,
+      },
+      {
+        riwayat90H: [
+          { tanggal: '2026-12-01', supplierDitanya: 'GMT' },
+          { tanggal: '2026-12-14', supplierDitanya: 'GMT, BRADER' },
+        ],
+        refDateStr: '2026-12-14',
+      }
+    );
+    assert.equal(activeEval.statusLangka, 'Kritis');
+    assert.equal(activeEval.statusDevice, 'Aktif');
+    assert.ok(activeEval.saranBufferQty > 0, 'Active scarce item should get buffer');
+
+    // 3. Old/EOL device (2018) -> buffer MUST be 0 (anti-deadstock!)
+    const eolEval = evaluateScarcityRecord(
+      {
+        kunciLangka: 'LCD SAM J4 | UMUM',
+        kodeGrup: 'LCD SAM J4',
+        namaGrupItem: 'LCD SAM J4',
+        gradeVarian: 'UMUM',
+        tahunRilis: 2018,
+        lifecycle: 'LEGACY',
+        tglTerakhirKosong: '2026-12-14',
+        baselineJual90H: 30,
+        jual90HSekarang: 0,
+        jual180H: 40,
+        stokTotalSekarang: 0,
+      },
+      {
+        riwayat90H: [
+          { tanggal: '2026-12-01', supplierDitanya: 'GMT' },
+          { tanggal: '2026-12-14', supplierDitanya: 'BRADER' },
+        ],
+        refDateStr: '2026-12-14',
+      }
+    );
+    assert.equal(eolEval.statusDevice, 'Tua/EOL');
+    assert.equal(eolEval.saranBufferQty, 0, 'EOL device must never get overstock buffer');
+
+    // 4. Ex-Laris 180H (Jual 90H = 0, Baseline/180H ramai, Device Aktif) -> pulled back into PO!
+    const exLarisEval = evaluateScarcityRecord(
+      {
+        kunciLangka: 'LCD REDMI 13C | INCELL',
+        kodeGrup: 'LCD REDMI 13C',
+        namaGrupItem: 'LCD REDMI 13C',
+        gradeVarian: 'INCELL',
+        tahunRilis: 2023,
+        lifecycle: 'PRIME',
+        tglTerakhirKosong: '2026-12-10',
+        baselineJual90H: 36,
+        jual90HSekarang: 0,
+        jual180H: 72,
+        stokTotalSekarang: 0,
+      },
+      {
+        riwayat90H: [{ tanggal: '2026-12-10', supplierDitanya: 'GMT, BRADER' }],
+        refDateStr: '2026-12-14',
+      }
+    );
+    assert.equal(exLarisEval.isExLaris, true);
+    assert.equal(exLarisEval.statusLangka, 'Kritis');
+    assert.ok(exLarisEval.saranBufferQty > 0);
+
+    // 5. Workbook round-trip write & read
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ketoko-langka-'));
+    try {
+      const wbPath = path.join(tmpDir, 'Barang_Langka.xlsx');
+      await writeBarangLangkaWorkbook(
+        wbPath,
+        {
+          rekap: [activeEval, eolEval, exLarisEval],
+          riwayat: [
+            {
+              tanggal: '2026-12-14',
+              sumber: 'WA',
+              kunciLangka: activeEval.kunciLangka,
+              kodeGrup: activeEval.kodeGrup,
+              namaItem: 'LCD SAM A15 OLED',
+              gradeVarian: 'OLED',
+              supplierDitanya: 'GMT, BRADER',
+              qtyMinta: 5,
+              qtyDapat: 0,
+              qtyKurang: 5,
+              keterangan: 'Kosong sampai supplier terakhir',
+            },
+          ],
+        },
+        { overwrite: true }
+      );
+      const reloaded = await readBarangLangkaWorkbook(wbPath);
+      assert.equal(reloaded.exists, true);
+      assert.equal(reloaded.rekap.length, 3);
+      assert.equal(reloaded.riwayat.length, 1);
+
+      // 6. Supplier READY alert respects Grade (OLED matches OLED, does NOT falsely match INCELL)
+      const supAlerts = matchSupplierItemsAgainstLangka(
+        [
+          { rawItem: 'LCD SAM A15 INCELL HITAM' }, // beda grade!
+          { rawItem: 'LCD SAM A15 OLED SUPER' }, // cocok grade OLED!
+        ],
+        reloaded.rekap
+      );
+      assert.equal(supAlerts.length, 1);
+      assert.equal(supAlerts[0].supplierItem, 'LCD SAM A15 OLED SUPER');
+
+      // 7. PO enrichment pulls EX-LARIS back into PO rows & skips EOL
+      const poRows = [{ key: 'LCD SAM A15', totalKeluar: 30, saranBeli: 4 }];
+      const lookup = buildLangkaLookupForPo(reloaded.rekap);
+      const { matchedCount, exLarisPulled } = enrichRowsWithLangka(poRows, lookup);
+      assert.equal(matchedCount, 2);
+      assert.equal(exLarisPulled, 1, 'EX-LARIS active device must be pulled back into PO');
+      assert.ok(poRows.some((r) => r.key === 'LCD REDMI 13C' && /EX-LARIS/i.test(r.statusLangka)));
+      assert.equal(poRows.some((r) => r.key === 'LCD SAM J4'), false, 'EOL device must not be pulled as EX-LARIS');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   console.log(`\nALL ${passed} ENGINE UNIT TESTS PASSED.`);

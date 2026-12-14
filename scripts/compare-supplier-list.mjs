@@ -23,10 +23,17 @@ import {
   ensureDayDirs,
   expandHome,
   getLocalDateStr,
+  resolveBarangLangkaPath,
   resolveDatasheetMaster,
   writeWorkbookAtomically,
 } from "../src/ops-paths.mjs";
 import { loadDeviceMaster } from "../src/device-master.mjs";
+import {
+  matchSupplierItemsAgainstLangka,
+  readBarangLangkaWorkbook,
+  writeBarangLangkaWorkbook,
+  writeReadyLangkaAlertWorkbook,
+} from "../src/barang-langka.mjs";
 import {
   applyPickedRowHighlightCF,
   applyPrintSetup,
@@ -1848,6 +1855,43 @@ async function main() {
     .slice(0, 12)
     .map((r) => r.rawItem);
 
+  // Cek apakah ada item di _master/Barang_Langka.xlsx yang READY di broadcast supplier ini
+  let readyLangkaAlerts = [];
+  let readyLangkaFile = null;
+  try {
+    const langkaPath = resolveBarangLangkaPath(args["langka-file"] || null);
+    const langkaData = await readBarangLangkaWorkbook(langkaPath);
+    if (langkaData.exists && langkaData.rekap.length > 0) {
+      readyLangkaAlerts = matchSupplierItemsAgainstLangka(results, langkaData.rekap);
+      if (readyLangkaAlerts.length > 0) {
+        const alertByKey = new Map(readyLangkaAlerts.map((a) => [a.kunciLangka, a]));
+        for (const rec of langkaData.rekap) {
+          if (alertByKey.has(rec.kunciLangka)) {
+            rec.infoReadyTerbaru = `READY di ${supplierName} (${dateStr})`;
+          }
+        }
+        await writeBarangLangkaWorkbook(langkaPath, langkaData, { overwrite: true });
+        const rawAlertFile = path.join(outDir, `04C_Ready_Langka_${safeSupplier}_${dateStr}.xlsx`);
+        readyLangkaFile = await writeReadyLangkaAlertWorkbook(
+          rawAlertFile,
+          { supplierName, dateStr, alerts: readyLangkaAlerts },
+          { overwrite: Boolean(args.overwrite) }
+        );
+        console.error(
+          `\n[ALERT BARANG LANGKA READY!] ${readyLangkaAlerts.length} item langka ditemukan READY di ${supplierName}:`
+        );
+        for (const a of readyLangkaAlerts.slice(0, 10)) {
+          console.error(
+            `  - [${a.statusLangka}] ${a.supplierItem} -> ${a.saranStrategi} (Saran Buffer: +${a.saranBufferQty || 0})`
+          );
+        }
+        console.error(`  File alert tersimpan di: ${readyLangkaFile}\n`);
+      }
+    }
+  } catch {
+    // Jangan blokir proses utama compare-supplier jika file Barang_Langka belum siap
+  }
+
   console.log(
     JSON.stringify(
       {
@@ -1868,6 +1912,9 @@ async function main() {
         perluCekBreakdown,
         lostSalesFile,
         lostSalesMatches: lostSalesMatches.slice(0, 15),
+        readyLangkaCount: readyLangkaAlerts.length,
+        readyLangkaFile,
+        readyLangkaAlerts: readyLangkaAlerts.slice(0, 15),
         outputFile,
       },
       null,

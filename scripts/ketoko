@@ -44,6 +44,9 @@ case "$cmd" in
   supplier)
     exec node "${REPO_ROOT}/scripts/compare-supplier-list.mjs" "$@"
     ;;
+  langka)
+    exec node "${REPO_ROOT}/src/barang-langka.mjs" "$@"
+    ;;
   top-sales)
     exec node "${REPO_ROOT}/src/generate-top-sales.mjs" "$@"
     ;;

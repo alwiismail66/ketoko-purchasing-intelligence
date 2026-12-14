@@ -152,6 +152,18 @@ export function resolveDatasheetMaster({ inputDir = null, explicitPath = null } 
 }
 
 /**
+ * Resolve path buku catatan pusat Barang Langka:
+ *   1. Explicit path (jika diberikan lewat --langka-file)
+ *   2. Default: ~/Downloads/Ketoko_Ops/_master/Barang_Langka.xlsx
+ */
+export function resolveBarangLangkaPath(explicitPath = null) {
+  if (explicitPath) {
+    return path.resolve(expandHome(explicitPath));
+  }
+  return path.join(getOpsRoot(), '_master', 'Barang_Langka.xlsx');
+}
+
+/**
  * Resolve output directory for a specific purpose key ('transfer' | 'po' | 'rfq' | 'lostSales' | 'supplier' | 'analisa'),
  * ensuring the directory exists.
  */

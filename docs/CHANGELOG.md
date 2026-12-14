@@ -2,6 +2,21 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.7] — 2026-12-14 (Fitur `ketoko langka`: Pencatatan Barang Langka Supplier, Deteksi Ex-Laris 180H & Integrasi `supplier` / `po`)
+
+- **Engine & CLI Baru (`src/barang-langka.mjs`, `ketoko langka`):**
+  - Menyimpan 1 buku catatan pusat lintas-hari di **`~/Downloads/Ketoko_Ops/_master/Barang_Langka.xlsx`** (2 sheet ramping: `Rekap_Barang_Langka` dengan dropdown validasi `Status_Langka` dan `Riwayat_Kosong`).
+  - Mendukung 3 pintu input pasca-estafet supplier terakhir: copas chat WA (`input/Barang_Langka.txt`), tarik sisa akhir estafet RFQ (`--from-rfq`), dan input cepat CLI (`--add ... --supplier ... --qty ...`), plus sinkronisasi penuh (`--sync`) ke Penjualan 90H/180H, Lost Sales 14H, Stok TSGD, `Datasheet_Master.xlsx`, dan `Device_Master.xlsx`.
+  - Mencatat pada level **`Group + Grade/Varian`** (`OLED`, `INCELL`, `ORI`, `OG`, `+FRAME`, `+IC`, dll.), mengunci **`Baseline_Jual_90H`** saat pertama kosong (anti *Stockout Death Spiral*), serta menerapkan **proteksi anti-*deadstock* device tua/EOL (`≤ 2020` → `Saran_Buffer_Qty = 0`)**.
+- **Pemisahan Otomatis Laporan Jual 90H vs 180H (`src/sales-reader.mjs`):**
+  - `detectSalesAndReturFiles` kini memisahkan otomatis file Laporan Jual `~180H` agar tidak bentrok dengan Laporan Jual `~90H` di `ketoko po`, sekaligus dibaca otomatis oleh `ketoko langka` untuk mendeteksi item **`EX-LARIS`**.
+- **Integrasi `ketoko supplier` (`scripts/compare-supplier-list.mjs`):**
+  - Mencocokkan broadcast list supplier terhadap `_master/Barang_Langka.xlsx` (memperhatikan kecocokan Grade/Varian), menampilkan alert READY di terminal, memperbarui `Info_Ready_Terbaru`, dan menghasilkan file terpisah **`04C_Ready_Langka_<Sup>_<tgl>.xlsx`** tanpa mengubah struktur SOP `04_Supplier_*`.
+- **Integrasi `ketoko po` (`src/generate-po.mjs`):**
+  - Menambahkan 2 kolom *advisory* visible (`W: Status Langka` & `X: Saran Buffer`) tanpa menggeser formula `A..V` maupun `3_Kerja_PO_Estafet`, serta menarik kembali item **`EX-LARIS`** ber-device aktif ke kelompok prioritas PO.
+- **CLI & Uji Otomatis (`scripts/ketoko`, `src/cli-meta.mjs`, `src/test-engine.mjs`, `docs/09-ketoko-ops-daily-workflow.md`):**
+  - Menambahkan `ketoko langka` ke daftar perintah, bantuan, autocomplete, dan `ketoko status`, serta lulus **11/11** unit test engine.
+
 ## [0.5.6] — 2026-12-10 (Analisa Lost Sales WA → Excel 7 Sheet, Snapshot per Tanggal & Cek Anti Order Dobel)
 
 - **Script Generator Portabel (`scripts/generate_lost_sales_excel.py`):**

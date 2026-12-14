@@ -10,7 +10,8 @@ Panduan ringkas & lengkap operasional harian **Ketoko Purchasing Intelligence** 
 ~/Downloads/Ketoko_Ops/
 ├── _master/                                ← File jarang berubah (update bila ada SKU baru / rapikan Rak)
 │   ├── Datasheet_Master.xlsx               ← Opsional; otomatis dibandingkan dengan data/master/Datasheet_Master.xlsx
-│   └── Device_Master.xlsx                  ← Master Brand/Model/Code/Tahun Rilis (editable, dibaca semua perintah `ketoko`)
+│   ├── Device_Master.xlsx                  ← Master Brand/Model/Code/Tahun Rilis (editable, dibaca semua perintah `ketoko`)
+│   └── Barang_Langka.xlsx                  ← Buku catatan pusat barang langka supplier lintas-hari (dibaca `po` & `supplier`)
 ├── SOP_Harian_Ketoko_Ops.md                ← Panduan SOP harian & cara kerja anti-kerja 2x (versi teks)
 ├── Panduan_Lengkap_Perintah_Ketoko_Ops.docx← Panduan lengkap siap buka di LibreOffice / Word
 └── <YYYY-MM-DD>/                           ← 1 Tanggal = 1 Folder Lengkap
@@ -118,6 +119,7 @@ Seluruh perintah utama (`ketoko po`, `ketoko transfer`, `ketoko top-sales`) dile
 | **`ketoko rfq`** | `output/02_po_rfq/` | `ketoko rfq --wa`<br>`ketoko rfq --sisa --wa` |
 | **`ketoko lost-sales`** | `output/03_lost_sales/` | `ketoko lost-sales --input lost_sales.json` |
 | **`ketoko supplier`** | `output/04_supplier/` | `ketoko supplier --name GMT`<br>`ketoko supplier --name GMT --export` |
+| **`ketoko langka`** | `_master/Barang_Langka.xlsx` | `ketoko langka`<br>`ketoko langka --from-rfq`<br>`ketoko langka --sync` |
 | **`ketoko top-sales`** | `output/05_analisa/` | `ketoko top-sales`<br>`ketoko top-sales --top-tabs 5` |
 | **`ketoko audit`** | `output/05_analisa/` | `ketoko audit`<br>`ketoko audit --cutoff-year 2019` |
 | **`ketoko devices`** | `_master/Device_Master.xlsx` | `ketoko devices`<br>`ketoko devices --overwrite` |
