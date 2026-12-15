@@ -440,6 +440,27 @@ export const COMMANDS = [
     ],
   },
   {
+    name: 'prompt',
+    aliases: ['prompts', 'ai'],
+    group: 'utility',
+    summary: 'Generate prompt AI siap copas (auto tanggal/supplier + --copy)',
+    usage: 'ketoko prompt [lost-sales|supplier|langka] [--date YYYY-MM-DD] [--name Sup] [--copy]',
+    quickExample: 'ketoko prompt lost-sales --copy',
+    outputDir: '(tampil di terminal / clipboard)',
+    options: [
+      { flag: '--date', value: 'YYYY-MM-DD', desc: 'Isi tanggal tertentu (default: otomatis hari ini)' },
+      { flag: '--name', value: '<Supplier>', desc: 'Isi nama supplier (default: auto-deteksi dari input/)' },
+      { flag: '--copy', value: '', desc: 'Langsung salin teks prompt bersih ke clipboard (tinggal Ctrl+V)' },
+      { flag: '--raw', value: '', desc: 'Cetak teks prompt murni tanpa judul/hiasan' },
+    ],
+    examples: [
+      'ketoko prompt                              # lihat semua prompt dengan tanggal hari ini',
+      'ketoko prompt lost-sales --copy            # salin prompt Lost Sales hari ini ke clipboard',
+      'ketoko prompt supplier --name GMT --copy   # salin prompt review supplier GMT ke clipboard',
+      'ketoko prompt langka --copy                # salin prompt ekstraksi Barang Langka ke clipboard',
+    ],
+  },
+  {
     name: 'list',
     aliases: ['ls', 'help'],
     group: 'utility',
@@ -575,6 +596,9 @@ export function renderCommandHelp(cmdName, { useColor = shouldUseColor() } = {})
   if (['input', 'inputs', 'laporan'].includes(raw)) {
     return renderInputCatalog({ useColor });
   }
+  if (['prompt', 'prompts', 'ai'].includes(raw)) {
+    return renderPromptTemplates('', { useColor });
+  }
 
   const cmd = findCommand(cmdName);
   if (!cmd) return null;
@@ -625,38 +649,119 @@ export function renderCommandHelp(cmdName, { useColor = shouldUseColor() } = {})
       lines.push(`  ${st.cyan(ex)}`);
     }
   }
+  if (['lost-sales', 'supplier', 'langka'].includes(cmd.name)) {
+    lines.push('');
+    lines.push(st.dim(`Butuh bantuan AI di chat baru? Ketik: ketoko prompt ${cmd.name}`));
+  }
   return lines.join('\n');
 }
 
 export function renderAlurGuide({ useColor = shouldUseColor() } = {}) {
   const st = makeStyle(useColor);
+  const cli = st.green('[CLI]         ');
+  const aiCli = st.yellow('[AI -> CLI]   ');
+  const cliOpt = st.cyan('[CLI | AI Ops]');
   const lines = [];
   lines.push(`${st.bold('ALUR KERJA HARIAN KETOKO OPS')} ${st.dim('(Anti Kerja 2x — 1x Snapshot Pagi)')}`);
+  lines.push(st.dim('Legenda: [CLI] = langsung di terminal | [AI -> CLI] = buka Antigravity dulu | [CLI | AI Ops] = CLI cukup, AI opsional'));
   lines.push('');
 
   lines.push(st.bold(st.yellow('1. PAGI HARI (Urutan Wajib)')));
-  lines.push(`  ${st.bold('0.')} ${st.bold('Rapikan Ketoko dulu')}       ${st.dim('Input Pembelian (barang datang) & PO deal agar stok akurat')}`);
-  lines.push(`  ${st.bold('1.')} ${st.cyan('ketoko init')}               ${st.dim('Buat folder hari ini -> export laporan Ketoko 1x ke input/')}`);
-  lines.push(`  ${st.bold('2.')} ${st.cyan('ketoko status')}             ${st.dim('Pastikan file wajib sudah [OK] semua sebelum jalan')}`);
-  lines.push(`  ${st.bold('3.')} ${st.cyan('ketoko transfer')}           ${st.dim('Cetak Sheet 2 Picking Gudang untuk tim gudang')}`);
-  lines.push(`  ${st.bold('4.')} ${st.cyan('ketoko lost-sales ...')}     ${st.dim('(Bila ada WA cabang) Wajib sebelum PO agar terbaca 14H')}`);
-  lines.push(`  ${st.bold('5.')} ${st.cyan('ketoko po --budget <Rp>')}   ${st.dim('Buka 02_PO -> tandai "Y", atur Qty Beli & Sup 1 -> Save')}`);
-  lines.push(`  ${st.bold('6.')} ${st.cyan('ketoko rfq --wa')}           ${st.dim('Kirim RFQ ke Sup 1. Ada balasan? ->')} ${st.cyan('ketoko rfq --sisa --wa')}`);
+  lines.push(`  0. ${st.dim('[MANUAL]      ')} ${st.bold('Rapikan Ketoko dulu')}      ${st.dim('Input Pembelian (barang datang) & PO deal agar stok akurat')}`);
+  lines.push(`  1. ${cli} ${st.cyan('ketoko init')}              ${st.dim('Buat folder hari ini -> export laporan Ketoko 1x ke input/')}`);
+  lines.push(`  2. ${cli} ${st.cyan('ketoko status')}            ${st.dim('Pastikan file wajib sudah [OK] semua sebelum jalan')}`);
+  lines.push(`  3. ${cli} ${st.cyan('ketoko transfer')}          ${st.dim('Cetak Sheet 2 Picking Gudang untuk tim gudang')}`);
+  lines.push(`  4. ${aiCli} ${st.cyan('ketoko lost-sales ...')}    ${st.dim('Ada WA/PDF cabang? Pakai "ketoko prompt lost-sales" -> auto-sync backlog')}`);
+  lines.push(`                    ${st.cyan('ketoko lost-sales --sync')} ${st.dim('(Tanpa WA baru: cukup refresh Auto-Close cabang ready)')}`);
+  lines.push(`  5. ${cli} ${st.cyan('ketoko po --budget <Rp>')}  ${st.dim('Buka 02_PO -> tandai "Y", atur Qty Beli & Sup 1 -> Save')}`);
+  lines.push(`  6. ${cli} ${st.cyan('ketoko rfq --wa')}          ${st.dim('Kirim RFQ ke Sup 1. Ada balasan? ->')} ${st.cyan('ketoko rfq --sisa --wa')}`);
   lines.push('');
 
   lines.push(st.bold(st.yellow('2. AKHIR ESTAFET & KAPAN SAJA (Ad-hoc)')));
-  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko langka')}             ${st.dim('Sampai Sup terakhir masih kosong? Copas WA ke input/Barang_Langka.txt')}`);
-  lines.push(`                               ${st.dim('(atau "ketoko langka --from-rfq" / "--add ...") -> simpan ke _master/')}`);
-  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko supplier --name X')}  ${st.dim('Cek broadcast list supplier -> otomatis ALERT jika barang langka READY!')}`);
+  lines.push(`  •  ${cliOpt} ${st.cyan('ketoko langka')}            ${st.dim('Sampai Sup terakhir masih kosong? Copas WA ke input/Barang_Langka.txt')}`);
+  lines.push(`                    ${st.dim('(atau "ketoko langka --from-rfq" / "--add ...") -> simpan ke _master/')}`);
+  lines.push(`  •  ${cliOpt} ${st.cyan('ketoko supplier --name X')} ${st.dim('Cek barang baru + alert Langka/LS READY. Butuh review pilih Y? "ketoko prompt supplier"')}`);
+  lines.push(`                    ${st.cyan('ketoko supplier --name X --export')} ${st.dim('(Setelah tandai "Y" -> file siap upload Ketoko)')}`);
   lines.push('');
 
   lines.push(st.bold(st.yellow('3. MINGGUAN / BULANAN')));
-  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko top-sales')}          ${st.dim('Analisa item & tipe HP terlaris per kategori')}`);
-  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko audit')}              ${st.dim('Audit katalog & kandidat STOP ORDER untuk HP tua')}`);
-  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko langka --sync')}      ${st.dim('(+ opsional Laporan Jual 180H) Deteksi barang EX-LARIS kosong lama')}`);
+  lines.push(`  •  ${cli} ${st.cyan('ketoko top-sales')}         ${st.dim('Analisa item & tipe HP terlaris per kategori')}`);
+  lines.push(`  •  ${cli} ${st.cyan('ketoko audit')}             ${st.dim('Audit katalog & kandidat STOP ORDER untuk HP tua')}`);
+  lines.push(`  •  ${cli} ${st.cyan('ketoko langka --sync')}     ${st.dim('(+ opsional Laporan Jual 180H) Deteksi barang EX-LARIS kosong lama')}`);
   lines.push('');
 
-  lines.push(st.dim('Pintasan cepat: "ketoko input" (daftar lengkap laporan Ketoko + filter wajib) | "ketoko help <perintah>"'));
+  lines.push(st.dim('Pintasan: "ketoko input" (checklist export Ketoko) | "ketoko prompt" (prompt siap copas AI) | "ketoko help <cmd>"'));
+  return lines.join('\n');
+}
+
+export function buildPromptBlocks({ dateStr = getLocalDateStr(), supplierName = '' } = {}) {
+  const paths = resolveDayPaths(dateStr);
+  const inputRel = `~/Downloads/Ketoko_Ops/${paths.dateStr}/input/`;
+
+  // Auto-deteksi nama supplier & file Lost Sales di folder input hari itu (jika sudah ada)
+  let detectedSupplier = String(supplierName || '').trim();
+  let detectedLsFiles = [];
+  if (fs.existsSync(paths.inputDir)) {
+    const files = fs.readdirSync(paths.inputDir).filter((f) => !f.startsWith('.~lock.') && !f.startsWith('~$'));
+    if (!detectedSupplier) {
+      const supFile = files.find((f) => /^supplier[_\s-]+([A-Za-z0-9_-]+)/i.test(f) && f.toLowerCase().endsWith('.txt'));
+      if (supFile) {
+        const m = supFile.match(/^supplier[_\s-]+([A-Za-z0-9_-]+)/i);
+        if (m) detectedSupplier = m[1].toUpperCase();
+      }
+    }
+    detectedLsFiles = files.filter((f) => /lost[\s_-]*sales/i.test(f));
+  }
+
+  const supLabel = detectedSupplier || '<NAMA_SUPPLIER>';
+  const lsFileHint = detectedLsFiles.length > 0 ? ` (file: ${detectedLsFiles.join(', ')})` : '';
+
+  return [
+    {
+      key: 'lost-sales',
+      title: '1. ANALISA LOST SALES WA/PDF  [AI -> CLI]',
+      when: `Taruh file Lost_Sales.pdf / screenshot / Lost_Sales.txt di ${inputRel}, lalu copas ke chat baru Antigravity:`,
+      prompt: `Proses Lost Sales tanggal ${paths.dateStr} dari ${inputRel}${lsFileHint} sesuai AGENTS.md §7 & SOP_Analisa_Lost_Sales_Excel.md. Ekstrak ke lost_sales.json sesuai schema baku (anti-duplikat kumulatif), lalu WAJIB jalankan \`ketoko lost-sales --input <json> --date ${paths.dateStr}\` agar 03_Lost_Sales & _master/Lost_Sales_Backlog.xlsx terupdate.`,
+    },
+    {
+      key: 'supplier',
+      title: '2. REVIEW BARANG BARU SUPPLIER UNTUK DATABASE  [CLI | AI Opsional]',
+      when: `Taruh file Supplier_${supLabel}.txt di ${inputRel}, lalu copas ke chat baru Antigravity bila ingin dibantu pilih mana yang layak masuk DB:`,
+      prompt: `Jalankan \`ketoko supplier --name ${supLabel} --date ${paths.dateStr}\` sesuai AGENTS.md §7 & docs/06-supplier-list-comparison-sop.md. Sajikan ringkasan 5 blok eksekutif + rekomendasi item Baru mana yang paling layak saya tandai "Y" (prioritaskan [LOST SALES] & HP fase NEW/PRIME, tunda HP LEGACY/tua kecuali ada pesanan).`,
+    },
+    {
+      key: 'langka',
+      title: '3. RAPIKAN CHAT/SCREENSHOT BARANG LANGKA SUPPLIER  [CLI | AI Opsional]',
+      when: `Jika balasan WA supplier terakhir berupa screenshot gambar atau chat berantakan:`,
+      prompt: `Ekstrak daftar barang yang MASIH KOSONG/KURANG sampai supplier terakhir dari gambar/chat ini ke ${inputRel}Barang_Langka.txt dengan format \`Nama Barang | Sup1, Sup2 | kurang N\`, lalu jalankan \`ketoko langka --date ${paths.dateStr}\` sesuai AGENTS.md §7.`,
+    },
+  ];
+}
+
+export function renderPromptTemplates(
+  topic = '',
+  { useColor = shouldUseColor(), dateStr = getLocalDateStr(), supplierName = '', raw = false } = {}
+) {
+  const st = makeStyle(useColor);
+  const t = String(topic || '').trim().toLowerCase();
+  const blocks = buildPromptBlocks({ dateStr, supplierName });
+  const selected = t ? blocks.filter((b) => b.key === t || b.key.includes(t)) : blocks;
+  const list = selected.length > 0 ? selected : blocks;
+
+  if (raw) {
+    return list.map((b) => b.prompt).join('\n\n');
+  }
+
+  const lines = [];
+  lines.push(`${st.bold('PROMPT AI SIAP COPAS')} ${st.dim(`(Tanggal otomatis: ${dateStr} — konsisten lintas chat baru)`)}`);
+  lines.push('');
+  for (const b of list) {
+    lines.push(st.bold(st.yellow(b.title)));
+    lines.push(`  ${st.dim(b.when)}`);
+    lines.push(`  ${st.cyan(b.prompt)}`);
+    lines.push('');
+  }
+  lines.push(st.dim('Tip: tambahkan "--copy" (mis. "ketoko prompt lost-sales --copy") untuk langsung salin ke clipboard!'));
   return lines.join('\n');
 }
 

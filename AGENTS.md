@@ -72,17 +72,26 @@ Berlaku untuk seluruh perubahan UI/UX di `web/`:
 
 ---
 
-## 7. Standar Ruang Kerja Harian (`Ketoko_Ops`) & 4 Generator CLI
+## 7. Standar Ruang Kerja Harian (`Ketoko_Ops`), Perintah `ketoko`, & Kunci Konsistensi AI
 
-Seluruh alur kerja harian (Transfer Picking, Rencana PO, Analisa Lost Sales, dan Perbandingan List Supplier) wajib menggunakan struktur folder harian bersama (**Opsi B**) di **`~/Downloads/Ketoko_Ops/`** (panduan lengkap di **`docs/09-ketoko-ops-daily-workflow.md`**):
-- **`~/Downloads/Ketoko_Ops/_master/Datasheet_Master.xlsx`** (opsional jika ada versi lebih baru; otomatis dibandingkan `mtime`-nya dengan `data/master/Datasheet_Master.xlsx`).
+Seluruh alur kerja harian wajib menggunakan struktur folder harian bersama (**Opsi B**) di **`~/Downloads/Ketoko_Ops/`** (panduan lengkap di **`docs/09-ketoko-ops-daily-workflow.md`**, atau ketik `ketoko alur` / `ketoko input` / `ketoko prompt` di terminal):
+- **`~/Downloads/Ketoko_Ops/_master/`** — Master lintas-hari bersama:
+  - `Datasheet_Master.xlsx` (otomatis dibandingkan `mtime`-nya dengan `data/master/Datasheet_Master.xlsx`),
+  - `Device_Master.xlsx` (Tahun Rilis & Fase HP),
+  - `Barang_Langka.xlsx` (buku catatan pusat barang langka supplier — `ketoko langka`),
+  - `Lost_Sales_Backlog.xlsx` (buku induk backlog Lost Sales + Auto-Close per cabang ready — `ketoko lost-sales`).
 - **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/`** — 1 folder input bersama untuk semua file mentah hari itu (tanpa copas ulang).
-- **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/`** — semua hasil kerja hari itu dengan prefix terpisah:
-  - `01_Transfer_<YYYY-MM-DD>.xlsx` (`npm run transfer`)
-  - `02_PO_<YYYY-MM-DD>.xlsx` (`npm run po`)
-  - `03_Lost_Sales_<YYYY-MM-DD>.xlsx` (`npm run lost-sales`)
-  - `04_Supplier_<Supplier>_<YYYY-MM-DD>.xlsx` (`npm run supplier -- --name <Supplier>`)
+- **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/`** — hasil kerja terkelompok (`01_transfer/`, `02_po_rfq/`, `03_lost_sales/`, `04_supplier/`, `05_analisa/`, `_history/`).
 
-Khusus untuk **Perbandingan List Supplier vs Datasheet Master**:
-1. Wajib ikuti SOP di **`docs/06-supplier-list-comparison-sop.md`** dan gunakan script **`scripts/compare-supplier-list.mjs`**.
-2. Output wajib memiliki tepat **2 sheet** (`Barang Baru` dan `Full List <Supplier>`) dan **3 kolom** per sheet (anti *over-engineering*), menggunakan 3 kondisi di kolom `Database Kita` (`<Nama DB>` / `Perlu Cek: <Nama DB>` / `Baru`).
+### Aturan Wajib Konsistensi AI Lintas-Chat (*Deterministic Core + Constrained AI Edge*)
+Setiap kali pengguna meminta bantuan AI di chat baru untuk proses operasional harian, agent **DILARANG** mengarang script baru atau menghitung Excel secara manual. Gunakan prinsip **AI = Ekstraktor/Reviewer, Script `ketoko` = Kalkulator**:
+
+1. **Analisa Lost Sales WA/PDF (`[AI -> CLI]` — Wajib):**
+   - Wajib baca **`docs/templates/SOP_Analisa_Lost_Sales_Excel.md`** (termasuk aturan anti-duplikat chat WA kumulatif).
+   - Ekstrak chat WA / PDF / screenshot dari `<tgl>/input/` ke file `lost_sales.json` sesuai schema baku (`periode`, `notes`, `records[]` dengan `branch` exact: `TS KOPO SAYATI` / `TS SOREANG` / `TS BANJARAN` / `TS BOJONGSOANG`, `item`, `tag`: `K`/`B`/`-`, `rak`, `jenis`, `note`).
+   - **Wajib** jalankan **`ketoko lost-sales --input <lost_sales.json> --date <YYYY-MM-DD>`** (yang memvalidasi schema JSON *fail-closed*, menghasilkan 7 sheet standar, dan otomatis menyinkronkan `_master/Lost_Sales_Backlog.xlsx`).
+2. **Perbandingan & Review List Supplier (`[CLI | AI Opsional]`):**
+   - Wajib ikuti SOP di **`docs/06-supplier-list-comparison-sop.md`** dan **wajib** jalankan **`ketoko supplier --name <Supplier>`** terlebih dahulu (`scripts/compare-supplier-list.mjs`).
+   - Bila pengguna meminta pertimbangan barang baru mana yang layak masuk database Ketoko: sajikan laporan **5 blok eksekutif** dengan prioritas seleksi baku (**1.** `[LOST SALES]` / backlog aktif, **2.** HP fase `NEW`/`PRIME`, **3.** tunda HP `LEGACY`/tua kecuali ada pesanan pasti). Keputusan ketik `Y` di Sheet 1 tetap dilakukan oleh pengguna (*human-in-the-loop*), lalu export lewat `ketoko supplier --name <Supplier> --export`.
+3. **Pencatatan Barang Langka Supplier (`[CLI | AI Opsional]`):**
+   - Catat **hanya** item yang masih kosong/kurang sampai supplier terakhir lewat **`ketoko langka`** (`input/Barang_Langka.txt`, `--from-rfq`, atau `--add`). Jangan membuat file tracking terpisah di luar `_master/Barang_Langka.xlsx`.

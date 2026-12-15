@@ -50,6 +50,7 @@ import {
   renderCommandList,
   renderCompletionScript,
   renderInputCatalog,
+  renderPromptTemplates,
   suggestCommand,
 } from './cli-meta.mjs';
 
@@ -227,7 +228,19 @@ async function run() {
 
     const alurText = renderAlurGuide({ useColor: false });
     assert.ok(alurText.includes('ALUR KERJA HARIAN'));
+    assert.ok(alurText.includes('[CLI]'));
+    assert.ok(alurText.includes('[AI -> CLI]'));
     assert.ok(alurText.includes('ketoko langka'));
+
+    const promptText = renderPromptTemplates('', { useColor: false, dateStr: '2026-12-15', supplierName: 'GMT' });
+    assert.ok(promptText.includes('AGENTS.md'));
+    assert.ok(promptText.includes('2026-12-15'), 'Prompt must auto-fill date');
+    assert.ok(promptText.includes('--name GMT'), 'Prompt must auto-fill supplier name');
+    assert.ok(promptText.includes('ketoko lost-sales'));
+    assert.ok(promptText.includes('ketoko supplier'));
+    assert.ok(promptText.includes('ketoko langka'));
+    const rawPrompt = renderPromptTemplates('lost-sales', { useColor: false, dateStr: '2026-12-15', raw: true });
+    assert.ok(!rawPrompt.includes('PROMPT AI SIAP COPAS'), 'Raw prompt must be clean copy-paste text');
 
     const inputText = renderInputCatalog({ useColor: false });
     assert.ok(inputText.includes('PO Khusus Grup'));
@@ -243,6 +256,7 @@ async function run() {
     assert.ok(listText.includes('langka'));
     assert.ok(listText.includes('alur'));
     assert.ok(listText.includes('input'));
+    assert.ok(listText.includes('prompt'));
   });
 
   await test('Barang Langka: WA parser, Grade/Varian extraction, EOL deadstock guard, Ex-Laris 180H, Supplier Ready alert & PO enrichment', async () => {

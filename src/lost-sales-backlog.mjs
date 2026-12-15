@@ -544,12 +544,44 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
   await wb.xlsx.readFile(filePath);
   const srcName = path.basename(filePath);
 
-  // Sheet Rekomendasi_Order -> EKSISTING
+  // 1) Kumpulkan peta cabang peminta dari 4 sheet cabang (Kopo_Sayati -> UTM, Soreang -> TSSR, Banjaran -> TSBJ, Bojongsoang -> TSBS)
+  const branchesByItemKey = new Map(); // normKey(itemOrGrup) -> Set(branchCode)
+  const branchSheets = [
+    ['Kopo_Sayati', 'UTM'],
+    ['Soreang', 'TSSR'],
+    ['Banjaran', 'TSBJ'],
+    ['Bojongsoang', 'TSBS'],
+  ];
+  for (const [sheetName, brCode] of branchSheets) {
+    const wsBr = wb.getWorksheet(sheetName);
+    if (!wsBr) continue;
+    for (let r = 2; r <= wsBr.rowCount; r++) {
+      const row = wsBr.getRow(r);
+      for (let c = 1; c <= Math.min(6, row.cellCount); c++) {
+        const val = str(cellVal(row.getCell(c)));
+        if (!val || val.length < 3 || /^\d+$/.test(val)) continue;
+        const nk = normKey(val);
+        if (!branchesByItemKey.has(nk)) branchesByItemKey.set(nk, new Set());
+        branchesByItemKey.get(nk).add(brCode);
+      }
+    }
+  }
+
+  const lookupBranches = (itemName, explicitColVal = '') => {
+    const fromCol = splitBranchList(explicitColVal);
+    if (fromCol.length > 0) return fromCol;
+    const nk = normKey(itemName);
+    if (branchesByItemKey.has(nk)) return [...branchesByItemKey.get(nk)].sort();
+    return ['ALL'];
+  };
+
+  // 2) Sheet Rekomendasi_Order -> EKSISTING (lewati baris "Item Baru" agar tidak dobel dengan Item_Baru_B)
   const wsRek = wb.getWorksheet('Rekomendasi_Order');
   if (wsRek) {
     let colItem = 0;
     let colFreq = 0;
     let colCab = 0;
+    let colRek = 0;
     let hdr = 1;
     for (let r = 1; r <= Math.min(5, wsRek.rowCount); r++) {
       const row = wsRek.getRow(r);
@@ -558,6 +590,7 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
         if (!colItem && (h.includes('grup') || h.includes('nama') || h.includes('item'))) colItem = c;
         if (!colFreq && (h.includes('kali') || h.includes('freq') || h.includes('total'))) colFreq = c;
         if (!colCab && h.includes('cabang')) colCab = c;
+        if (!colRek && (h.includes('rekomendasi') || h.includes('status'))) colRek = c;
       }
       if (colItem) {
         hdr = r;
@@ -569,9 +602,10 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
         const row = wsRek.getRow(r);
         const item = str(cellVal(row.getCell(colItem)));
         if (!item || /^total/i.test(item)) continue;
+        const rekVal = colRek ? str(cellVal(row.getCell(colRek))) : '';
+        if (/item\s+baru/i.test(rekVal)) continue; // Ditangani sebagai ITEM_BARU di sheet Item_Baru_B
         const freq = colFreq ? Math.max(1, parseNum(cellVal(row.getCell(colFreq)))) : 1;
-        const cabList = colCab ? splitBranchList(cellVal(row.getCell(colCab))) : ['ALL'];
-        const branches = cabList.length > 0 ? cabList : ['ALL'];
+        const branches = lookupBranches(item, colCab ? cellVal(row.getCell(colCab)) : '');
         for (const br of branches) {
           events.push({
             tanggal: fallbackDateStr,
@@ -586,7 +620,7 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
     }
   }
 
-  // Sheet Item_Baru_B -> ITEM_BARU
+  // 3) Sheet Item_Baru_B -> ITEM_BARU
   const wsBaru = wb.getWorksheet('Item_Baru_B');
   if (wsBaru) {
     let colItem = 0;
@@ -612,8 +646,7 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
         const item = str(cellVal(row.getCell(colItem)));
         if (!item || /^total/i.test(item)) continue;
         const freq = colFreq ? Math.max(1, parseNum(cellVal(row.getCell(colFreq)))) : 1;
-        const cabList = colCab ? splitBranchList(cellVal(row.getCell(colCab))) : ['ALL'];
-        const branches = cabList.length > 0 ? cabList : ['ALL'];
+        const branches = lookupBranches(item, colCab ? cellVal(row.getCell(colCab)) : '');
         for (const br of branches) {
           events.push({
             tanggal: fallbackDateStr,

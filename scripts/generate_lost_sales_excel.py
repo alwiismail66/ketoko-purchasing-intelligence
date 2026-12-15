@@ -826,6 +826,39 @@ def build_report(payload: dict, datasheet_path: Path, stok_path: Path, po_path: 
     return sheets, pic_sheets
 
 
+def validate_payload(payload) -> list:
+    """Fail-closed JSON schema validator agar output ekstraksi AI 100% konsisten lintas chat."""
+    errors = []
+    if not isinstance(payload, dict):
+        return ["Root JSON harus berupa object ({...})."]
+    records = payload.get("records")
+    if not isinstance(records, list) or len(records) == 0:
+        return ["Field wajib 'records' harus berupa array non-kosong."]
+
+    valid_branches = {b for b, _ in BRANCH_SHEETS}
+    valid_tags = {"K", "B", "-", ""}
+
+    for idx, rec in enumerate(records, start=1):
+        if not isinstance(rec, dict):
+            errors.append(f"records[{idx}] harus berupa object.")
+            continue
+        br = str(rec.get("branch") or "").strip().upper()
+        item = str(rec.get("item") or "").strip()
+        tag = str(rec.get("tag") or "").strip().upper()
+        if br not in valid_branches:
+            errors.append(
+                f"records[{idx}].branch='{rec.get('branch')}' tidak valid. "
+                f"Wajib salah satu: {', '.join(sorted(valid_branches))}."
+            )
+        if not item:
+            errors.append(f"records[{idx}].item wajib diisi (tidak boleh kosong).")
+        if tag not in valid_tags:
+            errors.append(f"records[{idx}].tag='{rec.get('tag')}' tidak valid (harus K, B, atau -).")
+        if len(errors) >= 10:
+            break
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate 7-sheet Lost Sales Excel report.")
     parser.add_argument("--input", required=True, help="Path to structured Lost Sales JSON file")
@@ -857,6 +890,13 @@ def main():
     ds_path, stok_path, po_path = resolve_snapshot_files(snap_dir, args.datasheet, args.stok_tsgd, args.outstanding_po)
 
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    schema_errors = validate_payload(payload)
+    if schema_errors:
+        print("ERROR: Validasi schema lost_sales.json GAGAL (fail-closed):", file=sys.stderr)
+        for err in schema_errors:
+            print(f"  - {err}", file=sys.stderr)
+        print("Lihat SOP_Analisa_Lost_Sales_Excel.md atau jalankan `ketoko prompt lost-sales`.", file=sys.stderr)
+        sys.exit(2)
     periode = payload.get("periode") or date_str
     payload["periode"] = periode
 

@@ -4,6 +4,7 @@
  *   list | ls | help [cmd] | status [--date ...] | completion [bash|zsh] | --version | unknown
  */
 
+import { spawnSync } from 'node:child_process';
 import {
   CLI_VERSION,
   findCommand,
@@ -12,9 +13,24 @@ import {
   renderCommandList,
   renderCompletionScript,
   renderInputCatalog,
+  renderPromptTemplates,
   runStatus,
   suggestCommand,
 } from './cli-meta.mjs';
+
+function copyToClipboard(text) {
+  const candidates = [
+    ['wl-copy', []],
+    ['xclip', ['-selection', 'clipboard']],
+    ['xsel', ['--clipboard', '--input']],
+    ['pbcopy', []],
+  ];
+  for (const [cmd, args] of candidates) {
+    const res = spawnSync(cmd, args, { input: text, encoding: 'utf8' });
+    if (!res.error && res.status === 0) return cmd;
+  }
+  return null;
+}
 
 async function main() {
   const [, , subcmd = 'list', ...rest] = process.argv;
@@ -36,6 +52,36 @@ async function main() {
 
   if (['input', 'inputs', 'laporan'].includes(subcmd)) {
     console.log(renderInputCatalog());
+    return;
+  }
+
+  if (['prompt', 'prompts', 'ai'].includes(subcmd)) {
+    let topic = '';
+    let dateStr;
+    let supplierName = '';
+    let doCopy = false;
+    let raw = false;
+    for (let i = 0; i < rest.length; i++) {
+      const a = rest[i];
+      if (a === '--date' && rest[i + 1]) dateStr = rest[++i].trim();
+      else if ((a === '--name' || a === '--supplier') && rest[i + 1]) supplierName = rest[++i].trim();
+      else if (a === '--copy' || a === '-c') doCopy = true;
+      else if (a === '--raw') raw = true;
+      else if (!a.startsWith('-') && !topic) topic = a.trim();
+    }
+    const opts = { ...(dateStr ? { dateStr } : {}), supplierName };
+    if (doCopy) {
+      const plain = renderPromptTemplates(topic, { ...opts, raw: true, useColor: false });
+      const used = copyToClipboard(plain);
+      console.log(renderPromptTemplates(topic, { ...opts, raw }));
+      if (used) {
+        console.error(`\n[OK] Prompt tersalin ke clipboard (via ${used}) — tinggal Ctrl+V di chat baru Antigravity!`);
+      } else {
+        console.error('\n[INFO] Tool clipboard (wl-copy/xclip/xsel/pbcopy) tidak ditemukan — silakan copas teks di atas.');
+      }
+      return;
+    }
+    console.log(renderPromptTemplates(topic, { ...opts, raw }));
     return;
   }
 
