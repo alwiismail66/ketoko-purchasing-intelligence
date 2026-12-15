@@ -56,7 +56,7 @@ case "$cmd" in
   audit)
     exec node "${REPO_ROOT}/src/generate-catalog-audit.mjs" "$@"
     ;;
-  list|ls|help|-h|--help|status|completion|--version|-v|version)
+  list|ls|help|-h|--help|status|alur|workflow|sop|panduan|input|inputs|laporan|completion|--version|-v|version)
     exec node "${REPO_ROOT}/src/ketoko-cli.mjs" "$cmd" "$@"
     ;;
   *)

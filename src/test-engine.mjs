@@ -38,9 +38,11 @@ import {
   writeBarangLangkaWorkbook,
 } from './barang-langka.mjs';
 import {
+  renderAlurGuide,
   renderCommandHelp,
   renderCommandList,
   renderCompletionScript,
+  renderInputCatalog,
   suggestCommand,
 } from './cli-meta.mjs';
 
@@ -213,6 +215,16 @@ async function run() {
     const poHelp = renderCommandHelp('po', { useColor: false });
     assert.ok(poHelp.includes('--budget'));
     assert.ok(poHelp.includes('ketoko po --budget'));
+    assert.ok(poHelp.includes('[WAJIB]'), 'Help PO must display required input files');
+    assert.ok(poHelp.includes('PO Khusus Grup'), 'Help PO must include Ketoko template name');
+
+    const alurText = renderAlurGuide({ useColor: false });
+    assert.ok(alurText.includes('ALUR KERJA HARIAN'));
+    assert.ok(alurText.includes('ketoko langka'));
+
+    const inputText = renderInputCatalog({ useColor: false });
+    assert.ok(inputText.includes('PO Khusus Grup'));
+    assert.ok(inputText.includes('Laporan Jual Per Item Per Gudang'));
 
     assert.equal(suggestCommand('trasnfer'), 'transfer');
     assert.equal(suggestCommand('stat'), 'status');
@@ -222,6 +234,8 @@ async function run() {
     assert.ok(bashComp.includes('complete -F _ketoko_completions ketoko'));
     assert.ok(bashComp.includes('--budget'));
     assert.ok(listText.includes('langka'));
+    assert.ok(listText.includes('alur'));
+    assert.ok(listText.includes('input'));
   });
 
   await test('Barang Langka: WA parser, Grade/Varian extraction, EOL deadstock guard, Ex-Laris 180H, Supplier Ready alert & PO enrichment', async () => {

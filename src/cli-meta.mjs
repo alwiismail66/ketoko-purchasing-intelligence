@@ -39,6 +39,125 @@ export const COMMAND_GROUPS = [
   { id: 'utility', title: 'UTILITAS & BANTUAN' },
 ];
 
+/**
+ * Single Source of Truth katalog file input & laporan Ketoko POS.
+ * Dipakai bersama oleh `ketoko help <perintah>` dan `ketoko input`.
+ */
+export const INPUT_CATALOG = {
+  po_grup: {
+    group: 'wajib',
+    name: 'PO Khusus Grup (90 Hari -> SM 9 Hari)  [4 file: TSBJ, TSBS, TSSR, UTM]',
+    source: 'Ketoko: Laporan Mutasi Item (/menulapmutasiitem)',
+    filter: 'Rolling 90H, 1 file per gudang, WAJIB centang "Tampil stok Nol"',
+    usedBy: 'transfer, po',
+  },
+  stok_tsgd: {
+    group: 'wajib',
+    name: 'Stok Ready Gudang TSGD (Flat Picking Transfer)  [1 file]',
+    source: 'Ketoko: Laporan Mutasi Item (/menulapmutasiitem)',
+    filter: 'Periode 1 hari (hari ini), Gudang TSGD, JANGAN centang "Tampil stok Nol"',
+    usedBy: 'transfer, po, lost-sales, langka',
+  },
+  jual_90h: {
+    group: 'disarankan',
+    name: 'Laporan Jual Per Item Per Gudang (90H -> keluar sbg Invoice*.xlsx)',
+    source: 'Ketoko: Laporan Penjualan Per Item (scroll ke bawah — bukan yang biasa!)',
+    filter: 'Rolling 90H, Gudang "-- Semua Gudang --" (aktif Mode Net Sales)',
+    usedBy: 'transfer, po, top-sales, langka',
+  },
+  retur_90h: {
+    group: 'disarankan',
+    name: 'Laporan Retur Jual Per Item (90H -> keluar sbg Invoice*.xlsx)',
+    source: 'Ketoko: Laporan Retur Penjualan per Item (urutan paling atas)',
+    filter: 'Rolling 90H, Gudang "-- Semua Gudang --" (pengurang retur)',
+    usedBy: 'po, top-sales, langka',
+  },
+  outstanding_po: {
+    group: 'disarankan',
+    name: 'Outstanding PO Flat Excel (Pesanan Pembelian)  [1 file]',
+    source: 'Ketoko: Laporan Pesanan Pembelian (/menulappesananpembelian)',
+    filter: 'Status Diterima: Belum / Sebagian (cegah beli dobel)',
+    usedBy: 'po, lost-sales',
+  },
+  po_nongrup: {
+    group: 'opsional',
+    name: 'PO Khusus NonGrup (90 Hari -> SM 9 Hari)  [maks 4 file]',
+    source: 'Ketoko: Laporan Mutasi Item (/menulapmutasiitem)',
+    filter: 'Rolling 90H, per gudang TSBJ..UTM (bila ada item tanpa grup)',
+    usedBy: 'po',
+  },
+  jual_180h: {
+    group: 'opsional',
+    name: 'Laporan Jual Per Item Per Gudang (180H -> beri kata "180" di nama / rentang ~180H)',
+    source: 'Ketoko: Laporan Penjualan Per Item (cukup export sesekali / bulanan)',
+    filter: 'Rolling 180H, Semua Gudang (deteksi otomatis barang EX-LARIS kosong lama)',
+    usedBy: 'langka',
+  },
+  datasheet: {
+    group: 'opsional',
+    name: 'Datasheet-O-*.xlsx / _master/Datasheet_Master.xlsx',
+    source: 'Ketoko: Daftar Item (/listitem) -> Export Excel (saat ada SKU baru / edit Rak)',
+    filter: 'Taruh di _master/ atau input/ (otomatis pilih versi paling baru)',
+    usedBy: 'semua perintah',
+  },
+  device_master: {
+    group: 'opsional',
+    name: '_master/Device_Master.xlsx  (dibuat lewat "ketoko devices")',
+    source: 'Master lokal Tahun Rilis & Fase HP (otomatis fallback ke seed repo)',
+    filter: 'Bisa diedit manual untuk tambah tipe HP baru / override fase',
+    usedBy: 'po, supplier, langka, audit',
+  },
+  barang_langka_master: {
+    group: 'opsional',
+    name: '_master/Barang_Langka.xlsx  (dibuat lewat "ketoko langka")',
+    source: 'Buku catatan pusat barang langka supplier lintas-hari',
+    filter: 'Otomatis dibaca "po" (advisory & EX-LARIS) dan "supplier" (alert READY)',
+    usedBy: 'po, supplier, langka',
+  },
+  po_induk: {
+    group: 'wajib',
+    name: 'output/02_po_rfq/02_PO_<tgl>.xlsx  (sudah ditandai "Y" & di-Save)',
+    source: 'Hasil perintah "ketoko po" setelah Anda pilih item & isi Sup 1',
+    filter: 'Tandai "Y" di Sheet 1, atur Qty Beli & Sup 1 di Sheet 3, lalu Save',
+    usedBy: 'rfq',
+  },
+  rfq_reply: {
+    group: 'opsional',
+    name: 'Balasan RFQ Supplier (*RFQ*.xlsx / *Balasan*.xlsx di input/)',
+    source: 'File Excel RFQ yang sudah diisi kolom Qty Tersedia oleh supplier',
+    filter: 'Taruh di input/, lalu jalankan "ketoko rfq --sisa" untuk estafet ke Sup 2',
+    usedBy: 'rfq --sisa, langka --from-rfq',
+  },
+  lost_sales_json: {
+    group: 'wajib',
+    name: 'File JSON hasil ekstraksi Lost Sales WA (--input <file.json>)',
+    source: 'Chat WA cabang (Lost_Sales.txt / Lost_Sales.pdf di input/)',
+    filter: 'Proses 1x sebelum "ketoko po" (otomatis dibaca PO rolling 14 hari)',
+    usedBy: 'lost-sales',
+  },
+  lost_sales_xlsx: {
+    group: 'opsional',
+    name: 'output/03_lost_sales/03_Lost_Sales_*.xlsx  (auto rolling 14 hari)',
+    source: 'Hasil perintah "ketoko lost-sales" dalam 14 hari terakhir',
+    filter: 'Otomatis terdeteksi lintas folder tanggal tanpa perlu copas',
+    usedBy: 'po, supplier, langka',
+  },
+  supplier_txt: {
+    group: 'wajib',
+    name: 'Broadcast WA Supplier (Supplier_<Nama>.txt di input/)',
+    source: 'Copy-paste daftar barang masuk dari WA supplier',
+    filter: 'Bisa 1 atau beberapa file untuk supplier yang sama di input/',
+    usedBy: 'supplier',
+  },
+  barang_langka_txt: {
+    group: 'opsional',
+    name: 'input/Barang_Langka.txt  (atau Kosong_Supplier.txt)',
+    source: 'Copas chat WA barang yang masih kosong sampai supplier terakhir',
+    filter: 'Format bebas WA atau "Nama Barang | Sup1, Sup2 | kurang 5" (atau pakai --add / --from-rfq)',
+    usedBy: 'langka',
+  },
+};
+
 export const COMMANDS = [
   {
     name: 'init',
@@ -77,6 +196,12 @@ export const COMMANDS = [
     usage: 'ketoko transfer [opsi]',
     quickExample: 'ketoko transfer',
     outputDir: 'output/01_transfer/',
+    inputs: [
+      { id: 'po_grup', level: 'wajib' },
+      { id: 'stok_tsgd', level: 'wajib' },
+      { id: 'jual_90h', level: 'disarankan' },
+      { id: 'datasheet', level: 'opsional' },
+    ],
     options: [
       { flag: '--strategy', value: 'fast-pick|cleanup', desc: 'Prioritas ambil stok besar dulu (default) atau habiskan stok tanggung' },
       { flag: '--periode', value: '90', desc: 'Periode hari penjualan untuk mode Net Sales (default: 90)' },
@@ -97,6 +222,12 @@ export const COMMANDS = [
     usage: 'ketoko lost-sales --input <file.json> [opsi]',
     quickExample: 'ketoko lost-sales --input lost_sales.json',
     outputDir: 'output/03_lost_sales/',
+    inputs: [
+      { id: 'lost_sales_json', level: 'wajib' },
+      { id: 'stok_tsgd', level: 'disarankan' },
+      { id: 'outstanding_po', level: 'disarankan' },
+      { id: 'datasheet', level: 'opsional' },
+    ],
     options: [
       { flag: '--input', value: '<file.json>', desc: 'File JSON hasil ekstraksi Lost Sales WA' },
       { flag: '--date', value: 'YYYY-MM-DD', desc: 'Tanggal operasional' },
@@ -113,6 +244,17 @@ export const COMMANDS = [
     usage: 'ketoko po [opsi]',
     quickExample: 'ketoko po --budget 10000000',
     outputDir: 'output/02_po_rfq/',
+    inputs: [
+      { id: 'po_grup', level: 'wajib' },
+      { id: 'stok_tsgd', level: 'wajib' },
+      { id: 'jual_90h', level: 'disarankan' },
+      { id: 'retur_90h', level: 'disarankan' },
+      { id: 'outstanding_po', level: 'disarankan' },
+      { id: 'po_nongrup', level: 'opsional' },
+      { id: 'lost_sales_xlsx', level: 'opsional' },
+      { id: 'barang_langka_master', level: 'opsional' },
+      { id: 'datasheet', level: 'opsional' },
+    ],
     options: [
       { flag: '--budget', value: '<Rp>', desc: 'Set pagu budget awal di Sheet 1 (default: 3000000)' },
       { flag: '--sm', value: '<hari>', desc: 'Target hari Safety Stock / SM (default: 9)' },
@@ -134,6 +276,10 @@ export const COMMANDS = [
     usage: 'ketoko rfq [opsi]',
     quickExample: 'ketoko rfq --wa',
     outputDir: 'output/02_po_rfq/',
+    inputs: [
+      { id: 'po_induk', level: 'wajib' },
+      { id: 'rfq_reply', level: 'opsional' },
+    ],
     options: [
       { flag: '--supplier', value: '<Nama>', desc: 'Gabung semua item Y ke 1 file untuk supplier tertentu' },
       { flag: '--sisa', value: '', desc: 'Export hanya item sisa yang belum terpenuhi (estafet ke Sup 2)' },
@@ -155,6 +301,12 @@ export const COMMANDS = [
     usage: 'ketoko supplier --name <Nama> [opsi]',
     quickExample: 'ketoko supplier --name GMT',
     outputDir: 'output/04_supplier/',
+    inputs: [
+      { id: 'supplier_txt', level: 'wajib' },
+      { id: 'datasheet', level: 'disarankan' },
+      { id: 'barang_langka_master', level: 'opsional' },
+      { id: 'lost_sales_xlsx', level: 'opsional' },
+    ],
     options: [
       { flag: '--name', value: '<Nama>', desc: 'Nama supplier (mis. GMT, BRADER)' },
       { flag: '--input', value: '<file.txt>', desc: 'Path manual file broadcast WA (default: auto-deteksi di input/)' },
@@ -172,6 +324,16 @@ export const COMMANDS = [
     usage: 'ketoko langka [opsi]',
     quickExample: 'ketoko langka',
     outputDir: '_master/Barang_Langka.xlsx',
+    inputs: [
+      { id: 'barang_langka_txt', level: 'disarankan' },
+      { id: 'rfq_reply', level: 'opsional' },
+      { id: 'jual_90h', level: 'disarankan' },
+      { id: 'jual_180h', level: 'opsional' },
+      { id: 'stok_tsgd', level: 'opsional' },
+      { id: 'lost_sales_xlsx', level: 'opsional' },
+      { id: 'datasheet', level: 'opsional' },
+      { id: 'device_master', level: 'opsional' },
+    ],
     options: [
       { flag: '--txt', value: '<file.txt>', desc: 'Path manual copas chat WA kosong (default: input/Barang_Langka.txt)' },
       { flag: '--from-rfq', value: '', desc: 'Tarik otomatis sisa akhir kurang dari 02B_RFQ_SISA*.xlsx' },
@@ -195,6 +357,11 @@ export const COMMANDS = [
     usage: 'ketoko top-sales [opsi]',
     quickExample: 'ketoko top-sales',
     outputDir: 'output/05_analisa/',
+    inputs: [
+      { id: 'jual_90h', level: 'wajib' },
+      { id: 'retur_90h', level: 'disarankan' },
+      { id: 'datasheet', level: 'disarankan' },
+    ],
     options: [
       { flag: '--top-tabs', value: '<N>', desc: 'Jumlah tab kategori terlaris (default: 5)' },
       { flag: '--master', value: '<file.xlsx>', desc: 'Path custom Datasheet_Master.xlsx' },
@@ -211,6 +378,11 @@ export const COMMANDS = [
     usage: 'ketoko audit [opsi]',
     quickExample: 'ketoko audit',
     outputDir: 'output/05_analisa/',
+    inputs: [
+      { id: 'datasheet', level: 'wajib' },
+      { id: 'device_master', level: 'disarankan' },
+      { id: 'jual_90h', level: 'opsional' },
+    ],
     options: [
       { flag: '--cutoff-year', value: '<YYYY>', desc: 'Batas tahun rilis HP kandidat STOP ORDER (default: 2019)' },
       { flag: '--master', value: '<file.xlsx>', desc: 'Path custom Datasheet_Master.xlsx' },
@@ -233,6 +405,32 @@ export const COMMANDS = [
     examples: [
       'ketoko devices',
       'ketoko devices --overwrite',
+    ],
+  },
+  {
+    name: 'alur',
+    aliases: ['workflow', 'sop', 'panduan'],
+    group: 'utility',
+    summary: 'Tampilkan panduan alur kerja harian anti-kerja 2x (ringkas)',
+    usage: 'ketoko alur',
+    quickExample: 'ketoko alur',
+    outputDir: '(tampil di terminal)',
+    options: [],
+    examples: [
+      'ketoko alur                     # lihat urutan kerja pagi, ad-hoc & mingguan',
+    ],
+  },
+  {
+    name: 'input',
+    aliases: ['inputs', 'laporan'],
+    group: 'utility',
+    summary: 'Checklist lengkap laporan Ketoko POS & filter wajib export pagi',
+    usage: 'ketoko input',
+    quickExample: 'ketoko input',
+    outputDir: '(tampil di terminal)',
+    options: [],
+    examples: [
+      'ketoko input                    # lihat nama template persis & filter di Ketoko POS',
     ],
   },
   {
@@ -359,11 +557,19 @@ export function renderCommandList({ useColor = shouldUseColor() } = {}) {
     lines.push(`  ${st.green(flagStr)} ${opt.desc}`);
   }
   lines.push('');
-  lines.push(st.dim('Tip: ketik "ketoko status" untuk cek kesiapan file input hari ini, atau "ketoko <perintah> --help" untuk contoh lengkap.'));
+  lines.push(st.dim('Tip: ketik "ketoko alur" untuk urutan kerja harian, "ketoko input" untuk daftar export Ketoko, atau "ketoko help <perintah>".'));
   return lines.join('\n');
 }
 
 export function renderCommandHelp(cmdName, { useColor = shouldUseColor() } = {}) {
+  const raw = String(cmdName || '').trim().toLowerCase();
+  if (['alur', 'workflow', 'sop', 'panduan'].includes(raw)) {
+    return renderAlurGuide({ useColor });
+  }
+  if (['input', 'inputs', 'laporan'].includes(raw)) {
+    return renderInputCatalog({ useColor });
+  }
+
   const cmd = findCommand(cmdName);
   if (!cmd) return null;
   const st = makeStyle(useColor);
@@ -373,6 +579,23 @@ export function renderCommandHelp(cmdName, { useColor = shouldUseColor() } = {})
   lines.push(`${st.bold('Pemakaian:')}  ${cmd.usage}`);
   lines.push(`${st.bold('Output   :')}  ${cmd.outputDir}`);
   lines.push('');
+
+  if (cmd.inputs && cmd.inputs.length > 0) {
+    lines.push(st.bold('File Input & Laporan Ketoko (taruh di <tgl>/input/ kecuali _master/):'));
+    for (const ref of cmd.inputs) {
+      const meta = INPUT_CATALOG[ref.id];
+      if (!meta) continue;
+      const badge =
+        ref.level === 'wajib'
+          ? st.red('[WAJIB]     ')
+          : ref.level === 'disarankan'
+            ? st.yellow('[DISARANKAN]')
+            : st.dim('[OPSIONAL]  ');
+      lines.push(`  ${badge} ${st.bold(meta.name)}`);
+      lines.push(`               ${st.dim(`Sumber: ${meta.source} | ${meta.filter}`)}`);
+    }
+    lines.push('');
+  }
 
   if (cmd.options && cmd.options.length > 0) {
     lines.push(st.bold('Opsi Khusus:'));
@@ -396,6 +619,85 @@ export function renderCommandHelp(cmdName, { useColor = shouldUseColor() } = {})
       lines.push(`  ${st.cyan(ex)}`);
     }
   }
+  return lines.join('\n');
+}
+
+export function renderAlurGuide({ useColor = shouldUseColor() } = {}) {
+  const st = makeStyle(useColor);
+  const lines = [];
+  lines.push(`${st.bold('ALUR KERJA HARIAN KETOKO OPS')} ${st.dim('(Anti Kerja 2x — 1x Snapshot Pagi)')}`);
+  lines.push('');
+
+  lines.push(st.bold(st.yellow('1. PAGI HARI (Urutan Wajib)')));
+  lines.push(`  ${st.bold('0.')} ${st.bold('Rapikan Ketoko dulu')}       ${st.dim('Input Pembelian (barang datang) & PO deal agar stok akurat')}`);
+  lines.push(`  ${st.bold('1.')} ${st.cyan('ketoko init')}               ${st.dim('Buat folder hari ini -> export laporan Ketoko 1x ke input/')}`);
+  lines.push(`  ${st.bold('2.')} ${st.cyan('ketoko status')}             ${st.dim('Pastikan file wajib sudah [OK] semua sebelum jalan')}`);
+  lines.push(`  ${st.bold('3.')} ${st.cyan('ketoko transfer')}           ${st.dim('Cetak Sheet 2 Picking Gudang untuk tim gudang')}`);
+  lines.push(`  ${st.bold('4.')} ${st.cyan('ketoko lost-sales ...')}     ${st.dim('(Bila ada WA cabang) Wajib sebelum PO agar terbaca 14H')}`);
+  lines.push(`  ${st.bold('5.')} ${st.cyan('ketoko po --budget <Rp>')}   ${st.dim('Buka 02_PO -> tandai "Y", atur Qty Beli & Sup 1 -> Save')}`);
+  lines.push(`  ${st.bold('6.')} ${st.cyan('ketoko rfq --wa')}           ${st.dim('Kirim RFQ ke Sup 1. Ada balasan? ->')} ${st.cyan('ketoko rfq --sisa --wa')}`);
+  lines.push('');
+
+  lines.push(st.bold(st.yellow('2. AKHIR ESTAFET & KAPAN SAJA (Ad-hoc)')));
+  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko langka')}             ${st.dim('Sampai Sup terakhir masih kosong? Copas WA ke input/Barang_Langka.txt')}`);
+  lines.push(`                               ${st.dim('(atau "ketoko langka --from-rfq" / "--add ...") -> simpan ke _master/')}`);
+  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko supplier --name X')}  ${st.dim('Cek broadcast list supplier -> otomatis ALERT jika barang langka READY!')}`);
+  lines.push('');
+
+  lines.push(st.bold(st.yellow('3. MINGGUAN / BULANAN')));
+  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko top-sales')}          ${st.dim('Analisa item & tipe HP terlaris per kategori')}`);
+  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko audit')}              ${st.dim('Audit katalog & kandidat STOP ORDER untuk HP tua')}`);
+  lines.push(`  ${st.bold('•')}  ${st.cyan('ketoko langka --sync')}      ${st.dim('(+ opsional Laporan Jual 180H) Deteksi barang EX-LARIS kosong lama')}`);
+  lines.push('');
+
+  lines.push(st.dim('Pintasan cepat: "ketoko input" (daftar lengkap laporan Ketoko + filter wajib) | "ketoko help <perintah>"'));
+  return lines.join('\n');
+}
+
+export function renderInputCatalog({ useColor = shouldUseColor() } = {}) {
+  const st = makeStyle(useColor);
+  const lines = [];
+  lines.push(`${st.bold('CHECKLIST EXPORT LAPORAN KETOKO POS & FILE INPUT')} ${st.dim('(Taruh di <tgl>/input/ tanpa perlu rename)')}`);
+  lines.push('');
+
+  const sections = [
+    { key: 'wajib', title: 'WAJIB HARIAN (Untuk Transfer & PO)', badge: st.red('[WAJIB]') },
+    { key: 'disarankan', title: 'SANGAT DISARANKAN (Akurasi Net Sales, Retur & Anti Beli Dobel)', badge: st.yellow('[DISARANKAN]') },
+    { key: 'opsional', title: 'OPSIONAL / AD-HOC / MASTER', badge: st.dim('[OPSIONAL]') },
+  ];
+
+  // Hanya tampilkan file eksternal/export (bukan file internal hasil generate seperti po_induk / lost_sales_xlsx)
+  const displayOrder = [
+    'po_grup',
+    'stok_tsgd',
+    'jual_90h',
+    'retur_90h',
+    'outstanding_po',
+    'po_nongrup',
+    'jual_180h',
+    'datasheet',
+    'supplier_txt',
+    'barang_langka_txt',
+    'rfq_reply',
+    'device_master',
+    'barang_langka_master',
+  ];
+
+  for (const sec of sections) {
+    const entries = displayOrder
+      .map((id) => INPUT_CATALOG[id])
+      .filter((m) => m && m.group === sec.key);
+    if (entries.length === 0) continue;
+    lines.push(st.bold(st.yellow(sec.title)));
+    for (const m of entries) {
+      lines.push(`  ${sec.badge} ${st.bold(m.name)}`);
+      lines.push(`    Menu/Sumber : ${m.source}`);
+      lines.push(`    Filter/Info : ${st.dim(m.filter)}  ${st.cyan(`(Dipakai: ${m.usedBy})`)}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(st.dim('Tip: ketik "ketoko status" untuk cek file mana saja yang sudah masuk ke folder input/ hari ini.'));
   return lines.join('\n');
 }
 

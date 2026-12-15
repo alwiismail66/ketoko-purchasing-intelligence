@@ -107,7 +107,7 @@ Seluruh perintah utama (`ketoko po`, `ketoko transfer`, `ketoko top-sales`) dile
 - **Default tanggal hari ini:** tidak perlu ketik tanggal/path. Untuk tanggal lain, tambah **`--date YYYY-MM-DD`**.
 - **Anti-nimpa (*Safe by Default*):** re-generate di hari yang sama otomatis memindahkan versi lama ke `output/_history/` dan menjaga nama file terbaru tetap bersih. Tambah **`--overwrite`** jika ingin menimpa langsung tanpa arsip.
 - **Override guardrail:** tambah **`--force`** bila memang sengaja melanggar guardrail (mis. cabang parsial / periode custom).
-- **Bantuan cepat di terminal:** ketik **`ketoko help`**.
+- **Bantuan cepat di terminal:** ketik **`ketoko help <perintah>`** (termasuk daftar file & laporan Ketoko), **`ketoko alur`** (urutan kerja harian), atau **`ketoko input`** (checklist lengkap export laporan Ketoko).
 
 ### Ringkasan Perintah Utama
 

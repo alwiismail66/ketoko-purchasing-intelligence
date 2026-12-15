@@ -7,9 +7,11 @@
 import {
   CLI_VERSION,
   findCommand,
+  renderAlurGuide,
   renderCommandHelp,
   renderCommandList,
   renderCompletionScript,
+  renderInputCatalog,
   runStatus,
   suggestCommand,
 } from './cli-meta.mjs';
@@ -24,6 +26,16 @@ async function main() {
 
   if (subcmd === 'list' || subcmd === 'ls') {
     console.log(renderCommandList());
+    return;
+  }
+
+  if (['alur', 'workflow', 'sop', 'panduan'].includes(subcmd)) {
+    console.log(renderAlurGuide());
+    return;
+  }
+
+  if (['input', 'inputs', 'laporan'].includes(subcmd)) {
+    console.log(renderInputCatalog());
     return;
   }
 
