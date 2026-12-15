@@ -291,11 +291,12 @@ export const COMMANDS = [
       { flag: '--sisa', value: '', desc: 'Export hanya item sisa yang belum terpenuhi (estafet ke Sup 2)' },
       { flag: '--wa', value: '', desc: 'Sekalian buat file .txt siap copas ke WhatsApp' },
       { flag: '--wa-qty', value: '', desc: 'Sertakan angka qty (x5) pada teks WhatsApp' },
-      { flag: '--wa-batch', value: '<N>', desc: 'Pecah teks WA per N baris (default: 30)' },
+      { flag: '--wa-batch', value: '<N>', desc: 'Pecah teks WA per N baris (default: 30; isi 0 untuk gabung 1 bagian penuh)' },
       { flag: '--reply', value: '<file.xlsx>', desc: 'Path manual file balasan supplier (opsional)' },
     ],
     examples: [
       'ketoko rfq --wa                         # pecah otomatis per Sup 1 + teks WA',
+      'ketoko rfq --wa-qty --wa-batch 0        # teks WA + qty digabung 1 bagian penuh',
       'ketoko rfq --supplier GMT --wa          # gabung semua item Y ke GMT',
       'ketoko rfq --sisa --supplier BRADER --wa # estafet sisa order ke BRADER',
     ],
