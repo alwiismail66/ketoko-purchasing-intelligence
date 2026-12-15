@@ -588,7 +588,7 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
         if (!colItem && (h.includes('grup') || h.includes('nama') || h.includes('item'))) colItem = c;
-        if (!colFreq && (h.includes('kali') || h.includes('freq') || h.includes('total'))) colFreq = c;
+        if (!colFreq && (h.includes('frekuensi') || h.includes('kali') || h.includes('freq') || h.includes('total'))) colFreq = c;
         if (!colCab && h.includes('cabang')) colCab = c;
         if (!colRek && (h.includes('rekomendasi') || h.includes('status'))) colRek = c;
       }
@@ -632,7 +632,7 @@ async function readDailyLostSalesExcel(filePath, fallbackDateStr) {
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
         if (!colItem && (h.includes('item') || h.includes('nama'))) colItem = c;
-        if (!colFreq && (h.includes('kali') || h.includes('freq') || h.includes('jumlah'))) colFreq = c;
+        if (!colFreq && (h.includes('frekuensi') || h.includes('kali') || h.includes('freq') || h.includes('jumlah'))) colFreq = c;
         if (!colCab && h.includes('cabang')) colCab = c;
       }
       if (colItem) {
@@ -688,7 +688,7 @@ async function readBranchStocksFromInput(inputDir) {
         for (let c = 1; c <= row.cellCount; c++) {
           const h = str(cellVal(row.getCell(c))).toLowerCase();
           if (h.includes('grup') || h === 'rak') colGrup = c;
-          if (h === 'akhir' || h.includes('stok akhir') || h === 'stok') colStok = c;
+          if (h.includes('sisa stok') || h === 'akhir' || h.includes('stok akhir') || h === 'stok') colStok = c;
         }
         if (colStok) {
           hdr = r;
@@ -713,7 +713,7 @@ async function readBranchStocksFromInput(inputDir) {
   return byGrup;
 }
 
-async function readStokTsgdMap(inputDir) {
+async function readStokTsgdMap(inputDir, masterMeta = new Map()) {
   const byGrup = new Map();
   if (!inputDir || !fs.existsSync(inputDir)) return byGrup;
   const f = fs
@@ -725,26 +725,36 @@ async function readStokTsgdMap(inputDir) {
     await wb.xlsx.readFile(path.join(inputDir, f));
     const ws = wb.worksheets[0];
     if (!ws) return byGrup;
+    let colKode = 1;
     let colGrup = 0;
     let colStok = 0;
     let hdr = 1;
     for (let r = 1; r <= Math.min(8, ws.rowCount); r++) {
       const row = ws.getRow(r);
+      let colRakFallback = 0;
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
-        if (h.includes('rak') || h.includes('grup')) colGrup = c;
-        if (h === 'stok' || h.includes('stok ready') || h.includes('jumlah')) colStok = c;
+        if (h.includes('kode')) colKode = c;
+        if (!colGrup && h.includes('grup')) colGrup = c;
+        else if (!colRakFallback && h === 'rak') colRakFallback = c;
+        if (h === 'stok' || h.includes('stok ready') || h === 'jumlah') colStok = c;
       }
+      if (!colGrup && colRakFallback) colGrup = colRakFallback;
       if (colGrup && colStok) {
         hdr = r;
         break;
       }
     }
-    if (!colGrup || !colStok) return byGrup;
+    if (!colStok) return byGrup;
     for (let r = hdr + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
-      const rawG = str(cellVal(row.getCell(colGrup)));
-      const grup = rawG.includes('|') ? rawG.slice(0, rawG.indexOf('|')).trim() : rawG;
+      const rawG = colGrup ? str(cellVal(row.getCell(colGrup))) : '';
+      const kode = colKode ? str(cellVal(row.getCell(colKode))) : '';
+      const grup = rawG
+        ? rawG.includes('|')
+          ? rawG.slice(0, rawG.indexOf('|')).trim()
+          : rawG
+        : masterMeta.get(kode)?.grup || '';
       const qty = parseNum(cellVal(row.getCell(colStok)));
       if (!grup || qty <= 0) continue;
       const nk = normKey(grup);
@@ -835,7 +845,7 @@ async function main() {
   const masterMeta = await loadDatasheetMeta(masterPath);
   const deviceMaster = await loadDeviceMaster();
   const branchStocksByGrup = await readBranchStocksFromInput(dayPaths.inputDir);
-  const stokTsgdMap = await readStokTsgdMap(dayPaths.inputDir);
+  const stokTsgdMap = await readStokTsgdMap(dayPaths.inputDir, masterMeta);
   const poJalanMap = await readOutstandingPoMap(dayPaths.inputDir, masterMeta);
 
   const { salesFile, returFile } = await detectSalesAndReturFiles(dayPaths.inputDir, args.date);

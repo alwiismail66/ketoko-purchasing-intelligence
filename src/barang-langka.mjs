@@ -1183,11 +1183,14 @@ async function readStokTotalFromInput(inputDir) {
     let hdr = 1;
     for (let r = 1; r <= Math.min(8, ws.rowCount); r++) {
       const row = ws.getRow(r);
+      let colRakFallback = 0;
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
-        if (h.includes('rak') || h.includes('grup')) colGrup = c;
+        if (!colGrup && h.includes('grup')) colGrup = c;
+        else if (!colRakFallback && h === 'rak') colRakFallback = c;
         if (h === 'stok' || h.includes('stok ready') || h.includes('jumlah')) colStok = c;
       }
+      if (!colGrup && colRakFallback) colGrup = colRakFallback;
       if (colGrup && colStok) {
         hdr = r;
         break;
@@ -1240,7 +1243,7 @@ async function readLostSales14H(opsRoot, targetDateStr, windowDays = 14) {
           for (let c = 1; c <= row.cellCount; c++) {
             const h = str(cellVal(row.getCell(c))).toLowerCase();
             if (!colItem && (h.includes('grup') || h.includes('nama') || h.includes('item'))) colItem = c;
-            if (!colFreq && (h.includes('kali') || h.includes('freq') || h.includes('permintaan') || h.includes('qty'))) colFreq = c;
+            if (!colFreq && (h.includes('frekuensi') || h.includes('kali') || h.includes('freq') || h.includes('permintaan') || h.includes('qty'))) colFreq = c;
           }
           if (colItem) {
             hdr = r;
