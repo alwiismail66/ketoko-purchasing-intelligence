@@ -704,9 +704,27 @@ export function buildRows(
     const smQty = Math.ceil(keluarPerHari * sm);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
     const rebalance = computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan);
+    const fmtBr = (br, short) => {
+      if (!rec.branches || !rec.branches.has(br)) return `${short}:✓`;
+      return `${short}:${rec.branchStocks ? rec.branchStocks[br] ?? 0 : 0}`;
+    };
     const stokPerCab = rec.branchStocks
-      ? `BJ:${rec.branchStocks.TSBJ ?? 0} BS:${rec.branchStocks.TSBS ?? 0} SR:${rec.branchStocks.TSSR ?? 0} UT:${rec.branchStocks.UTM ?? 0}`
+      ? `${fmtBr('TSBJ', 'BJ')} ${fmtBr('TSBS', 'BS')} ${fmtBr('TSSR', 'SR')} ${fmtBr('UTM', 'UT')}`
       : '-';
+
+    // Simpan rincian per cabang (Jual 90H & Stok) untuk Sheet 6_Detail_Per_Cabang
+    const branchBreakdown = {};
+    for (const br of BRANCHES) {
+      const inPo = Boolean(rec.branches && rec.branches.has(br));
+      const brSales =
+        useNetSales && salesByBranchMap
+          ? salesByBranchMap.get(`${br}::${rec.key}`) || 0
+          : rec.branchKeluar
+            ? rec.branchKeluar[br] || 0
+            : 0;
+      const brStock = inPo ? (rec.branchStocks ? rec.branchStocks[br] ?? 0 : 0) : null; // null = Aman (>= SM)
+      branchBreakdown[br] = { sales: brSales, stock: brStock, inPo };
+    }
 
     rows.push({
       key: rec.key,
@@ -719,6 +737,7 @@ export function buildRows(
       smQty,
       totalStokCab: rec.totalStokCab,
       stokPerCab,
+      branchBreakdown,
       stokGd,
       poBerjalan,
       totalKebutuhan: effectiveKebutuhan,
@@ -860,7 +879,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   ws.getCell('M2').value = { formula: `COUNTIF(A${dataStartRow}:A${lastRow},"*Y*")`, result: 0 };
   ws.getCell('N2').value = `/ ${rows.length} item`;
   ws.mergeCells('O2:Q2');
-  ws.getCell('O2').value = 'BJ=Banjaran BS=Bojong SR=Soreang UT=Utama';
+  ws.getCell('O2').value = 'BJ=Banjaran BS=Bojong SR=Soreang UT=Utama | ✓=Aman';
 
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
@@ -1622,6 +1641,89 @@ function writeRebalancingSheet(wb, grupRows, nonGrupRows) {
   return { count: candidates.length, totalSaranTf, totalHemat };
 }
 
+function writeBranchDetailSheet(wb, grupRows) {
+  const ws = wb.addWorksheet('6_Detail_Per_Cabang', { views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }] });
+  ws.getCell('A1').value = 'RINCIAN PENJUALAN (90H) & STOK PER CABANG (TSBJ, TSBS, TSSR, UTM)';
+  ws.getCell('A1').font = FONT_TITLE;
+  ws.mergeCells('A1:L1');
+  ws.getCell('A2').value =
+    'Catatan: Tanda "✓" pada kolom Stok berarti cabang tersebut TIDAK masuk daftar butuh PO (stoknya sudah aman >= SM).';
+  ws.getCell('A2').font = FONT_SUBTITLE;
+  ws.mergeCells('A2:L2');
+
+  const headers = [
+    'Prioritas',
+    'Nama Grup',
+    'Saran Beli',
+    'Jual 90H',
+    'Jual BJ',
+    'Stok BJ',
+    'Jual BS',
+    'Stok BS',
+    'Jual SR',
+    'Stok SR',
+    'Jual UT',
+    'Stok UT',
+  ];
+  const hRow = ws.getRow(3);
+  hRow.height = 22;
+  headers.forEach((h, i) => {
+    const c = i + 1;
+    const cell = hRow.getCell(c);
+    cell.value = h;
+    cell.fill = c <= 4 ? FILL_NAVY : FILL_SLATE;
+    cell.font = FONT_HDR;
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.border = makeBorder({ leftDivider: [5, 7, 9, 11].includes(c) });
+  });
+
+  grupRows.forEach((rec, idx) => {
+    const row = ws.getRow(idx + 4);
+    row.height = 19;
+    const zebra = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+    const bb = rec.branchBreakdown || {};
+    const stVal = (br) => (bb[br] && bb[br].inPo ? bb[br].stock ?? 0 : '✓');
+    const slVal = (br) => (bb[br] ? bb[br].sales || 0 : 0);
+
+    const vals = [
+      rec.prioritas,
+      rec.key,
+      rec.saranBeli,
+      rec.totalKeluar,
+      slVal('TSBJ'),
+      stVal('TSBJ'),
+      slVal('TSBS'),
+      stVal('TSBS'),
+      slVal('TSSR'),
+      stVal('TSSR'),
+      slVal('UTM'),
+      stVal('UTM'),
+    ];
+    vals.forEach((v, i) => {
+      const c = i + 1;
+      const cell = row.getCell(c);
+      cell.value = v;
+      cell.font = v === '✓' ? FONT_SUCCESS : FONT_BASE;
+      cell.fill = zebra;
+      cell.border = makeBorder({ leftDivider: [5, 7, 9, 11].includes(c) });
+      if (c === 1 || v === '✓') {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else if (c >= 3) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        cell.numFmt = NUM_FMT_QTY_DASH;
+      } else {
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      }
+    });
+  });
+
+  [22, 36, 11, 10, 9, 9, 9, 9, 9, 9, 9, 9].forEach((w, i) => {
+    ws.getColumn(i + 1).width = w;
+  });
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: Math.max(3, grupRows.length + 3), column: 12 } };
+  applyPrintSetup(ws, { orientation: 'landscape', printTitlesRow: '1:3' });
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   const dayPaths = args.dir ? resolveDayPaths(args.date) : ensureDayDirs(args.date);
@@ -1916,6 +2018,7 @@ async function main() {
   });
 
   const rebalSummary = writeRebalancingSheet(wb, grupRows, nonGrupRows);
+  writeBranchDetailSheet(wb, grupRows);
 
   const outPath = await writeWorkbookAtomically(wb, rawOutPath, { overwrite: args.overwrite });
 

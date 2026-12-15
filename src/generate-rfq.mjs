@@ -184,18 +184,18 @@ function detectPoSheetColumns(ws, isNonGrup) {
     saranBeli: 12,
     qtyBeli: 13,
   };
-  for (let r = 1; r <= Math.min(6, ws.rowCount); r++) {
+  for (let r = 1; r <= Math.min(8, ws.rowCount); r++) {
     const row = ws.getRow(r);
-    let foundPilih = false;
+    let pilihCol = 0;
+    let hasItemHeader = false;
     for (let c = 1; c <= row.cellCount; c++) {
       const h = str(cellVal(row.getCell(c))).toLowerCase();
-      if (h.includes('pilih')) {
-        headerRow = r;
-        cols.pilih = c;
-        foundPilih = true;
-      }
+      if (!pilihCol && h.startsWith('pilih')) pilihCol = c;
+      if (h === 'nama grup' || h === 'kode item' || h.includes('saran beli')) hasItemHeader = true;
     }
-    if (foundPilih) {
+    if (pilihCol && hasItemHeader) {
+      headerRow = r;
+      cols.pilih = pilihCol;
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
         if (h === 'nama grup' || h === 'kode item') cols.key = c;

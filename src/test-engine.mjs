@@ -143,7 +143,7 @@ async function run() {
       { periode: 90, sm: 9, batasLaris: 10 }
     );
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].stokPerCab, 'BJ:20 BS:0 SR:0 UT:0', 'Should expose compact per-branch stock breakdown');
+    assert.equal(rows[0].stokPerCab, 'BJ:20 BS:0 SR:✓ UT:✓', 'Should show ✓ for safe branches not in PO Khusus Grup');
     assert.equal(rows[0].totalKebutuhan, 5, 'Cabang TSBS stockout must NOT be masked by TSBJ overstock');
     assert.equal(rows[0].saranBeli, 5);
     assert.equal(rows[0].estHargaSatuan, 125000, 'Must fall back to Datasheet HPP when totalKebutuhan raw is 0');
@@ -196,9 +196,11 @@ async function run() {
       const poPath = path.join(tmpDir, '02_PO_test.xlsx');
       const wb = new ExcelJS.Workbook();
       const s1 = wb.addWorksheet('1_Hasil_PO_Grup');
-      s1.getRow(4).values = ['Pilih (Y)', 'Prioritas', 'Nama Grup', 'Jenis', 'Fase HP', 'Saran Beli', 'Qty Beli'];
-      s1.getRow(5).values = ['Y', 'P1', 'ITEM ALPHA', 'LCD', '2024 • PRIME', 5, null];
-      s1.getRow(6).values = ['Y', 'P1', 'ITEM BETA', 'LCD', '2024 • PRIME', 3, 4];
+      // Row 1 memuat kalimat instruksi yang mengandung kata "Pilih" -> tidak boleh menipu detectPoSheetColumns!
+      s1.getCell('H1').value = 'Pilih "Y" di kol A & ubah Qty Beli di kol H.';
+      s1.getRow(4).values = ['Pilih (Y)', 'Prioritas', 'Nama Grup', 'Jenis', 'Fase HP', 'Stok Per Cab', 'Saran Beli', 'Qty Beli'];
+      s1.getRow(5).values = ['Y', 'P1', 'ITEM ALPHA', 'LCD', '2024 • PRIME', 'BJ:0 BS:✓ SR:✓ UT:✓', 5, null];
+      s1.getRow(6).values = ['Y', 'P1', 'ITEM BETA', 'LCD', '2024 • PRIME', 'BJ:1 BS:✓ SR:✓ UT:✓', 3, 4];
 
       const s3 = wb.addWorksheet('3_Kerja_PO_Estafet');
       s3.getRow(4).values = ['Tipe', 'Nama Grup / Kode Item', 'Jenis', 'Prioritas', 'Saran Beli', 'Est. Harga', 'Qty Final', 'Est. Total', 'Total Deal', 'Sup 1', 'Deal 1', 'Sisa 1', 'Sup 2', 'Deal 2', 'Sisa 2', 'Sup 3', 'Deal 3'];
