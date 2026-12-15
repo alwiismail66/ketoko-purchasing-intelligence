@@ -480,6 +480,163 @@ async function main() {
   applyPrintSetup(ws3, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
   applyPrintSetup(ws4, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
 
+  // Sheet 5: 5_Grup_Campur_Tier_Frame (urut dari Jual 90H tertinggi — prinsip 80/20!)
+  const COLOR_PATTERNS = [
+    ['BLACK', /\b(?:BLACK|HITAM|BLK|HTM)\b/i],
+    ['WHITE', /\b(?:WHITE|PUTIH|WHT|PTH)\b/i],
+    ['BLUE', /\b(?:BLUE|BIRU)\b/i],
+    ['GREEN', /\b(?:GREEN|HIJAU)\b/i],
+    ['GOLD', /\b(?:GOLD|EMAS)\b/i],
+    ['RED', /\b(?:RED|MERAH)\b/i],
+    ['PURPLE', /\b(?:PURPLE|UNGU|VIOLET)\b/i],
+    ['PINK', /\b(?:PINK|ROSE)\b/i],
+  ];
+  const TIER_PATTERNS = [
+    ['OLED/AMOLED', /\b(?:OLED|AMOLED|SUPER\s*AMOLED|SOFT\s*OLED|HARD\s*OLED)\b/i],
+    ['ORI/COPOTAN', /\b(?:ORI\s*100|ORIGINAL|SEIN|SERVICE\s*PACK|COPOTAN|ORI\s*NEW)\b/i],
+    ['INCELL/TFT', /\b(?:INCELL|IN-CELL|INCEL|TFT|\bINC\b)\b/i],
+    ['OG/STD', /\b(?:OG|ORIGO|CROWN|SHINESTAR|LF|MGKU|MEETOO|DIAMOND|WIXEL|MOSHI|POZI|SUNSHINE)\b/i],
+  ];
+  const grupMap = new Map();
+  for (const r of enriched) {
+    if (String(r.jenis || '').toUpperCase() === 'STOP ORDER') continue;
+    const rawRak = String(r.rak || '').trim();
+    if (!rawRak) continue;
+    const grup = rawRak.includes('|') ? rawRak.slice(0, rawRak.indexOf('|')).trim() : rawRak;
+    if (!grup || /^(RAM|CHECKED|UMUM|LAINNYA)$/i.test(grup)) continue;
+    const nk = grup.toUpperCase().replace(/\s+/g, ' ');
+    if (!grupMap.has(nk)) {
+      grupMap.set(nk, { grup, jenis: r.jenis || '', totalSales90: 0, skus: [] });
+    }
+    const g = grupMap.get(nk);
+    g.totalSales90 += r.netSales || 0;
+    g.skus.push(r);
+  }
+
+  const mixedGroups = [];
+  for (const g of grupMap.values()) {
+    if (g.skus.length < 2) continue;
+    const tiers = new Set();
+    const colors = new Set();
+    let hasFrame = false;
+    let hasNonFrame = false;
+    const isLcd = /\bLCD\b/i.test(`${g.grup} ${g.jenis}`);
+    const isColorSensitive = /\b(BACKDOOR|BACK\s*COVER|SIMTRAY|HOUSING|TOMBOL|MIDDLE|BEZZEL|BEZEL|KACA\s*KAMERA)\b/i.test(
+      `${g.grup} ${g.jenis}`
+    );
+
+    for (const s of g.skus) {
+      const nm = String(s.nama || '');
+      for (const [tName, re] of TIER_PATTERNS) {
+        if (re.test(nm)) tiers.add(tName);
+      }
+      if (isLcd) {
+        if (/\+\s*FRAME|\bWITH\s*FRAME\b|\bW\/\s*FRAME\b/i.test(nm)) hasFrame = true;
+        else hasNonFrame = true;
+        // Untuk LCD hanya cek kontras BLACK vs WHITE (abaikan merek LF SILVER)
+        if (/\b(?:BLACK|HITAM|BLK)\b/i.test(nm)) colors.add('BLACK');
+        if (/\b(?:WHITE|PUTIH|WHT)\b/i.test(nm)) colors.add('WHITE');
+      } else if (isColorSensitive) {
+        for (const [cName, re] of COLOR_PATTERNS) {
+          if (re.test(nm)) colors.add(cName);
+        }
+      }
+    }
+
+    const hasTierConflict =
+      (tiers.has('OLED/AMOLED') && (tiers.has('INCELL/TFT') || tiers.has('OG/STD'))) ||
+      (tiers.has('ORI/COPOTAN') && (tiers.has('INCELL/TFT') || tiers.has('OG/STD')));
+    const hasFrameConflict = isLcd && hasFrame && hasNonFrame;
+    const hasColorConflict = colors.size > 1;
+
+    if (!hasTierConflict && !hasFrameConflict && !hasColorConflict) continue;
+
+    const tags = [];
+    const details = [];
+    const advices = [];
+    if (hasTierConflict) {
+      tags.push('CAMPUR TIER');
+      details.push(`Tier: ${[...tiers].join(' + ')}`);
+      advices.push('Pisahkan Rak khusus OLED/ORI dari Incell/STD');
+    }
+    if (hasFrameConflict) {
+      tags.push('CAMPUR +FRAME');
+      details.push('Ada +FRAME & Non-Frame');
+      advices.push('Pisahkan Rak khusus +FRAME');
+    }
+    if (hasColorConflict) {
+      tags.push('CAMPUR WARNA');
+      details.push(`Warna: ${[...colors].join(' + ')}`);
+      advices.push('Pisahkan Rak per warna');
+    }
+
+    mixedGroups.push({
+      grup: g.grup,
+      jenis: g.jenis,
+      totalSales90: g.totalSales90,
+      skuCount: g.skus.length,
+      conflictType: tags.join(' + '),
+      detail: details.join(' | '),
+      samples: g.skus
+        .slice(0, 4)
+        .map((x) => x.nama)
+        .join(' ; '),
+      advice: advices.join('; '),
+    });
+  }
+
+  mixedGroups.sort((a, b) => b.totalSales90 - a.totalSales90 || b.skuCount - a.skuCount || a.grup.localeCompare(b.grup));
+
+  const ws5 = wb.addWorksheet('5_Grup_Campur_Tier_Frame', { views: [{ state: 'frozen', xSplit: 2, ySplit: 2 }] });
+  ws5.mergeCells('A1:I1');
+  ws5.getCell('A1').value =
+    `AUDIT GRUP CAMPUR TIER / +FRAME / WARNA (${mixedGroups.length} grup — diurutkan dari Jual 90H tertinggi, rapikan Top 20-30 dulu!)`;
+  ws5.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF991B1B' } };
+  styleHeader(ws5, 2, [
+    'No',
+    'Nama Grup (Rak)',
+    'Jenis',
+    'Jual 90H',
+    'Jml SKU',
+    'Jenis Konflik',
+    'Detail Temuan',
+    'Contoh SKU di Dalam Grup',
+    'Saran Pemisahan',
+  ]);
+  mixedGroups.forEach((m, idx) => {
+    const row = ws5.getRow(3 + idx);
+    row.height = 20;
+    const vals = [idx + 1, m.grup, m.jenis, m.totalSales90, m.skuCount, m.conflictType, m.detail, m.samples, m.advice];
+    vals.forEach((v, i) => {
+      const c = i + 1;
+      const cell = row.getCell(c);
+      cell.value = v;
+      cell.font = { name: 'Calibri', size: 10, bold: c === 4 || c === 6 };
+      cell.border = BORDER_THIN;
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: c === 1 || c === 6 ? 'center' : c === 4 || c === 5 ? 'right' : 'left',
+      };
+      if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+    });
+    row.getCell(4).numFmt = '#,##0';
+    row.getCell(5).numFmt = '#,##0';
+    row.getCell(6).fill = m.conflictType.includes('FRAME') || m.conflictType.includes('TIER') ? FILL_RED : FILL_YELLOW;
+  });
+  ws5.columns = [
+    { width: 6 },
+    { width: 42 },
+    { width: 18 },
+    { width: 11 },
+    { width: 10 },
+    { width: 24 },
+    { width: 32 },
+    { width: 55 },
+    { width: 36 },
+  ];
+  ws5.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, mixedGroups.length + 2), column: 9 } };
+  applyPrintSetup(ws5, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:2' });
+
   const rawOut = args.out || path.join(dayPaths.outputDirs.analisa, `06_Audit_Katalog_${args.date}.xlsx`);
   const outPath = await writeWorkbookAtomically(wb, rawOut, { overwrite: args.overwrite });
 
@@ -491,6 +648,7 @@ async function main() {
   console.log(`  Kandidat STOP  : ${actionSummary.get('Kandidat STOP ORDER') || 0} SKU (Stok 0, Sales 0, <= ${args.cutoffYear})`);
   console.log(`  Cuci Gudang    : ${actionSummary.get('Cuci Gudang (Stok > 0)') || 0} SKU (Stok > 0, Sales 0, <= ${args.cutoffYear})`);
   console.log(`  HP Legendaris  : ${actionSummary.get('HP Legendaris (Masih Laku)') || 0} SKU (Masih laku walau <= ${args.cutoffYear})`);
+  console.log(`  Grup Campur    : ${mixedGroups.length} grup (campur Tier OLED/ORI vs Incell, +Frame, atau Warna -> cek Sheet 5!)`);
   console.log(`  Output File    : ${outPath}`);
 }
 
