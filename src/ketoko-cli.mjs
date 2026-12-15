@@ -4,7 +4,7 @@
  *   list | ls | help [cmd] | status [--date ...] | completion [bash|zsh] | --version | unknown
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   CLI_VERSION,
   findCommand,
@@ -18,6 +18,11 @@ import {
   suggestCommand,
 } from './cli-meta.mjs';
 
+function hasBinary(cmd) {
+  const check = spawnSync('which', [cmd], { stdio: 'ignore' });
+  return !check.error && check.status === 0;
+}
+
 function copyToClipboard(text) {
   const candidates = [
     ['wl-copy', []],
@@ -26,8 +31,20 @@ function copyToClipboard(text) {
     ['pbcopy', []],
   ];
   for (const [cmd, args] of candidates) {
-    const res = spawnSync(cmd, args, { input: text, encoding: 'utf8' });
-    if (!res.error && res.status === 0) return cmd;
+    if (!hasBinary(cmd)) continue;
+    try {
+      // Gunakan detached + stdio ignore pada stdout/stderr agar proses daemon clipboard Linux
+      // (xclip/wl-copy) tidak membuat terminal hang menunggu pipa output tertutup.
+      const child = spawn(cmd, args, {
+        detached: true,
+        stdio: ['pipe', 'ignore', 'ignore'],
+      });
+      child.stdin.end(text);
+      child.unref();
+      return cmd;
+    } catch {
+      // coba kandidat berikutnya
+    }
   }
   return null;
 }
@@ -70,18 +87,16 @@ async function main() {
       else if (!a.startsWith('-') && !topic) topic = a.trim();
     }
     const opts = { ...(dateStr ? { dateStr } : {}), supplierName };
+    console.log(renderPromptTemplates(topic, { ...opts, raw }));
     if (doCopy) {
       const plain = renderPromptTemplates(topic, { ...opts, raw: true, useColor: false });
       const used = copyToClipboard(plain);
-      console.log(renderPromptTemplates(topic, { ...opts, raw }));
       if (used) {
         console.error(`\n[OK] Prompt tersalin ke clipboard (via ${used}) — tinggal Ctrl+V di chat baru Antigravity!`);
       } else {
         console.error('\n[INFO] Tool clipboard (wl-copy/xclip/xsel/pbcopy) tidak ditemukan — silakan copas teks di atas.');
       }
-      return;
     }
-    console.log(renderPromptTemplates(topic, { ...opts, raw }));
     return;
   }
 
