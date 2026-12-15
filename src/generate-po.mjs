@@ -1806,21 +1806,26 @@ async function main() {
     );
   }
 
-  const lostSalesMap = await readLostSalesFreq(lostSalesFiles.map((f) => f.path));
-  // Gabungkan dengan _master/Lost_Sales_Backlog.xlsx agar item aktif >14H tidak hilang dari radar PO
-  try {
-    const lsBacklog = await readLostSalesBacklogWorkbook(resolveLostSalesBacklogPath());
-    if (lsBacklog.exists && lsBacklog.backlog.length > 0) {
-      const activeFromBacklog = buildActiveLostSalesMapForPo(lsBacklog.backlog);
-      for (const [k, freq] of activeFromBacklog.entries()) {
-        lostSalesMap.set(k, Math.max(lostSalesMap.get(k) || 0, freq));
+  let lostSalesMap = new Map();
+  let usedBacklogSingleSource = false;
+  // Single Source of Truth: jika _master/Lost_Sales_Backlog.xlsx ada (dan user tidak override --lost-sales),
+  // baca HANYA item aktif butuh beli (Belum Order/Parsial/Langka) agar item Selesai/Siap Transfer tidak gentayangan 14H.
+  if (!args.lostSales) {
+    try {
+      const lsBacklog = await readLostSalesBacklogWorkbook(resolveLostSalesBacklogPath());
+      if (lsBacklog.exists) {
+        lostSalesMap = buildActiveLostSalesMapForPo(lsBacklog.backlog);
+        usedBacklogSingleSource = true;
+        console.log(
+          `  LS Backlog     : Single Source aktif (${lostSalesMap.size} grup Belum Order/Parsial/Langka; item Selesai/Siap Transfer disaring)`
+        );
       }
-      if (activeFromBacklog.size > 0) {
-        console.log(`  LS Backlog     : ${activeFromBacklog.size} grup aktif (Belum Order/Parsial/Langka) dimuat`);
-      }
+    } catch {
+      // Fallback ke rolling 14H di bawah bila backlog tidak terbaca
     }
-  } catch {
-    // Opsional: abaikan jika backlog belum tersedia
+  }
+  if (!usedBacklogSingleSource) {
+    lostSalesMap = await readLostSalesFreq(lostSalesFiles.map((f) => f.path));
   }
   const salesData = await readSalesDetailed(salesFile?.path, combinedMeta);
   const returData = await readReturDetailed(returFile?.path, combinedMeta);
