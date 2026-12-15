@@ -190,8 +190,8 @@ function detectPoSheetColumns(ws, isNonGrup) {
     let hasItemHeader = false;
     for (let c = 1; c <= row.cellCount; c++) {
       const h = str(cellVal(row.getCell(c))).toLowerCase();
-      if (!pilihCol && h.startsWith('pilih')) pilihCol = c;
-      if (h === 'nama grup' || h === 'kode item' || h.includes('saran beli')) hasItemHeader = true;
+      if (!pilihCol && h.startsWith('pilih') && h.length <= 20) pilihCol = c;
+      if (h === 'nama grup' || h === 'kode item') hasItemHeader = true;
     }
     if (pilihCol && hasItemHeader) {
       headerRow = r;
