@@ -143,6 +143,7 @@ async function run() {
       { periode: 90, sm: 9, batasLaris: 10 }
     );
     assert.equal(rows.length, 1);
+    assert.equal(rows[0].stokPerCab, 'BJ:20 BS:0 SR:0 UT:0', 'Should expose compact per-branch stock breakdown');
     assert.equal(rows[0].totalKebutuhan, 5, 'Cabang TSBS stockout must NOT be masked by TSBJ overstock');
     assert.equal(rows[0].saranBeli, 5);
     assert.equal(rows[0].estHargaSatuan, 125000, 'Must fall back to Datasheet HPP when totalKebutuhan raw is 0');

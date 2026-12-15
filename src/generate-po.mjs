@@ -704,6 +704,9 @@ export function buildRows(
     const smQty = Math.ceil(keluarPerHari * sm);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
     const rebalance = computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan);
+    const stokPerCab = rec.branchStocks
+      ? `BJ:${rec.branchStocks.TSBJ ?? 0} BS:${rec.branchStocks.TSBS ?? 0} SR:${rec.branchStocks.TSSR ?? 0} UT:${rec.branchStocks.UTM ?? 0}`
+      : '-';
 
     rows.push({
       key: rec.key,
@@ -715,6 +718,7 @@ export function buildRows(
       keluarPerHari,
       smQty,
       totalStokCab: rec.totalStokCab,
+      stokPerCab,
       stokGd,
       poBerjalan,
       totalKebutuhan: effectiveKebutuhan,
@@ -787,6 +791,7 @@ export function enrichRowsWithLangka(rows, langkaLookup, { hppMap = null, device
       keluarPerHari: 0,
       smQty: 0,
       totalStokCab: 0,
+      stokPerCab: 'BJ:0 BS:0 SR:0 UT:0',
       stokGd: 0,
       poBerjalan: 0,
       totalKebutuhan: 0,
@@ -858,7 +863,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
     row.height = 21;
-    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24]) {
+    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25]) {
       const cell = row.getCell(c);
       cell.fill = FILL_PARAM;
       cell.font = FONT_BOLD;
@@ -874,6 +879,12 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   ws.getCell('W2').value = 'Sumber: _master/Barang_Langka.xlsx';
   ws.getCell('W2').font = FONT_SUBTITLE;
   ws.getCell('W2').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getCell('Y1').value = 'BJ=Banjaran BS=Bojong';
+  ws.getCell('Y1').font = FONT_SUBTITLE;
+  ws.getCell('Y1').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getCell('Y2').value = 'SR=Soreang UT=Utama';
+  ws.getCell('Y2').font = FONT_SUBTITLE;
+  ws.getCell('Y2').alignment = { horizontal: 'center', vertical: 'middle' };
   for (const addr of ['C1', 'E1', 'G1', 'C2']) {
     ws.getCell(addr).fill = FILL_INPUT;
     ws.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
@@ -891,6 +902,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     { from: 10, to: 15, label: 'STOK, KECEPATAN & OPSI TF CABANG', fill: FILL_SLATE },
     { from: 16, to: 22, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
     { from: 23, to: 24, label: 'BARANG LANGKA (ADVISORY)', fill: FILL_AMBER_DARK },
+    { from: 25, to: 25, label: 'SEBARAN STOK', fill: FILL_SLATE },
   ];
   const gRow = ws.getRow(3);
   gRow.height = 19;
@@ -932,6 +944,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     '_PickIdx',
     'Status Langka',
     'Saran Buffer',
+    'Stok Per Cab',
   ];
   const hRow = ws.getRow(4);
   hRow.height = 24;
@@ -946,12 +959,12 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
           ? FILL_EMERALD
           : c === 15
             ? FILL_PURPLE
-            : c >= 23
+            : c === 23 || c === 24
               ? FILL_AMBER_DARK
               : FILL_SLATE;
     cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 });
+    cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 || c === 25 });
   });
 
   // Data rows (Row 5+)
@@ -1002,19 +1015,20 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
       formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `V${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
       result: 0,
     };
-    // Visible Advisory Columns W..X (muncul langsung di kanan Opsi TF Cabang tanpa menggeser P..V)
+    // Visible Advisory Columns W..Y (muncul langsung di kanan Opsi TF Cabang tanpa menggeser P..V)
     row.getCell(23).value = rec.statusLangka || '-';
     row.getCell(24).value = rec.saranBufferLangka || 0;
+    row.getCell(25).value = rec.stokPerCab || '-';
 
-    for (let c = 1; c <= 24; c++) {
+    for (let c = 1; c <= 25; c++) {
       const cell = row.getCell(c);
-      cell.font = c >= 10 && c <= 15 ? FONT_MUTED : FONT_BASE;
+      cell.font = (c >= 10 && c <= 15) || c === 25 ? FONT_MUTED : FONT_BASE;
       cell.fill = zebraFill;
-      cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 });
+      cell.border = makeBorder({ leftDivider: c === 6 || c === 10 || c === 16 || c === 23 || c === 25 });
       cell.alignment = {
         vertical: 'middle',
         horizontal:
-          c === 1 || c === 5 || c === 9 || c === 15 || c === 16 || c === 21 || c === 23
+          c === 1 || c === 5 || c === 9 || c === 15 || c === 16 || c === 21 || c === 23 || c === 25
             ? 'center'
             : [6, 7, 8, 10, 11, 12, 13, 14, 17, 18, 19, 20, 24].includes(c)
               ? 'right'
@@ -1095,9 +1109,10 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     { width: 8, hidden: true }, // V: _PickIdx
     { width: 22 }, // W: Status Langka (advisory)
     { width: 12 }, // X: Saran Buffer (advisory)
+    { width: 24 }, // Y: Stok Per Cab (BJ/BS/SR/UT)
   ];
 
-  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 24 } };
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 25 } };
   applyYesDropdownValidation(ws, 'A', dataStartRow, lastRow);
   applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'O');
   applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:4' });
