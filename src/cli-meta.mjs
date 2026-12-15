@@ -12,6 +12,7 @@ import {
   resolveBarangLangkaPath,
   resolveDatasheetMaster,
   resolveDayPaths,
+  resolveLostSalesBacklogPath,
 } from './ops-paths.mjs';
 import { resolveDeviceMasterPath } from './device-master.mjs';
 import { detectSalesAndReturFiles, evaluatePeriodGuard } from './sales-reader.mjs';
@@ -218,22 +219,27 @@ export const COMMANDS = [
   {
     name: 'lost-sales',
     group: 'daily',
-    summary: 'Analisa Lost Sales dari chat WA cabang (03_Lost_Sales)',
-    usage: 'ketoko lost-sales --input <file.json> [opsi]',
+    summary: 'Analisa Lost Sales WA + update _master/Lost_Sales_Backlog.xlsx',
+    usage: 'ketoko lost-sales --input <file.json> [opsi]  |  ketoko lost-sales --sync',
     quickExample: 'ketoko lost-sales --input lost_sales.json',
-    outputDir: 'output/03_lost_sales/',
+    outputDir: 'output/03_lost_sales/ & _master/Lost_Sales_Backlog.xlsx',
     inputs: [
       { id: 'lost_sales_json', level: 'wajib' },
       { id: 'stok_tsgd', level: 'disarankan' },
-      { id: 'outstanding_po', level: 'disarankan' },
+      { id: 'po_grup', level: 'disarankan' },
+      { id: 'outstanding_po', level: 'opsional' },
+      { id: 'jual_90h', level: 'opsional' },
+      { id: 'barang_langka_master', level: 'opsional' },
       { id: 'datasheet', level: 'opsional' },
     ],
     options: [
       { flag: '--input', value: '<file.json>', desc: 'File JSON hasil ekstraksi Lost Sales WA' },
+      { flag: '--sync', value: '', desc: 'Refresh status backlog (Auto-Close cabang ready / Siap Transfer / Jual 90H)' },
       { flag: '--date', value: 'YYYY-MM-DD', desc: 'Tanggal operasional' },
     ],
     examples: [
       'ketoko lost-sales --input lost_sales.json',
+      'ketoko lost-sales --sync                     # update Auto-Close cabang ready tanpa input baru',
       'ketoko lost-sales --input lost_sales.json --date 2026-12-12',
     ],
   },
@@ -788,6 +794,7 @@ export async function runStatus(dateStr = getLocalDateStr(), { useColor = should
   const masterPath = resolveDatasheetMaster({ inputDir: paths.inputDir });
   const deviceMasterPath = resolveDeviceMasterPath();
   const langkaMasterPath = resolveBarangLangkaPath();
+  const lsBacklogPath = resolveLostSalesBacklogPath();
   const langkaTxt = fs
     .readdirSync(paths.inputDir)
     .find((f) => f.toLowerCase().endsWith('.txt') && /(barang[\s_-]*langka|kosong[\s_-]*supplier|oos[\s_-]*supplier)/i.test(f));
@@ -835,6 +842,11 @@ export async function runStatus(dateStr = getLocalDateStr(), { useColor = should
     fs.existsSync(langkaMasterPath)
       ? `  ${okTag} Barang Langka      : ${path.basename(langkaMasterPath)}${langkaTxt ? ` (+ input: ${langkaTxt})` : ''}`
       : `  ${warnTag} Barang Langka      : Belum dibuat${langkaTxt ? ` (input siap: ${langkaTxt} -> jalankan "ketoko langka")` : ''}`
+  );
+  lines.push(
+    fs.existsSync(lsBacklogPath)
+      ? `  ${okTag} Lost Sales Backlog : ${path.basename(lsBacklogPath)}`
+      : `  ${warnTag} Lost Sales Backlog : Belum dibuat (otomatis dibuat saat "ketoko lost-sales")`
   );
 
   lines.push('');

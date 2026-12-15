@@ -39,7 +39,23 @@ case "$cmd" in
     exec node "${REPO_ROOT}/src/generate-rfq.mjs" "$@"
     ;;
   lost-sales)
-    exec python3 "${REPO_ROOT}/scripts/generate_lost_sales_excel.py" "$@"
+    is_sync_only=0
+    sync_date_args=()
+    prev_arg=""
+    for arg in "$@"; do
+      if [[ "$arg" == "--sync" ]]; then
+        is_sync_only=1
+      fi
+      if [[ "$prev_arg" == "--date" ]]; then
+        sync_date_args=(--date "$arg")
+      fi
+      prev_arg="$arg"
+    done
+    if [[ "$is_sync_only" -eq 1 ]]; then
+      exec node "${REPO_ROOT}/src/lost-sales-backlog.mjs" "$@"
+    fi
+    python3 "${REPO_ROOT}/scripts/generate_lost_sales_excel.py" "$@"
+    node "${REPO_ROOT}/src/lost-sales-backlog.mjs" "${sync_date_args[@]}" || true
     ;;
   supplier)
     exec node "${REPO_ROOT}/scripts/compare-supplier-list.mjs" "$@"

@@ -38,6 +38,13 @@ import {
   writeBarangLangkaWorkbook,
 } from './barang-langka.mjs';
 import {
+  buildActiveLostSalesMapForPo,
+  evaluateLostSalesRecord,
+  getActiveLostSalesForSupplier,
+  readLostSalesBacklogWorkbook,
+  writeLostSalesBacklogWorkbook,
+} from './lost-sales-backlog.mjs';
+import {
   renderAlurGuide,
   renderCommandHelp,
   renderCommandList,
@@ -384,6 +391,117 @@ async function run() {
       assert.equal(exLarisPulled, 1, 'EX-LARIS active device must be pulled back into PO');
       assert.ok(poRows.some((r) => r.key === 'LCD REDMI 13C' && /EX-LARIS/i.test(r.statusLangka)));
       assert.equal(poRows.some((r) => r.key === 'LCD SAM J4'), false, 'EOL device must not be pulled as EX-LARIS');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('Lost Sales Backlog: multi-branch Auto-Close, TSGD Siap Transfer anti-double-PO, 30d vs 90d expiry & workbook round-trip', async () => {
+    // 1. Multi-branch partial ready: UTM ready (>0), TSBJ still 0 -> UTM moves to ready, TSBJ stays pending
+    const partialBranch = evaluateLostSalesRecord(
+      {
+        kunciLs: 'EKSISTING | LCD SAM A15',
+        tipeItem: 'EKSISTING',
+        namaGrupItem: 'LCD SAM A15',
+        tahunRilis: 2024,
+        lifecycle: 'PRIME',
+        cabangBelumTerpenuhi: 'TSBJ, UTM',
+        cabangSudahReady: '',
+        totalFrekuensi: 3,
+        tglPertamaDiminta: '2026-11-25',
+        tglTerakhirDiminta: '2026-11-26', // 19 hari lalu (>14H, masih <30H!)
+      },
+      {
+        branchStocksByGrup: new Map([['LCD SAM A15', { TSBJ: 0, UTM: 2 }]]),
+        stokTsgd: 0,
+        refDateStr: '2026-12-15',
+      }
+    );
+    assert.equal(partialBranch.cabangBelumTerpenuhi, 'TSBJ');
+    assert.equal(partialBranch.cabangSudahReady, 'UTM');
+    assert.equal(partialBranch.statusBacklog, 'Belum Order', 'Item >14H but <30H must stay active in PO radar');
+
+    // 2. When TSBJ also becomes ready -> Auto-Close Selesai!
+    const allReady = evaluateLostSalesRecord(partialBranch, {
+      branchStocksByGrup: new Map([['LCD SAM A15', { TSBJ: 1, UTM: 2 }]]),
+      stokTsgd: 0,
+      refDateStr: '2026-12-15',
+    });
+    assert.equal(allReady.statusBacklog, 'Selesai');
+    assert.equal(allReady.cabangBelumTerpenuhi, '');
+
+    // 3. Stok TSGD ready (no Outstanding PO needed) -> Siap Transfer & excluded from PO radar; auto-closes after 3 days
+    const siapTf = evaluateLostSalesRecord(partialBranch, {
+      branchStocksByGrup: new Map([['LCD SAM A15', { TSBJ: 0, UTM: 2 }]]),
+      stokTsgd: 5,
+      refDateStr: '2026-12-15',
+    });
+    assert.equal(siapTf.statusBacklog, 'Siap Transfer');
+    assert.equal(buildActiveLostSalesMapForPo([siapTf]).size, 0, 'Siap Transfer must NOT trigger PO double-buy');
+
+    const autoClosedTf = evaluateLostSalesRecord(siapTf, {
+      branchStocksByGrup: new Map([['LCD SAM A15', { TSBJ: 0, UTM: 2 }]]),
+      stokTsgd: 5,
+      refDateStr: '2026-12-18', // 3 hari di Siap Transfer tanpa permintaan ulang
+    });
+    assert.equal(autoClosedTf.statusBacklog, 'Selesai');
+
+    // 4. Separate expiry: EKSISTING >30H -> Kedaluwarsa, ITEM_BARU 45H -> tetap aktif untuk Supplier!
+    const expiredExisting = evaluateLostSalesRecord(
+      {
+        kunciLs: 'EKSISTING | BATT OLD',
+        tipeItem: 'EKSISTING',
+        namaGrupItem: 'BATT OLD',
+        cabangBelumTerpenuhi: 'TSBJ',
+        tglTerakhirDiminta: '2026-11-01',
+      },
+      { refDateStr: '2026-12-15' }
+    );
+    assert.equal(expiredExisting.statusBacklog, 'Kedaluwarsa');
+
+    const activeNewItem = evaluateLostSalesRecord(
+      {
+        kunciLs: 'ITEM_BARU | LCD INF HOT 50 PRO',
+        tipeItem: 'ITEM_BARU',
+        namaGrupItem: 'LCD INF HOT 50 PRO',
+        tahunRilis: 2024,
+        lifecycle: 'NEW',
+        cabangBelumTerpenuhi: 'TSBJ, TSSR',
+        totalFrekuensi: 4,
+        tglPertamaDiminta: '2026-10-30',
+        tglTerakhirDiminta: '2026-10-31', // 45 hari lalu (<90H)
+      },
+      { refDateStr: '2026-12-15' }
+    );
+    assert.equal(activeNewItem.statusBacklog, 'Belum Order');
+    assert.equal(getActiveLostSalesForSupplier([expiredExisting, activeNewItem]).length, 1);
+
+    // 5. Workbook round-trip
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ketoko-ls-backlog-'));
+    try {
+      const wbPath = path.join(tmpDir, 'Lost_Sales_Backlog.xlsx');
+      await writeLostSalesBacklogWorkbook(
+        wbPath,
+        {
+          backlog: [partialBranch, allReady, activeNewItem],
+          riwayat: [
+            {
+              tanggal: '2026-11-26',
+              cabang: 'TSBJ',
+              kunciLs: partialBranch.kunciLs,
+              tipeItem: 'EKSISTING',
+              namaGrupItem: 'LCD SAM A15',
+              frekuensi: 3,
+              sumberFile: '03_Lost_Sales_2026-11-26.xlsx',
+            },
+          ],
+        },
+        { overwrite: true }
+      );
+      const reloaded = await readLostSalesBacklogWorkbook(wbPath);
+      assert.equal(reloaded.exists, true);
+      assert.equal(reloaded.backlog.length, 3);
+      assert.equal(reloaded.riwayat.length, 1);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

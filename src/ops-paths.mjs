@@ -164,6 +164,18 @@ export function resolveBarangLangkaPath(explicitPath = null) {
 }
 
 /**
+ * Resolve path buku induk backlog Lost Sales lintas-hari:
+ *   1. Explicit path (jika diberikan lewat --backlog-file)
+ *   2. Default: ~/Downloads/Ketoko_Ops/_master/Lost_Sales_Backlog.xlsx
+ */
+export function resolveLostSalesBacklogPath(explicitPath = null) {
+  if (explicitPath) {
+    return path.resolve(expandHome(explicitPath));
+  }
+  return path.join(getOpsRoot(), '_master', 'Lost_Sales_Backlog.xlsx');
+}
+
+/**
  * Resolve output directory for a specific purpose key ('transfer' | 'po' | 'rfq' | 'lostSales' | 'supplier' | 'analisa'),
  * ensuring the directory exists.
  */

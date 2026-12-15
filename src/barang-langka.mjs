@@ -28,6 +28,7 @@ import {
   resolveBarangLangkaPath,
   resolveDatasheetMaster,
   resolveDayPaths,
+  resolveLostSalesBacklogPath,
   writeWorkbookAtomically,
 } from './ops-paths.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
@@ -1286,6 +1287,19 @@ async function main() {
   const retur90 = returFile ? await readReturDetailed(returFile.path, masterMeta) : null;
   const stokTsgd = await readStokTotalFromInput(dayPaths.inputDir);
   const lostSales14HMap = await readLostSales14H(dayPaths.opsRoot, args.date, 14);
+  // Gabungkan juga dari _master/Lost_Sales_Backlog.xlsx jika tersedia (dinamis agar hindari circular import top-level)
+  try {
+    const { buildActiveLostSalesMapForPo, readLostSalesBacklogWorkbook } = await import('./lost-sales-backlog.mjs');
+    const lsBacklog = await readLostSalesBacklogWorkbook(resolveLostSalesBacklogPath());
+    if (lsBacklog.exists && lsBacklog.backlog.length > 0) {
+      const activeMap = buildActiveLostSalesMapForPo(lsBacklog.backlog);
+      for (const [k, v] of activeMap.entries()) {
+        lostSales14HMap.set(k, Math.max(lostSales14HMap.get(k) || 0, v));
+      }
+    }
+  } catch {
+    // opsional
+  }
 
   if (salesFile) console.log(`  Penjualan 90H  : ${salesFile.name}`);
   if (sales180File) console.log(`  Penjualan 180H : ${sales180File.name} (Deteksi Ex-Laris aktif!)`);

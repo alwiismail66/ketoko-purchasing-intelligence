@@ -2,6 +2,16 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.8] — 2026-12-15 (Lost Sales Backlog Lintas-Hari + Auto-Close Per Cabang Ready & Perintah `ketoko alur` / `ketoko input`)
+
+- **Buku Induk Lost Sales Backlog (`src/lost-sales-backlog.mjs`, `_master/Lost_Sales_Backlog.xlsx`):**
+  - Mencegah item Lost Sales hilang dari radar setelah 14 hari dengan batas umur terpisah: **30 hari** untuk barang eksisting dan **90 hari** untuk `ITEM_BARU`.
+  - Mendukung alur **4 Status Utama tanpa wajib `Outstanding PO`**: `Belum Order` → `Parsial (TSGD Kurang)` / `Siap Transfer` (langsung keluar dari radar beli `ketoko po` agar anti beli dobel) → **`Selesai` (*Auto-Close* per cabang begitu stok cabang peminta > 0 di `PO Khusus Grup`, atau ≥3 hari di `Siap Transfer`)**.
+  - Multi-cabang aware: jika TSBJ & UTM sama-sama minta lalu baru UTM yang ready, UTM otomatis selesai sedangkan TSBJ tetap aktif sampai TSBJ juga ready.
+  - Terintegrasi ke `ketoko lost-sales` (otomatis sync + opsi `--sync`), `ketoko po` (muat item aktif >14H), `ketoko supplier` (alert READY untuk backlog termasuk `ITEM_BARU` 90H + update `Info_Supplier_Ready`), `ketoko langka`, dan `ketoko status`.
+- **CLI UX `ketoko alur`, `ketoko input`, & Metadata Laporan di `ketoko help <cmd>` (`src/cli-meta.mjs`):**
+  - Menampilkan daftar file `[WAJIB]` / `[DISARANKAN]` / `[OPSIONAL]` lengkap dengan nama template persis Ketoko POS dan filter jebakan di setiap `ketoko help <perintah>`.
+
 ## [0.5.7] — 2026-12-14 (Fitur `ketoko langka`: Pencatatan Barang Langka Supplier, Deteksi Ex-Laris 180H & Integrasi `supplier` / `po`)
 
 - **Engine & CLI Baru (`src/barang-langka.mjs`, `ketoko langka`):**

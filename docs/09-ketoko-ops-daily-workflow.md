@@ -11,7 +11,8 @@ Panduan ringkas & lengkap operasional harian **Ketoko Purchasing Intelligence** 
 ├── _master/                                ← File jarang berubah (update bila ada SKU baru / rapikan Rak)
 │   ├── Datasheet_Master.xlsx               ← Opsional; otomatis dibandingkan dengan data/master/Datasheet_Master.xlsx
 │   ├── Device_Master.xlsx                  ← Master Brand/Model/Code/Tahun Rilis (editable, dibaca semua perintah `ketoko`)
-│   └── Barang_Langka.xlsx                  ← Buku catatan pusat barang langka supplier lintas-hari (dibaca `po` & `supplier`)
+│   ├── Barang_Langka.xlsx                  ← Buku catatan pusat barang langka supplier lintas-hari (dibaca `po` & `supplier`)
+│   └── Lost_Sales_Backlog.xlsx             ← Buku induk backlog Lost Sales lintas-hari (Auto-Close per cabang ready)
 ├── SOP_Harian_Ketoko_Ops.md                ← Panduan SOP harian & cara kerja anti-kerja 2x (versi teks)
 ├── Panduan_Lengkap_Perintah_Ketoko_Ops.docx← Panduan lengkap siap buka di LibreOffice / Word
 └── <YYYY-MM-DD>/                           ← 1 Tanggal = 1 Folder Lengkap

@@ -25,6 +25,7 @@ import {
   getLocalDateStr,
   resolveBarangLangkaPath,
   resolveDatasheetMaster,
+  resolveLostSalesBacklogPath,
   writeWorkbookAtomically,
 } from "../src/ops-paths.mjs";
 import { loadDeviceMaster } from "../src/device-master.mjs";
@@ -34,6 +35,11 @@ import {
   writeBarangLangkaWorkbook,
   writeReadyLangkaAlertWorkbook,
 } from "../src/barang-langka.mjs";
+import {
+  getActiveLostSalesForSupplier,
+  readLostSalesBacklogWorkbook,
+  writeLostSalesBacklogWorkbook,
+} from "../src/lost-sales-backlog.mjs";
 import {
   applyPickedRowHighlightCF,
   applyPrintSetup,
@@ -1786,6 +1792,48 @@ async function main() {
         // Ignore if Lost Sales workbook format differs
       }
     }
+
+  // Cocokkan juga dengan _master/Lost_Sales_Backlog.xlsx (aktif 30H eksisting / 90H item baru!)
+  try {
+    const backlogPath = resolveLostSalesBacklogPath();
+    const backlogData = await readLostSalesBacklogWorkbook(backlogPath);
+    if (backlogData.exists && backlogData.backlog.length > 0) {
+      const activeLs = getActiveLostSalesForSupplier(backlogData.backlog);
+      if (activeLs.length > 0) {
+        const lsBacklogRecs = activeLs.map((item) => ({
+          entry: item,
+          feat: buildFeatureRecord(item.namaGrupItem, ""),
+        }));
+        let backlogUpdated = 0;
+        for (const r of results) {
+          for (const item of lsBacklogRecs) {
+            const m = scoreMatch(r.supRec, item.feat);
+            if (m && m.strongModelMatch && m.score >= 65) {
+              r.isLostSales = true;
+              item.entry.infoSupplierReady = `READY di ${supplierName} (${dateStr})`;
+              backlogUpdated++;
+              if (!lostSalesMatches.some((x) => x.supplierItem === r.rawItem)) {
+                lostSalesMatches.push({
+                  status: r.match.status,
+                  supplierItem: r.rawItem,
+                  lostSalesItem: `${item.entry.namaGrupItem} [${item.entry.tipeItem}, ${item.entry.totalFrekuensi}x]`,
+                });
+              }
+              break;
+            }
+          }
+        }
+        if (backlogUpdated > 0) {
+          await writeLostSalesBacklogWorkbook(backlogPath, backlogData, { overwrite: true });
+          console.error(
+            `[ALERT LOST SALES BACKLOG READY!] ${backlogUpdated} item Lost Sales (termasuk Item Baru) ditemukan READY di ${supplierName}!`
+          );
+        }
+      }
+    }
+  } catch {
+    // Opsional: abaikan jika backlog belum ada
+  }
 
   // Enrich setiap item dengan Tahun Rilis & Fase Device dari Device_Master
   const deviceMaster = await loadDeviceMaster();
