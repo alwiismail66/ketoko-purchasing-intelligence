@@ -1,0 +1,7435 @@
+[
+  {
+    "device_id": "SAM-J1-ACE",
+    "brand": "SAMSUNG",
+    "model_name": "J1 ACE",
+    "model_codes": [
+      "SM-J110G",
+      "SM-J111F"
+    ],
+    "aliases": [
+      "J110",
+      "J111"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J1-2016",
+    "brand": "SAMSUNG",
+    "model_name": "J1 2016",
+    "model_codes": [
+      "SM-J120G"
+    ],
+    "aliases": [
+      "J120"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J2",
+    "brand": "SAMSUNG",
+    "model_name": "J2",
+    "model_codes": [
+      "SM-J200G"
+    ],
+    "aliases": [
+      "J200",
+      "J2 2015"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J2-PRIME",
+    "brand": "SAMSUNG",
+    "model_name": "J2 PRIME",
+    "model_codes": [
+      "SM-G532G"
+    ],
+    "aliases": [
+      "G532",
+      "GRAND PRIME PLUS"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J2-PRO",
+    "brand": "SAMSUNG",
+    "model_name": "J2 PRO",
+    "model_codes": [
+      "SM-J250F"
+    ],
+    "aliases": [
+      "J250",
+      "J2 PRO 2018"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J2-CORE",
+    "brand": "SAMSUNG",
+    "model_name": "J2 CORE",
+    "model_codes": [
+      "SM-J260G"
+    ],
+    "aliases": [
+      "J260"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J3-2016",
+    "brand": "SAMSUNG",
+    "model_name": "J3 2016",
+    "model_codes": [
+      "SM-J320G"
+    ],
+    "aliases": [
+      "J320"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J3-PRO",
+    "brand": "SAMSUNG",
+    "model_name": "J3 PRO",
+    "model_codes": [
+      "SM-J330G"
+    ],
+    "aliases": [
+      "J330",
+      "J3 2017"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J4",
+    "brand": "SAMSUNG",
+    "model_name": "J4",
+    "model_codes": [
+      "SM-J400F"
+    ],
+    "aliases": [
+      "J400",
+      "J4 2018"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J4-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "J4 PLUS",
+    "model_codes": [
+      "SM-J415F"
+    ],
+    "aliases": [
+      "J4+",
+      "J415"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J5",
+    "brand": "SAMSUNG",
+    "model_name": "J5",
+    "model_codes": [
+      "SM-J500G"
+    ],
+    "aliases": [
+      "J500",
+      "J5 2015"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J5-2016",
+    "brand": "SAMSUNG",
+    "model_name": "J5 2016",
+    "model_codes": [
+      "SM-J510FN"
+    ],
+    "aliases": [
+      "J510"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J5-PRIME",
+    "brand": "SAMSUNG",
+    "model_name": "J5 PRIME",
+    "model_codes": [
+      "SM-G570Y"
+    ],
+    "aliases": [
+      "G570"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J5-PRO",
+    "brand": "SAMSUNG",
+    "model_name": "J5 PRO",
+    "model_codes": [
+      "SM-J530Y"
+    ],
+    "aliases": [
+      "J530",
+      "J5 2017"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J6",
+    "brand": "SAMSUNG",
+    "model_name": "J6",
+    "model_codes": [
+      "SM-J600G"
+    ],
+    "aliases": [
+      "J600",
+      "J6 2018"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J6-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "J6 PLUS",
+    "model_codes": [
+      "SM-J610F"
+    ],
+    "aliases": [
+      "J6+",
+      "J610"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7",
+    "brand": "SAMSUNG",
+    "model_name": "J7",
+    "model_codes": [
+      "SM-J700F"
+    ],
+    "aliases": [
+      "J700",
+      "J7 2015"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7-2016",
+    "brand": "SAMSUNG",
+    "model_name": "J7 2016",
+    "model_codes": [
+      "SM-J710F"
+    ],
+    "aliases": [
+      "J710"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7-PRIME",
+    "brand": "SAMSUNG",
+    "model_name": "J7 PRIME",
+    "model_codes": [
+      "SM-G610F"
+    ],
+    "aliases": [
+      "G610"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7-PRO",
+    "brand": "SAMSUNG",
+    "model_name": "J7 PRO",
+    "model_codes": [
+      "SM-J730G"
+    ],
+    "aliases": [
+      "J730",
+      "J7 2017"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7-CORE",
+    "brand": "SAMSUNG",
+    "model_name": "J7 CORE",
+    "model_codes": [
+      "SM-J701F"
+    ],
+    "aliases": [
+      "J701",
+      "J7 NXT"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J7-DUO",
+    "brand": "SAMSUNG",
+    "model_name": "J7 DUO",
+    "model_codes": [
+      "SM-J720F"
+    ],
+    "aliases": [
+      "J720"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-J8",
+    "brand": "SAMSUNG",
+    "model_name": "J8",
+    "model_codes": [
+      "SM-J810Y"
+    ],
+    "aliases": [
+      "J810",
+      "J8 2018"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A01",
+    "brand": "SAMSUNG",
+    "model_name": "A01",
+    "model_codes": [
+      "SM-A015F"
+    ],
+    "aliases": [
+      "A015"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A01-CORE",
+    "brand": "SAMSUNG",
+    "model_name": "A01 CORE",
+    "model_codes": [
+      "SM-A013F"
+    ],
+    "aliases": [
+      "A013",
+      "M01 CORE"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A02",
+    "brand": "SAMSUNG",
+    "model_name": "A02",
+    "model_codes": [
+      "SM-A022F"
+    ],
+    "aliases": [
+      "A022",
+      "M02"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A02S",
+    "brand": "SAMSUNG",
+    "model_name": "A02S",
+    "model_codes": [
+      "SM-A025F"
+    ],
+    "aliases": [
+      "A025",
+      "M02S"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A03",
+    "brand": "SAMSUNG",
+    "model_name": "A03",
+    "model_codes": [
+      "SM-A035F"
+    ],
+    "aliases": [
+      "A035"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A03S",
+    "brand": "SAMSUNG",
+    "model_name": "A03S",
+    "model_codes": [
+      "SM-A037F"
+    ],
+    "aliases": [
+      "A037"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A03-CORE",
+    "brand": "SAMSUNG",
+    "model_name": "A03 CORE",
+    "model_codes": [
+      "SM-A032F"
+    ],
+    "aliases": [
+      "A032"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A04",
+    "brand": "SAMSUNG",
+    "model_name": "A04",
+    "model_codes": [
+      "SM-A045F"
+    ],
+    "aliases": [
+      "A045"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A04E",
+    "brand": "SAMSUNG",
+    "model_name": "A04E",
+    "model_codes": [
+      "SM-A042F"
+    ],
+    "aliases": [
+      "A042",
+      "M04"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A04S",
+    "brand": "SAMSUNG",
+    "model_name": "A04S",
+    "model_codes": [
+      "SM-A047F"
+    ],
+    "aliases": [
+      "A047"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A05",
+    "brand": "SAMSUNG",
+    "model_name": "A05",
+    "model_codes": [
+      "SM-A055F"
+    ],
+    "aliases": [
+      "A055"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A05S",
+    "brand": "SAMSUNG",
+    "model_name": "A05S",
+    "model_codes": [
+      "SM-A057F"
+    ],
+    "aliases": [
+      "A057"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A06",
+    "brand": "SAMSUNG",
+    "model_name": "A06",
+    "model_codes": [
+      "SM-A065F"
+    ],
+    "aliases": [
+      "A065",
+      "A06 4G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A06-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A06 5G",
+    "model_codes": [
+      "SM-A066B",
+      "SM-A066E"
+    ],
+    "aliases": [
+      "A066"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A07",
+    "brand": "SAMSUNG",
+    "model_name": "A07",
+    "model_codes": [
+      "SM-A075F"
+    ],
+    "aliases": [
+      "A075"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A10",
+    "brand": "SAMSUNG",
+    "model_name": "A10",
+    "model_codes": [
+      "SM-A105F"
+    ],
+    "aliases": [
+      "A105"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A10S",
+    "brand": "SAMSUNG",
+    "model_name": "A10S",
+    "model_codes": [
+      "SM-A107F"
+    ],
+    "aliases": [
+      "A107"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A11",
+    "brand": "SAMSUNG",
+    "model_name": "A11",
+    "model_codes": [
+      "SM-A115F"
+    ],
+    "aliases": [
+      "A115"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A12",
+    "brand": "SAMSUNG",
+    "model_name": "A12",
+    "model_codes": [
+      "SM-A125F",
+      "SM-A127F"
+    ],
+    "aliases": [
+      "A125",
+      "A127",
+      "A12 NACHO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A13-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A13 4G",
+    "model_codes": [
+      "SM-A135F"
+    ],
+    "aliases": [
+      "A13",
+      "A135"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A13-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A13 5G",
+    "model_codes": [
+      "SM-A136B"
+    ],
+    "aliases": [
+      "A136"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A14-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A14 4G",
+    "model_codes": [
+      "SM-A145F"
+    ],
+    "aliases": [
+      "A14",
+      "A145"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A14-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A14 5G",
+    "model_codes": [
+      "SM-A146P",
+      "SM-A146B"
+    ],
+    "aliases": [
+      "A146"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A15-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A15 4G",
+    "model_codes": [
+      "SM-A155F"
+    ],
+    "aliases": [
+      "A15",
+      "A155"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A15-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A15 5G",
+    "model_codes": [
+      "SM-A156E",
+      "SM-A156B"
+    ],
+    "aliases": [
+      "A156"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A16-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A16 4G",
+    "model_codes": [
+      "SM-A165F"
+    ],
+    "aliases": [
+      "A16",
+      "A165"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A16-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A16 5G",
+    "model_codes": [
+      "SM-A166E",
+      "SM-A166B"
+    ],
+    "aliases": [
+      "A166"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A17-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A17 5G",
+    "model_codes": [
+      "SM-A176B",
+      "SM-A176E"
+    ],
+    "aliases": [
+      "A17",
+      "A176"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A20",
+    "brand": "SAMSUNG",
+    "model_name": "A20",
+    "model_codes": [
+      "SM-A205F"
+    ],
+    "aliases": [
+      "A205"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A20S",
+    "brand": "SAMSUNG",
+    "model_name": "A20S",
+    "model_codes": [
+      "SM-A207F"
+    ],
+    "aliases": [
+      "A207"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A21S",
+    "brand": "SAMSUNG",
+    "model_name": "A21S",
+    "model_codes": [
+      "SM-A217F"
+    ],
+    "aliases": [
+      "A217"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A22-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A22 4G",
+    "model_codes": [
+      "SM-A225F"
+    ],
+    "aliases": [
+      "A22",
+      "A225"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A22-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A22 5G",
+    "model_codes": [
+      "SM-A226B"
+    ],
+    "aliases": [
+      "A226"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A23-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A23 4G",
+    "model_codes": [
+      "SM-A235F"
+    ],
+    "aliases": [
+      "A23",
+      "A235"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A23-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A23 5G",
+    "model_codes": [
+      "SM-A236E",
+      "SM-A236B"
+    ],
+    "aliases": [
+      "A236"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A24",
+    "brand": "SAMSUNG",
+    "model_name": "A24",
+    "model_codes": [
+      "SM-A245F"
+    ],
+    "aliases": [
+      "A245",
+      "A24 4G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A25-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A25 5G",
+    "model_codes": [
+      "SM-A256E",
+      "SM-A256B"
+    ],
+    "aliases": [
+      "A25",
+      "A256",
+      "SM-A250F"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A26-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A26 5G",
+    "model_codes": [
+      "SM-A266B",
+      "SM-A266E"
+    ],
+    "aliases": [
+      "A26",
+      "A266"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A30",
+    "brand": "SAMSUNG",
+    "model_name": "A30",
+    "model_codes": [
+      "SM-A305F"
+    ],
+    "aliases": [
+      "A305"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A30S",
+    "brand": "SAMSUNG",
+    "model_name": "A30S",
+    "model_codes": [
+      "SM-A307F"
+    ],
+    "aliases": [
+      "A307"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A31",
+    "brand": "SAMSUNG",
+    "model_name": "A31",
+    "model_codes": [
+      "SM-A315F"
+    ],
+    "aliases": [
+      "A315"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A32-4G",
+    "brand": "SAMSUNG",
+    "model_name": "A32 4G",
+    "model_codes": [
+      "SM-A325F"
+    ],
+    "aliases": [
+      "A32",
+      "A325"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A32-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A32 5G",
+    "model_codes": [
+      "SM-A326B"
+    ],
+    "aliases": [
+      "A326"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A33-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A33 5G",
+    "model_codes": [
+      "SM-A336E",
+      "SM-A336B"
+    ],
+    "aliases": [
+      "A33",
+      "A336"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A34-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A34 5G",
+    "model_codes": [
+      "SM-A346E",
+      "SM-A346B"
+    ],
+    "aliases": [
+      "A34",
+      "A346"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A35-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A35 5G",
+    "model_codes": [
+      "SM-A356E",
+      "SM-A356B"
+    ],
+    "aliases": [
+      "A35",
+      "A356"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A36-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A36 5G",
+    "model_codes": [
+      "SM-A366B",
+      "SM-A366E"
+    ],
+    "aliases": [
+      "A36",
+      "A366"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A50",
+    "brand": "SAMSUNG",
+    "model_name": "A50",
+    "model_codes": [
+      "SM-A505F"
+    ],
+    "aliases": [
+      "A505"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A50S",
+    "brand": "SAMSUNG",
+    "model_name": "A50S",
+    "model_codes": [
+      "SM-A507F"
+    ],
+    "aliases": [
+      "A507"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A51",
+    "brand": "SAMSUNG",
+    "model_name": "A51",
+    "model_codes": [
+      "SM-A515F"
+    ],
+    "aliases": [
+      "A515",
+      "A51 4G"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A52",
+    "brand": "SAMSUNG",
+    "model_name": "A52",
+    "model_codes": [
+      "SM-A525F",
+      "SM-A526B"
+    ],
+    "aliases": [
+      "A525",
+      "A526",
+      "A52 4G",
+      "A52 5G"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A52S-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A52S 5G",
+    "model_codes": [
+      "SM-A528B"
+    ],
+    "aliases": [
+      "A52S",
+      "A528"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A53-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A53 5G",
+    "model_codes": [
+      "SM-A536E",
+      "SM-A536B"
+    ],
+    "aliases": [
+      "A53",
+      "A536"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A54-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A54 5G",
+    "model_codes": [
+      "SM-A546E",
+      "SM-A546B"
+    ],
+    "aliases": [
+      "A54",
+      "A546"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A55-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A55 5G",
+    "model_codes": [
+      "SM-A556E",
+      "SM-A556B"
+    ],
+    "aliases": [
+      "A55",
+      "A556"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A56-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A56 5G",
+    "model_codes": [
+      "SM-A566B",
+      "SM-A566E"
+    ],
+    "aliases": [
+      "A56",
+      "A566"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A70",
+    "brand": "SAMSUNG",
+    "model_name": "A70",
+    "model_codes": [
+      "SM-A705F"
+    ],
+    "aliases": [
+      "A705"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A71",
+    "brand": "SAMSUNG",
+    "model_name": "A71",
+    "model_codes": [
+      "SM-A715F"
+    ],
+    "aliases": [
+      "A715"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A72",
+    "brand": "SAMSUNG",
+    "model_name": "A72",
+    "model_codes": [
+      "SM-A725F"
+    ],
+    "aliases": [
+      "A725"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A73-5G",
+    "brand": "SAMSUNG",
+    "model_name": "A73 5G",
+    "model_codes": [
+      "SM-A736B"
+    ],
+    "aliases": [
+      "A73",
+      "A736"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A3-2016",
+    "brand": "SAMSUNG",
+    "model_name": "A3 2016",
+    "model_codes": [
+      "SM-A310F"
+    ],
+    "aliases": [
+      "A310"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A5-2016",
+    "brand": "SAMSUNG",
+    "model_name": "A5 2016",
+    "model_codes": [
+      "SM-A510F"
+    ],
+    "aliases": [
+      "A510"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A5-2017",
+    "brand": "SAMSUNG",
+    "model_name": "A5 2017",
+    "model_codes": [
+      "SM-A520F"
+    ],
+    "aliases": [
+      "A520"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A6-2018",
+    "brand": "SAMSUNG",
+    "model_name": "A6 2018",
+    "model_codes": [
+      "SM-A600G"
+    ],
+    "aliases": [
+      "A600"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A6-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "A6 PLUS",
+    "model_codes": [
+      "SM-A605G"
+    ],
+    "aliases": [
+      "A6+",
+      "A605"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A7-2017",
+    "brand": "SAMSUNG",
+    "model_name": "A7 2017",
+    "model_codes": [
+      "SM-A720F"
+    ],
+    "aliases": [
+      "A720"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A7-2018",
+    "brand": "SAMSUNG",
+    "model_name": "A7 2018",
+    "model_codes": [
+      "SM-A750G"
+    ],
+    "aliases": [
+      "A750"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A8-2018",
+    "brand": "SAMSUNG",
+    "model_name": "A8 2018",
+    "model_codes": [
+      "SM-A530F"
+    ],
+    "aliases": [
+      "A530"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M10",
+    "brand": "SAMSUNG",
+    "model_name": "M10",
+    "model_codes": [
+      "SM-M105G"
+    ],
+    "aliases": [
+      "M105"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M11",
+    "brand": "SAMSUNG",
+    "model_name": "M11",
+    "model_codes": [
+      "SM-M115F"
+    ],
+    "aliases": [
+      "M115"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M12",
+    "brand": "SAMSUNG",
+    "model_name": "M12",
+    "model_codes": [
+      "SM-M127F"
+    ],
+    "aliases": [
+      "M127"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M14-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M14 5G",
+    "model_codes": [
+      "SM-M146B"
+    ],
+    "aliases": [
+      "M14",
+      "M146"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M15-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M15 5G",
+    "model_codes": [
+      "SM-M156B"
+    ],
+    "aliases": [
+      "M15",
+      "M156"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M20",
+    "brand": "SAMSUNG",
+    "model_name": "M20",
+    "model_codes": [
+      "SM-M205G"
+    ],
+    "aliases": [
+      "M205"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M21",
+    "brand": "SAMSUNG",
+    "model_name": "M21",
+    "model_codes": [
+      "SM-M215F"
+    ],
+    "aliases": [
+      "M215"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M22",
+    "brand": "SAMSUNG",
+    "model_name": "M22",
+    "model_codes": [
+      "SM-M225F"
+    ],
+    "aliases": [
+      "M225"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M23-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M23 5G",
+    "model_codes": [
+      "SM-M236B"
+    ],
+    "aliases": [
+      "M23",
+      "M236"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M30",
+    "brand": "SAMSUNG",
+    "model_name": "M30",
+    "model_codes": [
+      "SM-M305F"
+    ],
+    "aliases": [
+      "M305"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M30S",
+    "brand": "SAMSUNG",
+    "model_name": "M30S",
+    "model_codes": [
+      "SM-M307F"
+    ],
+    "aliases": [
+      "M307"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M31",
+    "brand": "SAMSUNG",
+    "model_name": "M31",
+    "model_codes": [
+      "SM-M315F"
+    ],
+    "aliases": [
+      "M315"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M32",
+    "brand": "SAMSUNG",
+    "model_name": "M32",
+    "model_codes": [
+      "SM-M325F"
+    ],
+    "aliases": [
+      "M325"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M33-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M33 5G",
+    "model_codes": [
+      "SM-M336B"
+    ],
+    "aliases": [
+      "M33",
+      "M336"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M34-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M34 5G",
+    "model_codes": [
+      "SM-M346B"
+    ],
+    "aliases": [
+      "M34",
+      "M346"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M51",
+    "brand": "SAMSUNG",
+    "model_name": "M51",
+    "model_codes": [
+      "SM-M515F"
+    ],
+    "aliases": [
+      "M515"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M52-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M52 5G",
+    "model_codes": [
+      "SM-M526B"
+    ],
+    "aliases": [
+      "M52",
+      "M526"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M53-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M53 5G",
+    "model_codes": [
+      "SM-M536B"
+    ],
+    "aliases": [
+      "M53",
+      "M536"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-M54-5G",
+    "brand": "SAMSUNG",
+    "model_name": "M54 5G",
+    "model_codes": [
+      "SM-M546B"
+    ],
+    "aliases": [
+      "M54",
+      "M546"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S8",
+    "brand": "SAMSUNG",
+    "model_name": "S8",
+    "model_codes": [
+      "SM-G950F"
+    ],
+    "aliases": [
+      "G950"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S8-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S8 PLUS",
+    "model_codes": [
+      "SM-G955F"
+    ],
+    "aliases": [
+      "S8+",
+      "G955"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S9",
+    "brand": "SAMSUNG",
+    "model_name": "S9",
+    "model_codes": [
+      "SM-G960F"
+    ],
+    "aliases": [
+      "G960"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S9-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S9 PLUS",
+    "model_codes": [
+      "SM-G965F"
+    ],
+    "aliases": [
+      "S9+",
+      "G965"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S10",
+    "brand": "SAMSUNG",
+    "model_name": "S10",
+    "model_codes": [
+      "SM-G973F"
+    ],
+    "aliases": [
+      "G973"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S10-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S10 PLUS",
+    "model_codes": [
+      "SM-G975F"
+    ],
+    "aliases": [
+      "S10+",
+      "G975"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S10E",
+    "brand": "SAMSUNG",
+    "model_name": "S10E",
+    "model_codes": [
+      "SM-G970F"
+    ],
+    "aliases": [
+      "G970"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S20",
+    "brand": "SAMSUNG",
+    "model_name": "S20",
+    "model_codes": [
+      "SM-G980F"
+    ],
+    "aliases": [
+      "G980"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S20-FE",
+    "brand": "SAMSUNG",
+    "model_name": "S20 FE",
+    "model_codes": [
+      "SM-G780F",
+      "SM-G781B"
+    ],
+    "aliases": [
+      "G780",
+      "G781"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S20-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S20 PLUS",
+    "model_codes": [
+      "SM-G985F"
+    ],
+    "aliases": [
+      "S20+",
+      "G985"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S20-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S20 ULTRA",
+    "model_codes": [
+      "SM-G988B"
+    ],
+    "aliases": [
+      "G988"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S21",
+    "brand": "SAMSUNG",
+    "model_name": "S21",
+    "model_codes": [
+      "SM-G991B"
+    ],
+    "aliases": [
+      "G991",
+      "S21 5G"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S21-FE",
+    "brand": "SAMSUNG",
+    "model_name": "S21 FE",
+    "model_codes": [
+      "SM-G990E",
+      "SM-G990B"
+    ],
+    "aliases": [
+      "G990"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S21-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S21 PLUS",
+    "model_codes": [
+      "SM-G996B"
+    ],
+    "aliases": [
+      "S21+",
+      "G996"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S21-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S21 ULTRA",
+    "model_codes": [
+      "SM-G998B"
+    ],
+    "aliases": [
+      "G998"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S22",
+    "brand": "SAMSUNG",
+    "model_name": "S22",
+    "model_codes": [
+      "SM-S901E",
+      "SM-S901B"
+    ],
+    "aliases": [
+      "S901",
+      "S22 5G"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S22-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S22 PLUS",
+    "model_codes": [
+      "SM-S906E"
+    ],
+    "aliases": [
+      "S22+",
+      "S906"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S22-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S22 ULTRA",
+    "model_codes": [
+      "SM-S908E"
+    ],
+    "aliases": [
+      "S908"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S23",
+    "brand": "SAMSUNG",
+    "model_name": "S23",
+    "model_codes": [
+      "SM-S911B"
+    ],
+    "aliases": [
+      "S911",
+      "S23 5G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S23-FE",
+    "brand": "SAMSUNG",
+    "model_name": "S23 FE",
+    "model_codes": [
+      "SM-S711B"
+    ],
+    "aliases": [
+      "S711"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S23-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S23 PLUS",
+    "model_codes": [
+      "SM-S916B"
+    ],
+    "aliases": [
+      "S23+",
+      "S916"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S23-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S23 ULTRA",
+    "model_codes": [
+      "SM-S918B"
+    ],
+    "aliases": [
+      "S918"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S24",
+    "brand": "SAMSUNG",
+    "model_name": "S24",
+    "model_codes": [
+      "SM-S921B"
+    ],
+    "aliases": [
+      "S921"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S24-FE",
+    "brand": "SAMSUNG",
+    "model_name": "S24 FE",
+    "model_codes": [
+      "SM-S721B"
+    ],
+    "aliases": [
+      "S721"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S24-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "S24 PLUS",
+    "model_codes": [
+      "SM-S926B"
+    ],
+    "aliases": [
+      "S24+",
+      "S926"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S24-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S24 ULTRA",
+    "model_codes": [
+      "SM-S928B"
+    ],
+    "aliases": [
+      "S928"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S25",
+    "brand": "SAMSUNG",
+    "model_name": "S25",
+    "model_codes": [
+      "SM-S931B"
+    ],
+    "aliases": [
+      "S931"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S25-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "S25 ULTRA",
+    "model_codes": [
+      "SM-S938B"
+    ],
+    "aliases": [
+      "S938"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-8",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 8",
+    "model_codes": [
+      "SM-N950F"
+    ],
+    "aliases": [
+      "N950"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-9",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 9",
+    "model_codes": [
+      "SM-N960F"
+    ],
+    "aliases": [
+      "N960"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-10",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 10",
+    "model_codes": [
+      "SM-N970F"
+    ],
+    "aliases": [
+      "N970"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-10-PLUS",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 10 PLUS",
+    "model_codes": [
+      "SM-N975F"
+    ],
+    "aliases": [
+      "NOTE 10+",
+      "N975"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-20",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 20",
+    "model_codes": [
+      "SM-N980F"
+    ],
+    "aliases": [
+      "N980"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-NOTE-20-ULTRA",
+    "brand": "SAMSUNG",
+    "model_name": "NOTE 20 ULTRA",
+    "model_codes": [
+      "SM-N985F",
+      "SM-N986B"
+    ],
+    "aliases": [
+      "N985",
+      "N986"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A37",
+    "brand": "OPPO",
+    "model_name": "A37",
+    "model_codes": [
+      "A37F"
+    ],
+    "aliases": [
+      "NEO 9",
+      "A37F"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A39",
+    "brand": "OPPO",
+    "model_name": "A39",
+    "model_codes": [
+      "CPH1605"
+    ],
+    "aliases": [
+      "A57 2016"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A71",
+    "brand": "OPPO",
+    "model_name": "A71",
+    "model_codes": [
+      "CPH1717",
+      "CPH1801"
+    ],
+    "aliases": [
+      "A71 2018"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A83",
+    "brand": "OPPO",
+    "model_name": "A83",
+    "model_codes": [
+      "CPH1729"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A3S",
+    "brand": "OPPO",
+    "model_name": "A3S",
+    "model_codes": [
+      "CPH1803",
+      "CPH1853"
+    ],
+    "aliases": [
+      "A5 2018"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A1K",
+    "brand": "OPPO",
+    "model_name": "A1K",
+    "model_codes": [
+      "CPH1923"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A5S",
+    "brand": "OPPO",
+    "model_name": "A5S",
+    "model_codes": [
+      "CPH1909"
+    ],
+    "aliases": [
+      "A7",
+      "A11K"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A5-2020",
+    "brand": "OPPO",
+    "model_name": "A5 2020",
+    "model_codes": [
+      "CPH1931",
+      "CPH1933"
+    ],
+    "aliases": [
+      "A9 2020",
+      "A11 2019"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A12",
+    "brand": "OPPO",
+    "model_name": "A12",
+    "model_codes": [
+      "CPH2083"
+    ],
+    "aliases": [
+      "A12 2020"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A15",
+    "brand": "OPPO",
+    "model_name": "A15",
+    "model_codes": [
+      "CPH2185"
+    ],
+    "aliases": [
+      "A15S"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A16",
+    "brand": "OPPO",
+    "model_name": "A16",
+    "model_codes": [
+      "CPH2269"
+    ],
+    "aliases": [
+      "A16S",
+      "A54S"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A16K",
+    "brand": "OPPO",
+    "model_name": "A16K",
+    "model_codes": [
+      "CPH2349"
+    ],
+    "aliases": [
+      "A16E"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A17",
+    "brand": "OPPO",
+    "model_name": "A17",
+    "model_codes": [
+      "CPH2477"
+    ],
+    "aliases": [
+      "A17K"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A18",
+    "brand": "OPPO",
+    "model_name": "A18",
+    "model_codes": [
+      "CPH2591"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A31",
+    "brand": "OPPO",
+    "model_name": "A31",
+    "model_codes": [
+      "CPH2015"
+    ],
+    "aliases": [
+      "A31 2020"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A38",
+    "brand": "OPPO",
+    "model_name": "A38",
+    "model_codes": [
+      "CPH2579"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A3-4G",
+    "brand": "OPPO",
+    "model_name": "A3 4G",
+    "model_codes": [
+      "CPH2669"
+    ],
+    "aliases": [
+      "A3 2024",
+      "A3X"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A3X",
+    "brand": "OPPO",
+    "model_name": "A3X",
+    "model_codes": [
+      "CPH2641"
+    ],
+    "aliases": [
+      "A3X 4G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A52",
+    "brand": "OPPO",
+    "model_name": "A52",
+    "model_codes": [
+      "CPH2061"
+    ],
+    "aliases": [
+      "A72",
+      "A92"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A53-2020",
+    "brand": "OPPO",
+    "model_name": "A53 2020",
+    "model_codes": [
+      "CPH2127"
+    ],
+    "aliases": [
+      "A53",
+      "A33 2020",
+      "A32 2020",
+      "A53S"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A54-4G",
+    "brand": "OPPO",
+    "model_name": "A54 4G",
+    "model_codes": [
+      "CPH2239"
+    ],
+    "aliases": [
+      "A54"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A55-4G",
+    "brand": "OPPO",
+    "model_name": "A55 4G",
+    "model_codes": [
+      "CPH2325"
+    ],
+    "aliases": [
+      "A55"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A57-2022",
+    "brand": "OPPO",
+    "model_name": "A57 2022",
+    "model_codes": [
+      "CPH2387"
+    ],
+    "aliases": [
+      "A57 4G",
+      "A77S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A58-4G",
+    "brand": "OPPO",
+    "model_name": "A58 4G",
+    "model_codes": [
+      "CPH2577"
+    ],
+    "aliases": [
+      "A58"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A60",
+    "brand": "OPPO",
+    "model_name": "A60",
+    "model_codes": [
+      "CPH2631"
+    ],
+    "aliases": [
+      "A60 4G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A74-4G",
+    "brand": "OPPO",
+    "model_name": "A74 4G",
+    "model_codes": [
+      "CPH2219"
+    ],
+    "aliases": [
+      "A74",
+      "A95"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A74-5G",
+    "brand": "OPPO",
+    "model_name": "A74 5G",
+    "model_codes": [
+      "CPH2197"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A76",
+    "brand": "OPPO",
+    "model_name": "A76",
+    "model_codes": [
+      "CPH2375"
+    ],
+    "aliases": [
+      "A36"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A77S",
+    "brand": "OPPO",
+    "model_name": "A77S",
+    "model_codes": [
+      "CPH2473"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A78-4G",
+    "brand": "OPPO",
+    "model_name": "A78 4G",
+    "model_codes": [
+      "CPH2565"
+    ],
+    "aliases": [
+      "A78"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A78-5G",
+    "brand": "OPPO",
+    "model_name": "A78 5G",
+    "model_codes": [
+      "CPH2483"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A79-5G",
+    "brand": "OPPO",
+    "model_name": "A79 5G",
+    "model_codes": [
+      "CPH2557"
+    ],
+    "aliases": [
+      "A79"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A96",
+    "brand": "OPPO",
+    "model_name": "A96",
+    "model_codes": [
+      "CPH2333"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A98-5G",
+    "brand": "OPPO",
+    "model_name": "A98 5G",
+    "model_codes": [
+      "CPH2529"
+    ],
+    "aliases": [
+      "A98"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A5-PRO",
+    "brand": "OPPO",
+    "model_name": "A5 PRO",
+    "model_codes": [
+      "CPH2695"
+    ],
+    "aliases": [
+      "A5 PRO 4G",
+      "A5 PRO 5G"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F1S",
+    "brand": "OPPO",
+    "model_name": "F1S",
+    "model_codes": [
+      "A1601"
+    ],
+    "aliases": [],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F3",
+    "brand": "OPPO",
+    "model_name": "F3",
+    "model_codes": [
+      "CPH1609"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F5",
+    "brand": "OPPO",
+    "model_name": "F5",
+    "model_codes": [
+      "CPH1723"
+    ],
+    "aliases": [
+      "F5 YOUTH"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F7",
+    "brand": "OPPO",
+    "model_name": "F7",
+    "model_codes": [
+      "CPH1819"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F9",
+    "brand": "OPPO",
+    "model_name": "F9",
+    "model_codes": [
+      "CPH1823"
+    ],
+    "aliases": [
+      "F9 PRO"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F11",
+    "brand": "OPPO",
+    "model_name": "F11",
+    "model_codes": [
+      "CPH1911"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F11-PRO",
+    "brand": "OPPO",
+    "model_name": "F11 PRO",
+    "model_codes": [
+      "CPH1969"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-2F",
+    "brand": "OPPO",
+    "model_name": "RENO 2F",
+    "model_codes": [
+      "CPH1989"
+    ],
+    "aliases": [
+      "RENO 2Z"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-3",
+    "brand": "OPPO",
+    "model_name": "RENO 3",
+    "model_codes": [
+      "CPH2043"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-4",
+    "brand": "OPPO",
+    "model_name": "RENO 4",
+    "model_codes": [
+      "CPH2113"
+    ],
+    "aliases": [
+      "RENO 4F"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-5",
+    "brand": "OPPO",
+    "model_name": "RENO 5",
+    "model_codes": [
+      "CPH2159"
+    ],
+    "aliases": [
+      "RENO 5 4G",
+      "RENO 5F"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-6",
+    "brand": "OPPO",
+    "model_name": "RENO 6",
+    "model_codes": [
+      "CPH2235"
+    ],
+    "aliases": [
+      "RENO 6 4G",
+      "RENO 6 5G"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-7",
+    "brand": "OPPO",
+    "model_name": "RENO 7",
+    "model_codes": [
+      "CPH2363"
+    ],
+    "aliases": [
+      "RENO 7 4G",
+      "RENO 7 5G",
+      "RENO 7Z"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-8",
+    "brand": "OPPO",
+    "model_name": "RENO 8",
+    "model_codes": [
+      "CPH2457"
+    ],
+    "aliases": [
+      "RENO 8 4G",
+      "RENO 8 5G",
+      "RENO 8T"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-10",
+    "brand": "OPPO",
+    "model_name": "RENO 10",
+    "model_codes": [
+      "CPH2531"
+    ],
+    "aliases": [
+      "RENO 10 5G",
+      "RENO 10 PRO"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-11",
+    "brand": "OPPO",
+    "model_name": "RENO 11",
+    "model_codes": [
+      "CPH2599"
+    ],
+    "aliases": [
+      "RENO 11 5G",
+      "RENO 11F"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-12",
+    "brand": "OPPO",
+    "model_name": "RENO 12",
+    "model_codes": [
+      "CPH2625"
+    ],
+    "aliases": [
+      "RENO 12 5G",
+      "RENO 12F"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-13",
+    "brand": "OPPO",
+    "model_name": "RENO 13",
+    "model_codes": [
+      "CPH2689"
+    ],
+    "aliases": [
+      "RENO 13 5G",
+      "RENO 13F"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C1",
+    "brand": "REALME",
+    "model_name": "C1",
+    "model_codes": [
+      "RMX1811"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C2",
+    "brand": "REALME",
+    "model_name": "C2",
+    "model_codes": [
+      "RMX1941"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C3",
+    "brand": "REALME",
+    "model_name": "C3",
+    "model_codes": [
+      "RMX2020"
+    ],
+    "aliases": [
+      "C3I"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C11",
+    "brand": "REALME",
+    "model_name": "C11",
+    "model_codes": [
+      "RMX2185"
+    ],
+    "aliases": [
+      "C11 2020"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C11-2021",
+    "brand": "REALME",
+    "model_name": "C11 2021",
+    "model_codes": [
+      "RMX3231"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C12",
+    "brand": "REALME",
+    "model_name": "C12",
+    "model_codes": [
+      "RMX2189"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C15",
+    "brand": "REALME",
+    "model_name": "C15",
+    "model_codes": [
+      "RMX2180"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C17",
+    "brand": "REALME",
+    "model_name": "C17",
+    "model_codes": [
+      "RMX2101"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C20",
+    "brand": "REALME",
+    "model_name": "C20",
+    "model_codes": [
+      "RMX3063"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C21",
+    "brand": "REALME",
+    "model_name": "C21",
+    "model_codes": [
+      "RMX3201"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C21Y",
+    "brand": "REALME",
+    "model_name": "C21Y",
+    "model_codes": [
+      "RMX3261"
+    ],
+    "aliases": [
+      "C25Y"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C25",
+    "brand": "REALME",
+    "model_name": "C25",
+    "model_codes": [
+      "RMX3191"
+    ],
+    "aliases": [
+      "C25S"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C30",
+    "brand": "REALME",
+    "model_name": "C30",
+    "model_codes": [
+      "RMX3581"
+    ],
+    "aliases": [
+      "C30S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C31",
+    "brand": "REALME",
+    "model_name": "C31",
+    "model_codes": [
+      "RMX3501"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C33",
+    "brand": "REALME",
+    "model_name": "C33",
+    "model_codes": [
+      "RMX3624"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C35",
+    "brand": "REALME",
+    "model_name": "C35",
+    "model_codes": [
+      "RMX3511"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C51",
+    "brand": "REALME",
+    "model_name": "C51",
+    "model_codes": [
+      "RMX3830"
+    ],
+    "aliases": [
+      "C51S"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C53",
+    "brand": "REALME",
+    "model_name": "C53",
+    "model_codes": [
+      "RMX3760"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C55",
+    "brand": "REALME",
+    "model_name": "C55",
+    "model_codes": [
+      "RMX3710"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C61",
+    "brand": "REALME",
+    "model_name": "C61",
+    "model_codes": [
+      "RMX3930"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C63",
+    "brand": "REALME",
+    "model_name": "C63",
+    "model_codes": [
+      "RMX3939"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C65",
+    "brand": "REALME",
+    "model_name": "C65",
+    "model_codes": [
+      "RMX3910"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C67",
+    "brand": "REALME",
+    "model_name": "C67",
+    "model_codes": [
+      "RMX3890"
+    ],
+    "aliases": [
+      "C67 4G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C75",
+    "brand": "REALME",
+    "model_name": "C75",
+    "model_codes": [
+      "RMX3941"
+    ],
+    "aliases": [
+      "C75 4G",
+      "C75X"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-NOTE-50",
+    "brand": "REALME",
+    "model_name": "NOTE 50",
+    "model_codes": [
+      "RMX3834"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-NOTE-60",
+    "brand": "REALME",
+    "model_name": "NOTE 60",
+    "model_codes": [
+      "RMX3933"
+    ],
+    "aliases": [
+      "NOTE 60X"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-3",
+    "brand": "REALME",
+    "model_name": "REALME 3",
+    "model_codes": [
+      "RMX1821"
+    ],
+    "aliases": [
+      "3 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-5",
+    "brand": "REALME",
+    "model_name": "REALME 5",
+    "model_codes": [
+      "RMX1911"
+    ],
+    "aliases": [
+      "5I",
+      "5S",
+      "5 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-6",
+    "brand": "REALME",
+    "model_name": "REALME 6",
+    "model_codes": [
+      "RMX2001"
+    ],
+    "aliases": [
+      "6I",
+      "6 PRO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-7",
+    "brand": "REALME",
+    "model_name": "REALME 7",
+    "model_codes": [
+      "RMX2151"
+    ],
+    "aliases": [
+      "7I",
+      "7 PRO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-8",
+    "brand": "REALME",
+    "model_name": "REALME 8",
+    "model_codes": [
+      "RMX3085"
+    ],
+    "aliases": [
+      "8I",
+      "8 5G",
+      "8 PRO"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-9",
+    "brand": "REALME",
+    "model_name": "REALME 9",
+    "model_codes": [
+      "RMX3521"
+    ],
+    "aliases": [
+      "9I",
+      "9 PRO",
+      "9 PRO+"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-10",
+    "brand": "REALME",
+    "model_name": "REALME 10",
+    "model_codes": [
+      "RMX3630"
+    ],
+    "aliases": [
+      "10 PRO",
+      "10 PRO+"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-11",
+    "brand": "REALME",
+    "model_name": "REALME 11",
+    "model_codes": [
+      "RMX3636"
+    ],
+    "aliases": [
+      "11 PRO",
+      "11 PRO+"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-12",
+    "brand": "REALME",
+    "model_name": "REALME 12",
+    "model_codes": [
+      "RMX3867"
+    ],
+    "aliases": [
+      "12 5G",
+      "12X",
+      "12+",
+      "12 PRO+"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-13",
+    "brand": "REALME",
+    "model_name": "REALME 13",
+    "model_codes": [
+      "RMX3951"
+    ],
+    "aliases": [
+      "13 4G",
+      "13 5G",
+      "13+",
+      "13 PRO+"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-14",
+    "brand": "REALME",
+    "model_name": "REALME 14",
+    "model_codes": [
+      "RMX5070"
+    ],
+    "aliases": [
+      "14 5G",
+      "14T",
+      "14 PRO+"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-NARZO-20",
+    "brand": "REALME",
+    "model_name": "NARZO 20",
+    "model_codes": [
+      "RMX2193"
+    ],
+    "aliases": [
+      "NARZO 20 PRO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-NARZO-30A",
+    "brand": "REALME",
+    "model_name": "NARZO 30A",
+    "model_codes": [
+      "RMX3171"
+    ],
+    "aliases": [
+      "NARZO 30"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-NARZO-50",
+    "brand": "REALME",
+    "model_name": "NARZO 50",
+    "model_codes": [
+      "RMX3286"
+    ],
+    "aliases": [
+      "NARZO 50A",
+      "NARZO 50I",
+      "NARZO 50A PRIME"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y53",
+    "brand": "VIVO",
+    "model_name": "Y53",
+    "model_codes": [
+      "V1606"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y71",
+    "brand": "VIVO",
+    "model_name": "Y71",
+    "model_codes": [
+      "V1724"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y81",
+    "brand": "VIVO",
+    "model_name": "Y81",
+    "model_codes": [
+      "V1803"
+    ],
+    "aliases": [
+      "Y81I",
+      "Y83"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y91",
+    "brand": "VIVO",
+    "model_name": "Y91",
+    "model_codes": [
+      "V1811",
+      "V1816"
+    ],
+    "aliases": [
+      "Y91C",
+      "Y91I",
+      "Y93",
+      "Y95"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y11",
+    "brand": "VIVO",
+    "model_name": "Y11",
+    "model_codes": [
+      "V1906"
+    ],
+    "aliases": [
+      "Y11 2019"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y12",
+    "brand": "VIVO",
+    "model_name": "Y12",
+    "model_codes": [
+      "V1904"
+    ],
+    "aliases": [
+      "Y15",
+      "Y17"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y12S",
+    "brand": "VIVO",
+    "model_name": "Y12S",
+    "model_codes": [
+      "V2026"
+    ],
+    "aliases": [
+      "Y12A",
+      "Y12G"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y15S",
+    "brand": "VIVO",
+    "model_name": "Y15S",
+    "model_codes": [
+      "V2120"
+    ],
+    "aliases": [
+      "Y15A",
+      "Y01"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y16",
+    "brand": "VIVO",
+    "model_name": "Y16",
+    "model_codes": [
+      "V2204"
+    ],
+    "aliases": [
+      "Y02S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y17S",
+    "brand": "VIVO",
+    "model_name": "Y17S",
+    "model_codes": [
+      "V2310"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y18",
+    "brand": "VIVO",
+    "model_name": "Y18",
+    "model_codes": [
+      "V2333"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y19",
+    "brand": "VIVO",
+    "model_name": "Y19",
+    "model_codes": [
+      "V1915"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y19S",
+    "brand": "VIVO",
+    "model_name": "Y19S",
+    "model_codes": [
+      "V2419"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y02",
+    "brand": "VIVO",
+    "model_name": "Y02",
+    "model_codes": [
+      "V2217"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y03",
+    "brand": "VIVO",
+    "model_name": "Y03",
+    "model_codes": [
+      "V2332"
+    ],
+    "aliases": [
+      "Y03T"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y20",
+    "brand": "VIVO",
+    "model_name": "Y20",
+    "model_codes": [
+      "V2027"
+    ],
+    "aliases": [
+      "Y20S",
+      "Y20I",
+      "Y20G",
+      "Y20SG"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y21",
+    "brand": "VIVO",
+    "model_name": "Y21",
+    "model_codes": [
+      "V2111"
+    ],
+    "aliases": [
+      "Y21S",
+      "Y21T",
+      "Y21A",
+      "Y33S",
+      "Y33T"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y22",
+    "brand": "VIVO",
+    "model_name": "Y22",
+    "model_codes": [
+      "V2207"
+    ],
+    "aliases": [
+      "Y22 2022",
+      "Y22S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y27",
+    "brand": "VIVO",
+    "model_name": "Y27",
+    "model_codes": [
+      "V2249"
+    ],
+    "aliases": [
+      "Y27 4G",
+      "Y27 5G",
+      "Y27S"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y28",
+    "brand": "VIVO",
+    "model_name": "Y28",
+    "model_codes": [
+      "V2352"
+    ],
+    "aliases": [
+      "Y28 4G",
+      "Y28 5G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y29",
+    "brand": "VIVO",
+    "model_name": "Y29",
+    "model_codes": [
+      "V2434"
+    ],
+    "aliases": [
+      "Y29 4G",
+      "Y29 5G"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y30",
+    "brand": "VIVO",
+    "model_name": "Y30",
+    "model_codes": [
+      "V1938"
+    ],
+    "aliases": [
+      "Y30I",
+      "Y50"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y35",
+    "brand": "VIVO",
+    "model_name": "Y35",
+    "model_codes": [
+      "V2205"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y36",
+    "brand": "VIVO",
+    "model_name": "Y36",
+    "model_codes": [
+      "V2247"
+    ],
+    "aliases": [
+      "Y36 4G",
+      "Y36 5G",
+      "Y36I"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y51-2020",
+    "brand": "VIVO",
+    "model_name": "Y51 2020",
+    "model_codes": [
+      "V2030"
+    ],
+    "aliases": [
+      "Y51A",
+      "Y53S"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y100",
+    "brand": "VIVO",
+    "model_name": "Y100",
+    "model_codes": [
+      "V2327"
+    ],
+    "aliases": [
+      "Y100 4G",
+      "Y100 5G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V5",
+    "brand": "VIVO",
+    "model_name": "V5",
+    "model_codes": [
+      "V1601"
+    ],
+    "aliases": [
+      "V5S",
+      "V5 LITE"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V7",
+    "brand": "VIVO",
+    "model_name": "V7",
+    "model_codes": [
+      "V1718"
+    ],
+    "aliases": [
+      "V7 PLUS",
+      "Y75"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V9",
+    "brand": "VIVO",
+    "model_name": "V9",
+    "model_codes": [
+      "V1723"
+    ],
+    "aliases": [
+      "Y85"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V11",
+    "brand": "VIVO",
+    "model_name": "V11",
+    "model_codes": [
+      "V1806"
+    ],
+    "aliases": [
+      "V11I",
+      "V11 PRO"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V15",
+    "brand": "VIVO",
+    "model_name": "V15",
+    "model_codes": [
+      "V1819"
+    ],
+    "aliases": [
+      "V15 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V17-PRO",
+    "brand": "VIVO",
+    "model_name": "V17 PRO",
+    "model_codes": [
+      "V1909"
+    ],
+    "aliases": [
+      "V17"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V19",
+    "brand": "VIVO",
+    "model_name": "V19",
+    "model_codes": [
+      "V1933"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V20",
+    "brand": "VIVO",
+    "model_name": "V20",
+    "model_codes": [
+      "V2025"
+    ],
+    "aliases": [
+      "V20 SE"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V21",
+    "brand": "VIVO",
+    "model_name": "V21",
+    "model_codes": [
+      "V2061"
+    ],
+    "aliases": [
+      "V21 4G",
+      "V21 5G"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V23",
+    "brand": "VIVO",
+    "model_name": "V23",
+    "model_codes": [
+      "V2130"
+    ],
+    "aliases": [
+      "V23 5G",
+      "V23E"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V25",
+    "brand": "VIVO",
+    "model_name": "V25",
+    "model_codes": [
+      "V2202"
+    ],
+    "aliases": [
+      "V25 5G",
+      "V25E",
+      "V25 PRO"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V27",
+    "brand": "VIVO",
+    "model_name": "V27",
+    "model_codes": [
+      "V2231"
+    ],
+    "aliases": [
+      "V27 5G",
+      "V27E"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V29",
+    "brand": "VIVO",
+    "model_name": "V29",
+    "model_codes": [
+      "V2250"
+    ],
+    "aliases": [
+      "V29 5G",
+      "V29E"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V30",
+    "brand": "VIVO",
+    "model_name": "V30",
+    "model_codes": [
+      "V2318"
+    ],
+    "aliases": [
+      "V30 5G",
+      "V30E",
+      "V30 PRO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V40",
+    "brand": "VIVO",
+    "model_name": "V40",
+    "model_codes": [
+      "V2348"
+    ],
+    "aliases": [
+      "V40 5G",
+      "V40 LITE"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V50",
+    "brand": "VIVO",
+    "model_name": "V50",
+    "model_codes": [
+      "V2427"
+    ],
+    "aliases": [
+      "V50 5G",
+      "V50 LITE"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-S1",
+    "brand": "VIVO",
+    "model_name": "S1",
+    "model_codes": [
+      "V1907"
+    ],
+    "aliases": [
+      "S1 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Z1-PRO",
+    "brand": "VIVO",
+    "model_name": "Z1 PRO",
+    "model_codes": [
+      "V1951"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-T1",
+    "brand": "VIVO",
+    "model_name": "T1",
+    "model_codes": [
+      "V2141"
+    ],
+    "aliases": [
+      "T1 5G",
+      "T1 PRO"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IQO-Z7",
+    "brand": "IQOO",
+    "model_name": "Z7 5G",
+    "model_codes": [
+      "I2207"
+    ],
+    "aliases": [
+      "Z7",
+      "Z7X"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IQO-Z9",
+    "brand": "IQOO",
+    "model_name": "Z9 5G",
+    "model_codes": [
+      "I2302"
+    ],
+    "aliases": [
+      "Z9",
+      "Z9X"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-4A",
+    "brand": "REDMI",
+    "model_name": "REDMI 4A",
+    "model_codes": [
+      "2016117"
+    ],
+    "aliases": [
+      "4A"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-4X",
+    "brand": "REDMI",
+    "model_name": "REDMI 4X",
+    "model_codes": [
+      "MAG138"
+    ],
+    "aliases": [
+      "4X"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-5",
+    "brand": "REDMI",
+    "model_name": "REDMI 5",
+    "model_codes": [
+      "MDG1"
+    ],
+    "aliases": [
+      "REDMI 5 PLUS"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-5A",
+    "brand": "REDMI",
+    "model_name": "REDMI 5A",
+    "model_codes": [
+      "MCG3B"
+    ],
+    "aliases": [
+      "5A"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-6",
+    "brand": "REDMI",
+    "model_name": "REDMI 6",
+    "model_codes": [
+      "M1804C3DG"
+    ],
+    "aliases": [
+      "REDMI 6A",
+      "6A"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-7",
+    "brand": "REDMI",
+    "model_name": "REDMI 7",
+    "model_codes": [
+      "M1810F6LG"
+    ],
+    "aliases": [
+      "REDMI Y3"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-7A",
+    "brand": "REDMI",
+    "model_name": "REDMI 7A",
+    "model_codes": [
+      "M1903C3EG"
+    ],
+    "aliases": [
+      "7A"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-8",
+    "brand": "REDMI",
+    "model_name": "REDMI 8",
+    "model_codes": [
+      "M1908C3IG"
+    ],
+    "aliases": [
+      "REDMI 8A",
+      "8A PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-9",
+    "brand": "REDMI",
+    "model_name": "REDMI 9",
+    "model_codes": [
+      "M2004J19G"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-9A",
+    "brand": "REDMI",
+    "model_name": "REDMI 9A",
+    "model_codes": [
+      "M2006C3LG"
+    ],
+    "aliases": [
+      "9A",
+      "9AT",
+      "9I"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-9C",
+    "brand": "REDMI",
+    "model_name": "REDMI 9C",
+    "model_codes": [
+      "M2006C3MG"
+    ],
+    "aliases": [
+      "9C",
+      "10A"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-9T",
+    "brand": "REDMI",
+    "model_name": "REDMI 9T",
+    "model_codes": [
+      "M2010J19SG"
+    ],
+    "aliases": [
+      "9T"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-10",
+    "brand": "REDMI",
+    "model_name": "REDMI 10",
+    "model_codes": [
+      "21061119AG"
+    ],
+    "aliases": [
+      "REDMI 10 2022"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-10A",
+    "brand": "REDMI",
+    "model_name": "REDMI 10A",
+    "model_codes": [
+      "220233L2G"
+    ],
+    "aliases": [
+      "10A"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-10C",
+    "brand": "REDMI",
+    "model_name": "REDMI 10C",
+    "model_codes": [
+      "220333QAG"
+    ],
+    "aliases": [
+      "10C"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-12",
+    "brand": "REDMI",
+    "model_name": "REDMI 12",
+    "model_codes": [
+      "23053RN02A"
+    ],
+    "aliases": [
+      "REDMI 12 4G",
+      "REDMI 12 5G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-12C",
+    "brand": "REDMI",
+    "model_name": "REDMI 12C",
+    "model_codes": [
+      "22120RN86G"
+    ],
+    "aliases": [
+      "12C"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-13",
+    "brand": "REDMI",
+    "model_name": "REDMI 13",
+    "model_codes": [
+      "24040RN64Y"
+    ],
+    "aliases": [
+      "REDMI 13 4G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-13C",
+    "brand": "REDMI",
+    "model_name": "REDMI 13C",
+    "model_codes": [
+      "23100RN82L"
+    ],
+    "aliases": [
+      "13C"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-14C",
+    "brand": "REDMI",
+    "model_name": "REDMI 14C",
+    "model_codes": [
+      "2409BRN2CL"
+    ],
+    "aliases": [
+      "14C"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-A1",
+    "brand": "REDMI",
+    "model_name": "REDMI A1",
+    "model_codes": [
+      "220733SL"
+    ],
+    "aliases": [
+      "A1+"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-A2",
+    "brand": "REDMI",
+    "model_name": "REDMI A2",
+    "model_codes": [
+      "23028RN4DG"
+    ],
+    "aliases": [
+      "A2+",
+      "A2 2023"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-A3",
+    "brand": "REDMI",
+    "model_name": "REDMI A3",
+    "model_codes": [
+      "23129RN51X"
+    ],
+    "aliases": [
+      "A3X"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-A5",
+    "brand": "REDMI",
+    "model_name": "REDMI A5",
+    "model_codes": [
+      "25028RN03A"
+    ],
+    "aliases": [],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-4",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 4",
+    "model_codes": [
+      "2016102"
+    ],
+    "aliases": [
+      "NOTE 4X"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-5",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 5",
+    "model_codes": [
+      "M1803E7SG"
+    ],
+    "aliases": [
+      "NOTE 5 PRO",
+      "NOTE 5A"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-6-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 6 PRO",
+    "model_codes": [
+      "M1806E7TG"
+    ],
+    "aliases": [
+      "NOTE 6 PRO"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-7",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 7",
+    "model_codes": [
+      "M1901F7G"
+    ],
+    "aliases": [
+      "NOTE 7 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-8",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 8",
+    "model_codes": [
+      "M1908C3JG"
+    ],
+    "aliases": [
+      "NOTE 8 2021"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-8-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 8 PRO",
+    "model_codes": [
+      "M1906G7G"
+    ],
+    "aliases": [
+      "NOTE 8 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-9",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 9",
+    "model_codes": [
+      "M2003J15SG"
+    ],
+    "aliases": [
+      "NOTE 9 4G",
+      "10X 4G"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-9-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 9 PRO",
+    "model_codes": [
+      "M2003J6B2G"
+    ],
+    "aliases": [
+      "NOTE 9S"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-10",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 10",
+    "model_codes": [
+      "M2101K7AG"
+    ],
+    "aliases": [
+      "NOTE 10 4G",
+      "NOTE 10S"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-10-5G",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 10 5G",
+    "model_codes": [
+      "M2103K19G"
+    ],
+    "aliases": [
+      "NOTE 10 5G"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-10-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 10 PRO",
+    "model_codes": [
+      "M2101K6G"
+    ],
+    "aliases": [
+      "NOTE 10 PRO"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-11",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 11",
+    "model_codes": [
+      "2201117TG"
+    ],
+    "aliases": [
+      "NOTE 11 4G",
+      "NOTE 11S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-11-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 11 PRO",
+    "model_codes": [
+      "2201116TG"
+    ],
+    "aliases": [
+      "NOTE 11 PRO 5G"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-12",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 12",
+    "model_codes": [
+      "23021RAAEG"
+    ],
+    "aliases": [
+      "NOTE 12 4G",
+      "NOTE 12 5G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-12-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 12 PRO",
+    "model_codes": [
+      "22101316G"
+    ],
+    "aliases": [
+      "NOTE 12 PRO 5G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-13",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 13",
+    "model_codes": [
+      "23129RAA4G"
+    ],
+    "aliases": [
+      "NOTE 13 4G",
+      "NOTE 13 5G"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-13-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 13 PRO",
+    "model_codes": [
+      "2312DRA50G"
+    ],
+    "aliases": [
+      "NOTE 13 PRO 5G",
+      "NOTE 13 PRO+"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-14",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 14",
+    "model_codes": [
+      "24117RN76G"
+    ],
+    "aliases": [
+      "NOTE 14 4G",
+      "NOTE 14 5G"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-14-PRO",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 14 PRO",
+    "model_codes": [
+      "24090RA29G"
+    ],
+    "aliases": [
+      "NOTE 14 PRO 5G",
+      "NOTE 14 PRO+"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-A1",
+    "brand": "XIAOMI",
+    "model_name": "MI A1",
+    "model_codes": [
+      "MDG2"
+    ],
+    "aliases": [
+      "MI 5X"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-A2",
+    "brand": "XIAOMI",
+    "model_name": "MI A2",
+    "model_codes": [
+      "M1804D2SG"
+    ],
+    "aliases": [
+      "MI A2 LITE"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-9T",
+    "brand": "XIAOMI",
+    "model_name": "MI 9T",
+    "model_codes": [
+      "M1903F10G"
+    ],
+    "aliases": [
+      "REDMI K20",
+      "K20 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-10T",
+    "brand": "XIAOMI",
+    "model_name": "MI 10T",
+    "model_codes": [
+      "M2007J3SY"
+    ],
+    "aliases": [
+      "MI 10T PRO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-11-LITE",
+    "brand": "XIAOMI",
+    "model_name": "MI 11 LITE",
+    "model_codes": [
+      "M2101K9AG"
+    ],
+    "aliases": [
+      "11 LITE 5G NE"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-11T",
+    "brand": "XIAOMI",
+    "model_name": "MI 11T",
+    "model_codes": [
+      "21081111RG"
+    ],
+    "aliases": [
+      "11T PRO"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-12T",
+    "brand": "XIAOMI",
+    "model_name": "XIAOMI 12T",
+    "model_codes": [
+      "22071212AG"
+    ],
+    "aliases": [
+      "12T",
+      "XIAOMI 12"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-13T",
+    "brand": "XIAOMI",
+    "model_name": "XIAOMI 13T",
+    "model_codes": [
+      "2306EPN60G"
+    ],
+    "aliases": [
+      "13T"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-14T",
+    "brand": "XIAOMI",
+    "model_name": "XIAOMI 14T",
+    "model_codes": [
+      "2406APNFAG"
+    ],
+    "aliases": [
+      "14T",
+      "14T PRO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-C40",
+    "brand": "POCO",
+    "model_name": "C40",
+    "model_codes": [
+      "220333QPG"
+    ],
+    "aliases": [
+      "POCO C40"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-C55",
+    "brand": "POCO",
+    "model_name": "C55",
+    "model_codes": [
+      "22127PC95I"
+    ],
+    "aliases": [
+      "POCO C55"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-C65",
+    "brand": "POCO",
+    "model_name": "C65",
+    "model_codes": [
+      "2310FPCA4G"
+    ],
+    "aliases": [
+      "POCO C65"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-C75",
+    "brand": "POCO",
+    "model_name": "C75",
+    "model_codes": [
+      "2410FPCC5G"
+    ],
+    "aliases": [
+      "POCO C75"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-M3",
+    "brand": "POCO",
+    "model_name": "M3",
+    "model_codes": [
+      "M2010J19CG"
+    ],
+    "aliases": [
+      "POCO M3"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-M3-PRO",
+    "brand": "POCO",
+    "model_name": "M3 PRO 5G",
+    "model_codes": [
+      "M2103K19PG"
+    ],
+    "aliases": [
+      "POCO M3 PRO"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-M4-PRO",
+    "brand": "POCO",
+    "model_name": "M4 PRO",
+    "model_codes": [
+      "2201117PG"
+    ],
+    "aliases": [
+      "POCO M4 PRO"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-M5",
+    "brand": "POCO",
+    "model_name": "M5",
+    "model_codes": [
+      "22071219CG"
+    ],
+    "aliases": [
+      "POCO M5",
+      "POCO M5S"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-M6",
+    "brand": "POCO",
+    "model_name": "M6",
+    "model_codes": [
+      "2404APC5FG"
+    ],
+    "aliases": [
+      "POCO M6",
+      "POCO M6 PRO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-X3",
+    "brand": "POCO",
+    "model_name": "X3 NFC",
+    "model_codes": [
+      "M2007J20CG"
+    ],
+    "aliases": [
+      "POCO X3",
+      "POCO X3 PRO"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-X5",
+    "brand": "POCO",
+    "model_name": "X5 5G",
+    "model_codes": [
+      "22111317PG"
+    ],
+    "aliases": [
+      "POCO X5",
+      "POCO X5 PRO"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-X6",
+    "brand": "POCO",
+    "model_name": "X6 5G",
+    "model_codes": [
+      "23122PCD1G"
+    ],
+    "aliases": [
+      "POCO X6",
+      "POCO X6 PRO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-X7",
+    "brand": "POCO",
+    "model_name": "X7 5G",
+    "model_codes": [
+      "24095PCADG"
+    ],
+    "aliases": [
+      "POCO X7",
+      "POCO X7 PRO"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-F1",
+    "brand": "POCO",
+    "model_name": "F1",
+    "model_codes": [
+      "M1805E10A"
+    ],
+    "aliases": [
+      "POCOPHONE F1"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-F3",
+    "brand": "POCO",
+    "model_name": "F3",
+    "model_codes": [
+      "M2012K11AG"
+    ],
+    "aliases": [
+      "POCO F3"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-F4",
+    "brand": "POCO",
+    "model_name": "F4",
+    "model_codes": [
+      "22021211RG"
+    ],
+    "aliases": [
+      "POCO F4"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-F5",
+    "brand": "POCO",
+    "model_name": "F5",
+    "model_codes": [
+      "23049PCD8G"
+    ],
+    "aliases": [
+      "POCO F5"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-F6",
+    "brand": "POCO",
+    "model_name": "F6",
+    "model_codes": [
+      "24069PC21G"
+    ],
+    "aliases": [
+      "POCO F6"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-6",
+    "brand": "IPHONE",
+    "model_name": "6",
+    "model_codes": [
+      "A1586"
+    ],
+    "aliases": [
+      "6G"
+    ],
+    "release_year": 2014,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-6-PLUS",
+    "brand": "IPHONE",
+    "model_name": "6 PLUS",
+    "model_codes": [
+      "A1524"
+    ],
+    "aliases": [
+      "6+"
+    ],
+    "release_year": 2014,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-6S",
+    "brand": "IPHONE",
+    "model_name": "6S",
+    "model_codes": [
+      "A1688"
+    ],
+    "aliases": [],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-6S-PLUS",
+    "brand": "IPHONE",
+    "model_name": "6S PLUS",
+    "model_codes": [
+      "A1687"
+    ],
+    "aliases": [
+      "6S+"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-7",
+    "brand": "IPHONE",
+    "model_name": "7",
+    "model_codes": [
+      "A1778"
+    ],
+    "aliases": [
+      "7G"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-7-PLUS",
+    "brand": "IPHONE",
+    "model_name": "7 PLUS",
+    "model_codes": [
+      "A1784"
+    ],
+    "aliases": [
+      "7+"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-8",
+    "brand": "IPHONE",
+    "model_name": "8",
+    "model_codes": [
+      "A1905"
+    ],
+    "aliases": [
+      "8G"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-8-PLUS",
+    "brand": "IPHONE",
+    "model_name": "8 PLUS",
+    "model_codes": [
+      "A1897"
+    ],
+    "aliases": [
+      "8+"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-X",
+    "brand": "IPHONE",
+    "model_name": "X",
+    "model_codes": [
+      "A1901"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-XR",
+    "brand": "IPHONE",
+    "model_name": "XR",
+    "model_codes": [
+      "A2105"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-XS",
+    "brand": "IPHONE",
+    "model_name": "XS",
+    "model_codes": [
+      "A2097"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-XS-MAX",
+    "brand": "IPHONE",
+    "model_name": "XS MAX",
+    "model_codes": [
+      "A2101"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-11",
+    "brand": "IPHONE",
+    "model_name": "11",
+    "model_codes": [
+      "A2221"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": "PRIME"
+  },
+  {
+    "device_id": "IPH-11-PRO",
+    "brand": "IPHONE",
+    "model_name": "11 PRO",
+    "model_codes": [
+      "A2215"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-11-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "11 PRO MAX",
+    "model_codes": [
+      "A2218"
+    ],
+    "aliases": [
+      "11 PM"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-12",
+    "brand": "IPHONE",
+    "model_name": "12",
+    "model_codes": [
+      "A2403"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-12-MINI",
+    "brand": "IPHONE",
+    "model_name": "12 MINI",
+    "model_codes": [
+      "A2399"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-12-PRO",
+    "brand": "IPHONE",
+    "model_name": "12 PRO",
+    "model_codes": [
+      "A2407"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-12-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "12 PRO MAX",
+    "model_codes": [
+      "A2411"
+    ],
+    "aliases": [
+      "12 PM"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-13",
+    "brand": "IPHONE",
+    "model_name": "13",
+    "model_codes": [
+      "A2633"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-13-MINI",
+    "brand": "IPHONE",
+    "model_name": "13 MINI",
+    "model_codes": [
+      "A2628"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-13-PRO",
+    "brand": "IPHONE",
+    "model_name": "13 PRO",
+    "model_codes": [
+      "A2638"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-13-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "13 PRO MAX",
+    "model_codes": [
+      "A2643"
+    ],
+    "aliases": [
+      "13 PM"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-14",
+    "brand": "IPHONE",
+    "model_name": "14",
+    "model_codes": [
+      "A2882"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-14-PLUS",
+    "brand": "IPHONE",
+    "model_name": "14 PLUS",
+    "model_codes": [
+      "A2886"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-14-PRO",
+    "brand": "IPHONE",
+    "model_name": "14 PRO",
+    "model_codes": [
+      "A2890"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-14-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "14 PRO MAX",
+    "model_codes": [
+      "A2894"
+    ],
+    "aliases": [
+      "14 PM"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-15",
+    "brand": "IPHONE",
+    "model_name": "15",
+    "model_codes": [
+      "A3090"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-15-PLUS",
+    "brand": "IPHONE",
+    "model_name": "15 PLUS",
+    "model_codes": [
+      "A3094"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-15-PRO",
+    "brand": "IPHONE",
+    "model_name": "15 PRO",
+    "model_codes": [
+      "A3102"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-15-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "15 PRO MAX",
+    "model_codes": [
+      "A3106"
+    ],
+    "aliases": [
+      "15 PM"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-16",
+    "brand": "IPHONE",
+    "model_name": "16",
+    "model_codes": [
+      "A3287"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-16-PLUS",
+    "brand": "IPHONE",
+    "model_name": "16 PLUS",
+    "model_codes": [
+      "A3290"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-16-PRO",
+    "brand": "IPHONE",
+    "model_name": "16 PRO",
+    "model_codes": [
+      "A3293"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-16-PRO-MAX",
+    "brand": "IPHONE",
+    "model_name": "16 PRO MAX",
+    "model_codes": [
+      "A3296"
+    ],
+    "aliases": [
+      "16 PM"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-17",
+    "brand": "IPHONE",
+    "model_name": "17",
+    "model_codes": [
+      "A3520"
+    ],
+    "aliases": [
+      "17 PRO",
+      "17 PRO MAX"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-3-PLUS",
+    "brand": "INFINIX",
+    "model_name": "SMART 3 PLUS",
+    "model_codes": [
+      "X627"
+    ],
+    "aliases": [
+      "S4",
+      "X626"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-4",
+    "brand": "INFINIX",
+    "model_name": "SMART 4",
+    "model_codes": [
+      "X653",
+      "X653C"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-5",
+    "brand": "INFINIX",
+    "model_name": "SMART 5",
+    "model_codes": [
+      "X657",
+      "X657C"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-6",
+    "brand": "INFINIX",
+    "model_name": "SMART 6",
+    "model_codes": [
+      "X6511",
+      "X6511B"
+    ],
+    "aliases": [
+      "SMART 6 PLUS",
+      "X6823"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-7",
+    "brand": "INFINIX",
+    "model_name": "SMART 7",
+    "model_codes": [
+      "X6515",
+      "X6517"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-8",
+    "brand": "INFINIX",
+    "model_name": "SMART 8",
+    "model_codes": [
+      "X6525"
+    ],
+    "aliases": [
+      "SMART 8 PRO",
+      "X6525B"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-9",
+    "brand": "INFINIX",
+    "model_name": "SMART 9",
+    "model_codes": [
+      "X6532"
+    ],
+    "aliases": [
+      "SMART 9 HD"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-10",
+    "brand": "INFINIX",
+    "model_name": "SMART 10",
+    "model_codes": [
+      "X6725"
+    ],
+    "aliases": [
+      "SMART 10 PLUS"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-8",
+    "brand": "INFINIX",
+    "model_name": "HOT 8",
+    "model_codes": [
+      "X650",
+      "X650C"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-9",
+    "brand": "INFINIX",
+    "model_name": "HOT 9",
+    "model_codes": [
+      "X655",
+      "X655C"
+    ],
+    "aliases": [
+      "HOT 9 PLAY",
+      "X680"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-10",
+    "brand": "INFINIX",
+    "model_name": "HOT 10",
+    "model_codes": [
+      "X682B",
+      "X682C"
+    ],
+    "aliases": [
+      "HOT 10 PLAY",
+      "X688B"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-10S",
+    "brand": "INFINIX",
+    "model_name": "HOT 10S",
+    "model_codes": [
+      "X689"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-11",
+    "brand": "INFINIX",
+    "model_name": "HOT 11",
+    "model_codes": [
+      "X662"
+    ],
+    "aliases": [
+      "HOT 11 PLAY",
+      "X688B",
+      "HOT 11S",
+      "X6812"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-12",
+    "brand": "INFINIX",
+    "model_name": "HOT 12",
+    "model_codes": [
+      "X6817"
+    ],
+    "aliases": [
+      "HOT 12 PLAY",
+      "X6816",
+      "HOT 12I",
+      "X665"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-20",
+    "brand": "INFINIX",
+    "model_name": "HOT 20",
+    "model_codes": [
+      "X6826"
+    ],
+    "aliases": [
+      "HOT 20I",
+      "X665C",
+      "HOT 20S",
+      "X6827",
+      "HOT 20 5G",
+      "X666"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-30",
+    "brand": "INFINIX",
+    "model_name": "HOT 30",
+    "model_codes": [
+      "X6831"
+    ],
+    "aliases": [
+      "HOT 30I",
+      "X669",
+      "HOT 30 PLAY",
+      "X6835"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-40",
+    "brand": "INFINIX",
+    "model_name": "HOT 40",
+    "model_codes": [
+      "X6836"
+    ],
+    "aliases": [
+      "HOT 40I",
+      "X6528",
+      "HOT 40 PRO",
+      "X6837"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-50",
+    "brand": "INFINIX",
+    "model_name": "HOT 50",
+    "model_codes": [
+      "X6882"
+    ],
+    "aliases": [
+      "HOT 50 4G",
+      "HOT 50 5G",
+      "X6720",
+      "HOT 50I",
+      "X6531",
+      "HOT 50 PRO",
+      "HOT 50 PRO+"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-60I",
+    "brand": "INFINIX",
+    "model_name": "HOT 60I",
+    "model_codes": [
+      "X6728"
+    ],
+    "aliases": [
+      "HOT 60 PRO"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-7",
+    "brand": "INFINIX",
+    "model_name": "NOTE 7",
+    "model_codes": [
+      "X690"
+    ],
+    "aliases": [
+      "NOTE 7 LITE",
+      "X656"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-8",
+    "brand": "INFINIX",
+    "model_name": "NOTE 8",
+    "model_codes": [
+      "X692"
+    ],
+    "aliases": [
+      "NOTE 8I",
+      "X683"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-10",
+    "brand": "INFINIX",
+    "model_name": "NOTE 10",
+    "model_codes": [
+      "X693"
+    ],
+    "aliases": [
+      "NOTE 10 PRO",
+      "X695"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-11",
+    "brand": "INFINIX",
+    "model_name": "NOTE 11",
+    "model_codes": [
+      "X663"
+    ],
+    "aliases": [
+      "NOTE 11 PRO",
+      "X697",
+      "NOTE 11S",
+      "X698"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-12",
+    "brand": "INFINIX",
+    "model_name": "NOTE 12",
+    "model_codes": [
+      "X663C",
+      "X670"
+    ],
+    "aliases": [
+      "NOTE 12 2023",
+      "X676C",
+      "NOTE 12I"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-30",
+    "brand": "INFINIX",
+    "model_name": "NOTE 30",
+    "model_codes": [
+      "X6833B"
+    ],
+    "aliases": [
+      "NOTE 30 PRO",
+      "X678B"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-40",
+    "brand": "INFINIX",
+    "model_name": "NOTE 40",
+    "model_codes": [
+      "X6853"
+    ],
+    "aliases": [
+      "NOTE 40 PRO",
+      "X6850",
+      "NOTE 40S"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-50",
+    "brand": "INFINIX",
+    "model_name": "NOTE 50",
+    "model_codes": [
+      "X6858"
+    ],
+    "aliases": [
+      "NOTE 50 PRO",
+      "NOTE 50X"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-ZERO-30",
+    "brand": "INFINIX",
+    "model_name": "ZERO 30",
+    "model_codes": [
+      "X6731"
+    ],
+    "aliases": [
+      "ZERO 30 4G",
+      "ZERO 30 5G"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-GT-10-PRO",
+    "brand": "INFINIX",
+    "model_name": "GT 10 PRO",
+    "model_codes": [
+      "X6739"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-GT-20-PRO",
+    "brand": "INFINIX",
+    "model_name": "GT 20 PRO",
+    "model_codes": [
+      "X6871"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-6",
+    "brand": "TECNO",
+    "model_name": "SPARK 6",
+    "model_codes": [
+      "KE7"
+    ],
+    "aliases": [
+      "SPARK 6 GO",
+      "KE5"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-7",
+    "brand": "TECNO",
+    "model_name": "SPARK 7",
+    "model_codes": [
+      "KF6"
+    ],
+    "aliases": [
+      "SPARK 7 PRO",
+      "KF8"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-8C",
+    "brand": "TECNO",
+    "model_name": "SPARK 8C",
+    "model_codes": [
+      "KG5K"
+    ],
+    "aliases": [
+      "SPARK 8",
+      "SPARK 8P"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-10",
+    "brand": "TECNO",
+    "model_name": "SPARK 10",
+    "model_codes": [
+      "KI5Q"
+    ],
+    "aliases": [
+      "SPARK 10C",
+      "KI5K",
+      "SPARK 10 PRO",
+      "KI7"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-20",
+    "brand": "TECNO",
+    "model_name": "SPARK 20",
+    "model_codes": [
+      "KJ5"
+    ],
+    "aliases": [
+      "SPARK 20C",
+      "BG7",
+      "SPARK 20 PRO",
+      "KJ6"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-GO-2023",
+    "brand": "TECNO",
+    "model_name": "SPARK GO 2023",
+    "model_codes": [
+      "BF7"
+    ],
+    "aliases": [
+      "SPARK GO 2022",
+      "KG5"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-GO-2024",
+    "brand": "TECNO",
+    "model_name": "SPARK GO 2024",
+    "model_codes": [
+      "BG6"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-SPARK-GO-1",
+    "brand": "TECNO",
+    "model_name": "SPARK GO 1",
+    "model_codes": [
+      "KL4"
+    ],
+    "aliases": [
+      "SPARK 30C",
+      "KL5"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-POVA-4",
+    "brand": "TECNO",
+    "model_name": "POVA 4",
+    "model_codes": [
+      "LG7N"
+    ],
+    "aliases": [
+      "POVA 4 PRO",
+      "POVA NEO 2"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-POVA-5",
+    "brand": "TECNO",
+    "model_name": "POVA 5",
+    "model_codes": [
+      "LH7N"
+    ],
+    "aliases": [
+      "POVA 5 PRO",
+      "POVA NEO 3"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-POVA-6",
+    "brand": "TECNO",
+    "model_name": "POVA 6",
+    "model_codes": [
+      "LI7"
+    ],
+    "aliases": [
+      "POVA 6 PRO",
+      "POVA 6 NEO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-CAMON-20",
+    "brand": "TECNO",
+    "model_name": "CAMON 20",
+    "model_codes": [
+      "CK6"
+    ],
+    "aliases": [
+      "CAMON 20 PRO"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-CAMON-30",
+    "brand": "TECNO",
+    "model_name": "CAMON 30",
+    "model_codes": [
+      "CL6"
+    ],
+    "aliases": [
+      "CAMON 30 PRO"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-A50",
+    "brand": "ITEL",
+    "model_name": "A50",
+    "model_codes": [
+      "A667L"
+    ],
+    "aliases": [
+      "A50C"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-A60S",
+    "brand": "ITEL",
+    "model_name": "A60S",
+    "model_codes": [
+      "A662LM"
+    ],
+    "aliases": [
+      "A60"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-A70",
+    "brand": "ITEL",
+    "model_name": "A70",
+    "model_codes": [
+      "A665L"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-A80",
+    "brand": "ITEL",
+    "model_name": "A80",
+    "model_codes": [
+      "A671L"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-P40",
+    "brand": "ITEL",
+    "model_name": "P40",
+    "model_codes": [
+      "P662L"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-P55",
+    "brand": "ITEL",
+    "model_name": "P55",
+    "model_codes": [
+      "A666L"
+    ],
+    "aliases": [
+      "P55 5G",
+      "P55 NFC"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-P65",
+    "brand": "ITEL",
+    "model_name": "P65",
+    "model_codes": [
+      "P671N"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-S23",
+    "brand": "ITEL",
+    "model_name": "S23",
+    "model_codes": [
+      "S665L"
+    ],
+    "aliases": [
+      "S23+",
+      "S23 PLUS"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-S25",
+    "brand": "ITEL",
+    "model_name": "S25",
+    "model_codes": [
+      "S685LN"
+    ],
+    "aliases": [
+      "S25 ULTRA"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-RS4",
+    "brand": "ITEL",
+    "model_name": "RS4",
+    "model_codes": [
+      "S666LN"
+    ],
+    "aliases": [],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ITL-VISION-1",
+    "brand": "ITEL",
+    "model_name": "VISION 1",
+    "model_codes": [
+      "L6005"
+    ],
+    "aliases": [
+      "VISION 1 PRO",
+      "VISION 2",
+      "VISION 3"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-MAX-PRO-M1",
+    "brand": "ASUS",
+    "model_name": "ZENFONE MAX PRO M1",
+    "model_codes": [
+      "ZB602KL",
+      "X00TD"
+    ],
+    "aliases": [
+      "MAX PRO M1"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-MAX-PRO-M2",
+    "brand": "ASUS",
+    "model_name": "ZENFONE MAX PRO M2",
+    "model_codes": [
+      "ZB631KL",
+      "X01BD"
+    ],
+    "aliases": [
+      "MAX PRO M2"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-MAX-M1",
+    "brand": "ASUS",
+    "model_name": "ZENFONE MAX M1",
+    "model_codes": [
+      "ZB555KL",
+      "X00PD"
+    ],
+    "aliases": [
+      "MAX M1"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-MAX-M2",
+    "brand": "ASUS",
+    "model_name": "ZENFONE MAX M2",
+    "model_codes": [
+      "ZB633KL",
+      "X01AD"
+    ],
+    "aliases": [
+      "MAX M2"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-LIVE-L1",
+    "brand": "ASUS",
+    "model_name": "ZENFONE LIVE L1",
+    "model_codes": [
+      "ZA550KL"
+    ],
+    "aliases": [
+      "LIVE L1",
+      "LIVE L2"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ROG-5",
+    "brand": "ASUS",
+    "model_name": "ROG PHONE 5",
+    "model_codes": [
+      "ZS673KS"
+    ],
+    "aliases": [
+      "ROG 5"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ROG-6",
+    "brand": "ASUS",
+    "model_name": "ROG PHONE 6",
+    "model_codes": [
+      "AI2201"
+    ],
+    "aliases": [
+      "ROG 6"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-NOVA-2I",
+    "brand": "HUAWEI",
+    "model_name": "NOVA 2I",
+    "model_codes": [
+      "RNE-L22"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-NOVA-3I",
+    "brand": "HUAWEI",
+    "model_name": "NOVA 3I",
+    "model_codes": [
+      "INE-LX2"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-NOVA-5T",
+    "brand": "HUAWEI",
+    "model_name": "NOVA 5T",
+    "model_codes": [
+      "YAL-L21"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-Y7-PRO-2019",
+    "brand": "HUAWEI",
+    "model_name": "Y7 PRO 2019",
+    "model_codes": [
+      "DUB-LX2"
+    ],
+    "aliases": [
+      "Y7 2019"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-Y9-2019",
+    "brand": "HUAWEI",
+    "model_name": "Y9 2019",
+    "model_codes": [
+      "JKM-LX2"
+    ],
+    "aliases": [
+      "Y9 PRIME 2019"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HUA-P30",
+    "brand": "HUAWEI",
+    "model_name": "P30",
+    "model_codes": [
+      "ELE-L29"
+    ],
+    "aliases": [
+      "P30 PRO",
+      "P30 LITE"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HON-9-LITE",
+    "brand": "HONOR",
+    "model_name": "9 LITE",
+    "model_codes": [
+      "LLD-L31"
+    ],
+    "aliases": [
+      "HONOR 9 LITE"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HON-8X",
+    "brand": "HONOR",
+    "model_name": "8X",
+    "model_codes": [
+      "JSN-L22"
+    ],
+    "aliases": [
+      "HONOR 8X"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "NOK-3",
+    "brand": "NOKIA",
+    "model_name": "3",
+    "model_codes": [
+      "TA-1032"
+    ],
+    "aliases": [
+      "NOKIA 3.1",
+      "NOKIA 5",
+      "NOKIA 6"
+    ],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "NOK-C20",
+    "brand": "NOKIA",
+    "model_name": "C20",
+    "model_codes": [
+      "TA-1352"
+    ],
+    "aliases": [
+      "NOKIA C21",
+      "NOKIA C30"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "NUB-FOCUS-2",
+    "brand": "NUBIA",
+    "model_name": "FOCUS 2",
+    "model_codes": [
+      "Z2462N"
+    ],
+    "aliases": [
+      "BLADE V70",
+      "NEO 2"
+    ],
+    "release_year": 2024,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-SMART-20",
+    "brand": "INFINIX",
+    "model_name": "SMART 20",
+    "model_codes": [
+      "X6840",
+      "X6840B"
+    ],
+    "aliases": [
+      "HOT 70"
+    ],
+    "release_year": 2026,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A6",
+    "brand": "OPPO",
+    "model_name": "A6",
+    "model_codes": [
+      "CPH2817",
+      "CPH2819"
+    ],
+    "aliases": [
+      "A6 4G",
+      "A6 5G",
+      "A6 PRO",
+      "A6C",
+      "A6K"
+    ],
+    "release_year": 2026,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-15C",
+    "brand": "REDMI",
+    "model_name": "REDMI 15C",
+    "model_codes": [
+      "25078RA3EA",
+      "2508CRN2BG"
+    ],
+    "aliases": [
+      "15C"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "POC-C85",
+    "brand": "POCO",
+    "model_name": "C85",
+    "model_codes": [
+      "2508CPC2BI"
+    ],
+    "aliases": [
+      "POCO C85"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-15",
+    "brand": "REDMI",
+    "model_name": "REDMI 15",
+    "model_codes": [
+      "25057RN09G",
+      "25062RN2DA"
+    ],
+    "aliases": [
+      "REDMI 15 4G",
+      "REDMI 15 5G"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y04",
+    "brand": "VIVO",
+    "model_name": "Y04",
+    "model_codes": [
+      "V2430"
+    ],
+    "aliases": [
+      "Y04S",
+      "Y29S"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C71",
+    "brand": "REALME",
+    "model_name": "C71",
+    "model_codes": [],
+    "aliases": [],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-C85",
+    "brand": "REALME",
+    "model_name": "C85",
+    "model_codes": [
+      "RMX5253",
+      "RMX5555"
+    ],
+    "aliases": [
+      "C85 5G",
+      "C85 PRO"
+    ],
+    "release_year": 2025,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-Z-FOLD-3",
+    "brand": "SAMSUNG",
+    "model_name": "Z FOLD 3",
+    "model_codes": [
+      "SM-F926B"
+    ],
+    "aliases": [
+      "F926",
+      "FOLD 3"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-Z-FOLD-4",
+    "brand": "SAMSUNG",
+    "model_name": "Z FOLD 4",
+    "model_codes": [
+      "SM-F936B"
+    ],
+    "aliases": [
+      "F936",
+      "F 936",
+      "FOLD 4"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-Z-FLIP-4",
+    "brand": "SAMSUNG",
+    "model_name": "Z FLIP 4",
+    "model_codes": [
+      "SM-F721B"
+    ],
+    "aliases": [
+      "F721",
+      "FLIP 4"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-TAB-A7-LITE",
+    "brand": "SAMSUNG",
+    "model_name": "TAB A7 LITE",
+    "model_codes": [
+      "SM-T225",
+      "SM-T220"
+    ],
+    "aliases": [
+      "T225",
+      "T220"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-TAB-A-8-2019",
+    "brand": "SAMSUNG",
+    "model_name": "TAB A 8.0 2019",
+    "model_codes": [
+      "SM-T295",
+      "SM-T290"
+    ],
+    "aliases": [
+      "T295",
+      "TAB A8 T295"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-TAB-A-7-2016",
+    "brand": "SAMSUNG",
+    "model_name": "TAB A 7.0 2016",
+    "model_codes": [
+      "SM-T285",
+      "SM-T280"
+    ],
+    "aliases": [
+      "T285"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-TAB-A9",
+    "brand": "SAMSUNG",
+    "model_name": "TAB A9",
+    "model_codes": [
+      "SM-X115",
+      "SM-X110"
+    ],
+    "aliases": [
+      "X115",
+      "TAB A9 8.7"
+    ],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A80",
+    "brand": "SAMSUNG",
+    "model_name": "A80",
+    "model_codes": [
+      "SM-A805F"
+    ],
+    "aliases": [
+      "A805"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-A8-2015",
+    "brand": "SAMSUNG",
+    "model_name": "A8 2015",
+    "model_codes": [
+      "SM-A800F"
+    ],
+    "aliases": [
+      "A800"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S6",
+    "brand": "SAMSUNG",
+    "model_name": "S6",
+    "model_codes": [
+      "SM-G920F",
+      "SM-G9200"
+    ],
+    "aliases": [
+      "G920",
+      "G9200"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S6-EDGE",
+    "brand": "SAMSUNG",
+    "model_name": "S6 EDGE",
+    "model_codes": [
+      "SM-G925F"
+    ],
+    "aliases": [
+      "G925"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S7",
+    "brand": "SAMSUNG",
+    "model_name": "S7",
+    "model_codes": [
+      "SM-G930F"
+    ],
+    "aliases": [
+      "G930"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-S7-EDGE",
+    "brand": "SAMSUNG",
+    "model_name": "S7 EDGE",
+    "model_codes": [
+      "SM-G935F"
+    ],
+    "aliases": [
+      "G935"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-C9-PRO",
+    "brand": "SAMSUNG",
+    "model_name": "C9 PRO",
+    "model_codes": [
+      "SM-C900F"
+    ],
+    "aliases": [
+      "C9",
+      "C900"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-CORE-2",
+    "brand": "SAMSUNG",
+    "model_name": "CORE 2",
+    "model_codes": [
+      "SM-G355H"
+    ],
+    "aliases": [
+      "G355"
+    ],
+    "release_year": 2014,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "SAM-GALAXY-V",
+    "brand": "SAMSUNG",
+    "model_name": "GALAXY V",
+    "model_codes": [
+      "SM-G313HZ"
+    ],
+    "aliases": [
+      "G313",
+      "V PLUS"
+    ],
+    "release_year": 2014,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-NEO-7",
+    "brand": "OPPO",
+    "model_name": "NEO 7",
+    "model_codes": [
+      "A33W",
+      "A33F"
+    ],
+    "aliases": [
+      "A33"
+    ],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-F1",
+    "brand": "OPPO",
+    "model_name": "F1",
+    "model_codes": [
+      "F1F"
+    ],
+    "aliases": [
+      "F1F"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-RENO-2",
+    "brand": "OPPO",
+    "model_name": "RENO 2",
+    "model_codes": [
+      "CPH1907"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-2",
+    "brand": "REALME",
+    "model_name": "REALME 2",
+    "model_codes": [
+      "RMX1805"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-XT",
+    "brand": "REALME",
+    "model_name": "XT",
+    "model_codes": [
+      "RMX1921"
+    ],
+    "aliases": [
+      "REALME XT"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-X2",
+    "brand": "REALME",
+    "model_name": "X2",
+    "model_codes": [
+      "RMX1991"
+    ],
+    "aliases": [
+      "REALME X2",
+      "X2 PRO"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-GT-5G",
+    "brand": "REALME",
+    "model_name": "GT 5G",
+    "model_codes": [
+      "RMX2202"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-GT-NEO-3",
+    "brand": "REALME",
+    "model_name": "GT NEO 3",
+    "model_codes": [
+      "RMX3561"
+    ],
+    "aliases": [],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RLM-8S-5G",
+    "brand": "REALME",
+    "model_name": "8S 5G",
+    "model_codes": [
+      "RMX3381"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y66",
+    "brand": "VIVO",
+    "model_name": "Y66",
+    "model_codes": [
+      "V1609"
+    ],
+    "aliases": [
+      "Y65"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y69",
+    "brand": "VIVO",
+    "model_name": "Y69",
+    "model_codes": [
+      "V1714"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-5",
+    "brand": "XIAOMI",
+    "model_name": "MI 5",
+    "model_codes": [
+      "2015201"
+    ],
+    "aliases": [
+      "MI5",
+      "MI 5C"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-8",
+    "brand": "XIAOMI",
+    "model_name": "MI 8",
+    "model_codes": [
+      "M1803E1A"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-8-LITE",
+    "brand": "XIAOMI",
+    "model_name": "MI 8 LITE",
+    "model_codes": [
+      "M1808D2TG"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-9-SE",
+    "brand": "XIAOMI",
+    "model_name": "MI 9 SE",
+    "model_codes": [
+      "M1903F2G"
+    ],
+    "aliases": [],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-MAX-2",
+    "brand": "XIAOMI",
+    "model_name": "MI MAX 2",
+    "model_codes": [
+      "MDE40"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "XMI-MI-MAX-3",
+    "brand": "XIAOMI",
+    "model_name": "MI MAX 3",
+    "model_codes": [
+      "M1804E4A"
+    ],
+    "aliases": [],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-NOTE-3",
+    "brand": "REDMI",
+    "model_name": "REDMI NOTE 3",
+    "model_codes": [
+      "2015112"
+    ],
+    "aliases": [
+      "NOTE 3",
+      "NOTE 3 PRO"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-S2",
+    "brand": "REDMI",
+    "model_name": "REDMI S2",
+    "model_codes": [
+      "M1803E6G"
+    ],
+    "aliases": [
+      "REDMI Y2"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "RDM-K50",
+    "brand": "REDMI",
+    "model_name": "REDMI K50",
+    "model_codes": [
+      "22021211RC"
+    ],
+    "aliases": [
+      "K50 PRO",
+      "K60E"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-S3",
+    "brand": "INFINIX",
+    "model_name": "HOT S3",
+    "model_codes": [
+      "X573"
+    ],
+    "aliases": [
+      "HOT S3X",
+      "X622",
+      "HOT 6X",
+      "X623"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-HOT-7",
+    "brand": "INFINIX",
+    "model_name": "HOT 7",
+    "model_codes": [
+      "X624",
+      "X624B"
+    ],
+    "aliases": [
+      "HOT 7 PRO",
+      "X625D"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-S5",
+    "brand": "INFINIX",
+    "model_name": "S5",
+    "model_codes": [
+      "X652"
+    ],
+    "aliases": [
+      "S5 LITE"
+    ],
+    "release_year": 2019,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-ZERO-8",
+    "brand": "INFINIX",
+    "model_name": "ZERO 8",
+    "model_codes": [
+      "X687"
+    ],
+    "aliases": [],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-2",
+    "brand": "INFINIX",
+    "model_name": "NOTE 2",
+    "model_codes": [
+      "X600"
+    ],
+    "aliases": [],
+    "release_year": 2015,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "INF-NOTE-4-PRO",
+    "brand": "INFINIX",
+    "model_name": "NOTE 4 PRO",
+    "model_codes": [
+      "X571"
+    ],
+    "aliases": [],
+    "release_year": 2017,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "TEC-POVA",
+    "brand": "TECNO",
+    "model_name": "POVA",
+    "model_codes": [
+      "LD7"
+    ],
+    "aliases": [
+      "POVA 1"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "HON-10-LITE",
+    "brand": "HONOR",
+    "model_name": "10 LITE",
+    "model_codes": [
+      "HRY-LX1"
+    ],
+    "aliases": [
+      "HONOR 10 LITE",
+      "P SMART 2019"
+    ],
+    "release_year": 2018,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "ASU-ZENFONE-3-MAX",
+    "brand": "ASUS",
+    "model_name": "ZENFONE 3 MAX",
+    "model_codes": [
+      "ZC553KL",
+      "X00DDB"
+    ],
+    "aliases": [
+      "ZF 3 MAX"
+    ],
+    "release_year": 2016,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-SE-2020",
+    "brand": "IPHONE",
+    "model_name": "SE 2020",
+    "model_codes": [
+      "A2275",
+      "A2296"
+    ],
+    "aliases": [
+      "SE 2",
+      "SE 2ND GEN"
+    ],
+    "release_year": 2020,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "IPH-SE-2022",
+    "brand": "IPHONE",
+    "model_name": "SE 2022",
+    "model_codes": [
+      "A2595",
+      "A2783"
+    ],
+    "aliases": [
+      "SE 3",
+      "SE 3RD GEN"
+    ],
+    "release_year": 2022,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y02A",
+    "brand": "VIVO",
+    "model_name": "Y02A",
+    "model_codes": [
+      "V2244"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y02T",
+    "brand": "VIVO",
+    "model_name": "Y02T",
+    "model_codes": [
+      "V2254"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-Y11-2023",
+    "brand": "VIVO",
+    "model_name": "Y11 2023",
+    "model_codes": [
+      "V2243"
+    ],
+    "aliases": [],
+    "release_year": 2023,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "VIV-V20-2021",
+    "brand": "VIVO",
+    "model_name": "V20 2021",
+    "model_codes": [
+      "V2040"
+    ],
+    "aliases": [],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  },
+  {
+    "device_id": "OPP-A35",
+    "brand": "OPPO",
+    "model_name": "A35",
+    "model_codes": [
+      "PEFM00"
+    ],
+    "aliases": [
+      "A35 2021"
+    ],
+    "release_year": 2021,
+    "id_market": "Resmi",
+    "lifecycle_override": ""
+  }
+]

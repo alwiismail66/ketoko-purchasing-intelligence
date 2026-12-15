@@ -182,6 +182,12 @@ async function run() {
     const res = dm.matchText('lcd+ts sam tab s9 plus');
     const matchedPhoneS9 = res.matches.some((m) => m.model_name === 'S9' || m.model_name === 'GALAXY S9');
     assert.equal(matchedPhoneS9, false, 'TAB S9 PLUS must not match phone Galaxy S9');
+
+    // Regresi pemisahan alias beda tahun rilis & latestYear multi-kompatibel
+    assert.equal(dm.matchText('BATT IPHONE SE 2020').latestYear, 2020, 'iPhone SE 2020 must resolve to 2020, not iPhone 8 (2017)');
+    assert.equal(dm.matchText('PCB CHG OPPO A12 2020').latestYear, 2020, 'OPPO A12 2020 must resolve to 2020, not A5S (2019)');
+    assert.equal(dm.matchText('LCD TS VIVO Y02 Y02T Y02A Y11 2023 BLACK').latestYear, 2023, 'Multi-compatible group must pick latestYear 2023');
+    assert.equal(dm.matchText('BACK COVER XMI REDMI A1 2022/A2 2023 + ANTENA BLACK').latestYear, 2023);
   });
 
   await test('RFQ readPickedItemsFromPo matches Sheet 3 by item key even if order differs from Sheet 1', async () => {
