@@ -40,17 +40,30 @@ import {
 import { parseNum } from './sales-reader.mjs';
 import {
   BORDER_THIN,
+  FILL_AMBER_DARK,
+  FILL_EMERALD,
   FILL_INPUT,
   FILL_NAVY,
+  FILL_P1,
+  FILL_P2,
+  FILL_P3,
+  FILL_P6,
+  FILL_PARAM,
+  FILL_SLATE,
   FILL_TOTAL,
   FILL_WHITE,
   FILL_ZEBRA,
   FONT_BASE,
   FONT_BOLD,
+  FONT_DANGER,
   FONT_HDR,
+  FONT_MUTED,
   FONT_SUBTITLE,
+  FONT_SUCCESS,
   FONT_TITLE,
+  FONT_WARN,
   NUM_FMT_QTY_DASH,
+  NUM_FMT_RP_DASH,
   applyPrintSetup,
 } from './excel-theme.mjs';
 
@@ -176,13 +189,20 @@ function detectPoSheetColumns(ws, isNonGrup) {
   let headerRow = 3;
   const cols = {
     pilih: 1,
-    key: isNonGrup ? 2 : 2,
-    sub: 3,
-    stokGd: 9,
-    poJalan: 10,
-    totalKebutuhan: 11,
-    saranBeli: 12,
-    qtyBeli: 13,
+    prioritas: 2,
+    key: isNonGrup ? 3 : 3,
+    sub: 4,
+    faseHp: 5,
+    stokPerCab: 6,
+    saranBeli: 7,
+    qtyBeli: 8,
+    lostSales: 10,
+    jual90: 11,
+    stokGd: 14,
+    poJalan: 15,
+    totalKebutuhan: 20,
+    estHarga: 21,
+    statusLangka: 24,
   };
   for (let r = 1; r <= Math.min(8, ws.rowCount); r++) {
     const row = ws.getRow(r);
@@ -198,13 +218,20 @@ function detectPoSheetColumns(ws, isNonGrup) {
       cols.pilih = pilihCol;
       for (let c = 1; c <= row.cellCount; c++) {
         const h = str(cellVal(row.getCell(c))).toLowerCase();
-        if (h === 'nama grup' || h === 'kode item') cols.key = c;
+        if (h === 'prioritas') cols.prioritas = c;
+        else if (h === 'nama grup' || h === 'kode item') cols.key = c;
         else if (h === 'jenis' || h === 'nama item') cols.sub = c;
+        else if (h === 'fase hp') cols.faseHp = c;
+        else if (h === 'stok per cab') cols.stokPerCab = c;
+        else if (h === 'lost sales') cols.lostSales = c;
+        else if (h.startsWith('jual (')) cols.jual90 = c;
         else if (h === 'stok gd') cols.stokGd = c;
         else if (h.includes('po berjalan') || h.includes('po jalan')) cols.poJalan = c;
         else if (h.includes('total kebutuhan')) cols.totalKebutuhan = c;
         else if (h.includes('saran beli')) cols.saranBeli = c;
         else if (h.includes('qty beli')) cols.qtyBeli = c;
+        else if (h.includes('est. harga') || h === 'est harga') cols.estHarga = c;
+        else if (h === 'status langka') cols.statusLangka = c;
       }
       break;
     }
@@ -249,6 +276,14 @@ export async function readPickedItemsFromPo(poFilePath) {
       const jenis = isNonGrup ? '' : sub;
       const { displayName, note } = applyIcPreference(rawName, jenis);
 
+      const estHarga = cols.estHarga ? num(cellVal(row.getCell(cols.estHarga))) : 0;
+      const prioritas = cols.prioritas ? str(cellVal(row.getCell(cols.prioritas))) : '';
+      const faseHp = cols.faseHp ? str(cellVal(row.getCell(cols.faseHp))) : '';
+      const stokPerCab = cols.stokPerCab ? str(cellVal(row.getCell(cols.stokPerCab))) : '';
+      const lostSales = cols.lostSales ? num(cellVal(row.getCell(cols.lostSales))) : 0;
+      const jual90 = cols.jual90 ? num(cellVal(row.getCell(cols.jual90))) : 0;
+      const statusLangka = cols.statusLangka ? str(cellVal(row.getCell(cols.statusLangka))) : '';
+
       picked.push({
         tipe: isNonGrup ? 'NON-GRUP' : 'GRUP',
         namaBarang: displayName,
@@ -258,6 +293,15 @@ export async function readPickedItemsFromPo(poFilePath) {
         altKey: normKey(rawName),
         rawKey: normKey(key),
         qtyOrder,
+        saranBeli,
+        estHarga,
+        estTotal: qtyOrder * estHarga,
+        prioritas,
+        faseHp,
+        stokPerCab,
+        lostSales,
+        jual90,
+        statusLangka: statusLangka === '-' ? '' : statusLangka,
         sup1: '',
         dealSheet3: 0,
       });
@@ -589,6 +633,181 @@ async function main() {
       console.log(`    Teks WA -> ${txtPath}`);
     }
   }
+
+  // Otomatis buat 1 dokumen pengajuan internal (02C_INTERNAL_Pengajuan_PO_<tgl>.xlsx)
+  const rawInternalOut = path.join(dayPaths.outputDirs.rfq, `02C_INTERNAL_Pengajuan_PO_${args.date}.xlsx`);
+  const internalPath = await writeInternalApprovalWorkbook(rawInternalOut, picked, {
+    dateStr: args.date,
+    poFileName: poFile.name,
+    overwrite: args.overwrite,
+  });
+  const grandTotalRp = picked.reduce((s, x) => s + (x.estTotal || 0), 0);
+  console.log('\n=== DOKUMEN PENGAJUAN INTERNAL (KHUSUS ACC — JANGAN KIRIM KE SUPPLIER) ===');
+  console.log(`  Total Diajukan : ${picked.length} item (${picked.reduce((s, x) => s + x.qtyOrder, 0)} pcs) | Est. Rp ${grandTotalRp.toLocaleString('id-ID')}`);
+  console.log(`  File Internal  : ${internalPath}`);
+}
+
+export async function writeInternalApprovalWorkbook(targetPath, items, { dateStr, poFileName = '', overwrite = false } = {}) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Ketoko Purchasing Intelligence';
+  wb.created = new Date();
+  wb.calcProperties.fullCalcOnLoad = true;
+
+  const ws = wb.addWorksheet('Pengajuan_PO_Internal', { views: [{ state: 'frozen', xSplit: 2, ySplit: 5 }] });
+
+  const totalQty = items.reduce((s, x) => s + (x.qtyOrder || 0), 0);
+  const grandTotal = items.reduce((s, x) => s + (x.estTotal || 0), 0);
+
+  // Hitung komposisi dana per Fase HP
+  const faseTotals = { active: 0, mature: 0, legacy: 0, other: 0 };
+  for (const it of items) {
+    const f = str(it.faseHp).toUpperCase();
+    const rp = it.estTotal || 0;
+    if (f.includes('NEW') || f.includes('PRIME')) faseTotals.active += rp;
+    else if (f.includes('MATURE')) faseTotals.mature += rp;
+    else if (f.includes('LEGACY')) faseTotals.legacy += rp;
+    else faseTotals.other += rp;
+  }
+  const pct = (v) => (grandTotal > 0 ? `${Math.round((v / grandTotal) * 100)}%` : '0%');
+  const rpFmt = (v) => `Rp ${Math.round(v).toLocaleString('id-ID')}`;
+
+  ws.getCell('A1').value = `PENGAJUAN INTERNAL ORDER / PO (${dateStr}) — KHUSUS INTERNAL / ACC DANA (JANGAN KIRIM KE SUPPLIER!)`;
+  ws.getCell('A1').font = FONT_TITLE;
+  ws.mergeCells('A1:M1');
+
+  ws.getCell('A2').value = `Ringkasan: ${items.length} item | Total Qty: ${totalQty} pcs | Estimasi Dana: ${rpFmt(grandTotal)}${poFileName ? ` | Sumber: ${poFileName}` : ''}`;
+  ws.getCell('A2').font = FONT_BOLD;
+  ws.mergeCells('A2:M2');
+
+  ws.getCell('A3').value =
+    `Komposisi Fase HP:  NEW/PRIME: ${rpFmt(faseTotals.active)} (${pct(faseTotals.active)})  |  ` +
+    `MATURE: ${rpFmt(faseTotals.mature)} (${pct(faseTotals.mature)})  |  ` +
+    `LEGACY: ${rpFmt(faseTotals.legacy)} (${pct(faseTotals.legacy)})` +
+    (faseTotals.other > 0 ? `  |  Lainnya: ${rpFmt(faseTotals.other)} (${pct(faseTotals.other)})` : '');
+  ws.getCell('A3').font = FONT_SUBTITLE;
+  ws.mergeCells('A3:M3');
+
+  for (const rNum of [1, 2, 3]) {
+    ws.getRow(rNum).height = 20;
+    for (let c = 1; c <= 13; c++) {
+      ws.getRow(rNum).getCell(c).fill = FILL_PARAM;
+      ws.getRow(rNum).getCell(c).border = BORDER_THIN;
+    }
+  }
+
+  const headers = [
+    'No',
+    'Nama Barang',
+    'Jenis',
+    'Fase HP',
+    'Prioritas',
+    'Jual (90H)',
+    'Stok Per Cab',
+    'Lost Sales',
+    'Qty Order',
+    'Est. Harga',
+    'Est. Total (Rp)',
+    'Supplier',
+    'Status Langka / Catatan',
+  ];
+  const hRow = ws.getRow(5);
+  hRow.height = 24;
+  headers.forEach((h, i) => {
+    const c = i + 1;
+    const cell = hRow.getCell(c);
+    cell.value = h;
+    cell.fill = c <= 5 ? FILL_NAVY : c <= 8 ? FILL_SLATE : c <= 11 ? FILL_EMERALD : FILL_AMBER_DARK;
+    cell.font = FONT_HDR;
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = BORDER_THIN;
+  });
+
+  const sorted = [...items].sort((a, b) => (b.estTotal || 0) - (a.estTotal || 0));
+  const dataStart = 6;
+  sorted.forEach((it, idx) => {
+    const r = dataStart + idx;
+    const row = ws.getRow(r);
+    row.height = 20;
+    const zebra = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
+    const catatan = [it.statusLangka, it.note].filter(Boolean).join(' | ');
+
+    row.getCell(1).value = idx + 1;
+    row.getCell(2).value = it.namaBarang;
+    row.getCell(3).value = it.jenis || '-';
+    row.getCell(4).value = it.faseHp || '-';
+    row.getCell(5).value = it.prioritas || '-';
+    row.getCell(6).value = it.jual90 || 0;
+    row.getCell(7).value = it.stokPerCab || '-';
+    row.getCell(8).value = it.lostSales || 0;
+    row.getCell(9).value = it.qtyOrder;
+    row.getCell(10).value = it.estHarga || 0;
+    row.getCell(11).value = { formula: `I${r}*J${r}`, result: it.estTotal || 0 };
+    row.getCell(12).value = it.sup1 || '-';
+    row.getCell(13).value = catatan || '-';
+
+    for (let c = 1; c <= 13; c++) {
+      const cell = row.getCell(c);
+      cell.font = c === 7 ? FONT_MUTED : FONT_BASE;
+      cell.fill = zebra;
+      cell.border = BORDER_THIN;
+      if ([1, 4, 7, 8, 12].includes(c)) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      else if ([6, 9, 10, 11].includes(c)) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      else cell.alignment = { horizontal: 'left', vertical: 'middle' };
+    }
+    for (const c of [6, 8, 9]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
+    for (const c of [10, 11]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
+    row.getCell(9).font = FONT_BOLD;
+    row.getCell(11).font = FONT_BOLD;
+
+    // Highlight Fase HP
+    const f = str(it.faseHp).toUpperCase();
+    if (f.includes('NEW') || f.includes('PRIME')) {
+      row.getCell(4).fill = FILL_P6;
+      row.getCell(4).font = FONT_SUCCESS;
+    } else if (f.includes('MATURE')) {
+      row.getCell(4).fill = FILL_P3;
+      row.getCell(4).font = FONT_BOLD;
+    } else if (f.includes('LEGACY')) {
+      row.getCell(4).fill = FILL_P1;
+      row.getCell(4).font = FONT_DANGER;
+    }
+    if ((it.lostSales || 0) > 0) {
+      row.getCell(8).fill = FILL_P1;
+      row.getCell(8).font = FONT_DANGER;
+    }
+    if (it.statusLangka) {
+      row.getCell(13).fill = FILL_P2;
+      row.getCell(13).font = FONT_WARN;
+    }
+  });
+
+  const lastDataRow = dataStart + sorted.length - 1;
+  const totRow = ws.getRow(lastDataRow + 1);
+  totRow.height = 23;
+  totRow.getCell(2).value = `TOTAL PENGAJUAN (${sorted.length} ITEM)`;
+  totRow.getCell(9).value = { formula: `SUM(I${dataStart}:I${lastDataRow})`, result: totalQty };
+  totRow.getCell(11).value = { formula: `SUM(K${dataStart}:K${lastDataRow})`, result: grandTotal };
+  for (let c = 1; c <= 13; c++) {
+    const cell = totRow.getCell(c);
+    cell.fill = FILL_TOTAL;
+    cell.font = FONT_BOLD;
+    cell.border = BORDER_THIN;
+    if (c === 9) {
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = NUM_FMT_QTY_DASH;
+    } else if (c === 11) {
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = NUM_FMT_RP_DASH;
+    }
+  }
+
+  [5, 38, 16, 15, 20, 10, 21, 10, 10, 13, 15, 13, 22].forEach((w, i) => {
+    ws.getColumn(i + 1).width = w;
+  });
+  ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: lastDataRow, column: 13 } };
+  applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:5' });
+
+  return writeWorkbookAtomically(wb, targetPath, { overwrite });
 }
 
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
