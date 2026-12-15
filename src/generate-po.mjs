@@ -1249,12 +1249,14 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
 
   const gPick = (col, k) => `IFERROR(${gPickRaw(col, k)},"")`;
   const ngPick = (col, k) => (hasNonGrup ? `IFERROR(${ngPickRaw(col, k)},"")` : `""`);
+  const gPickNum = (col, k) => `IFERROR(N(${gPickRaw(col, k)}),0)`;
+  const ngPickNum = (col, k) => (hasNonGrup ? `IFERROR(N(${ngPickRaw(col, k)}),0)` : `0`);
 
   const gPickQty = (k) =>
-    `IFERROR(IF(ISBLANK(${gPickRaw('H', k)}),${gPickRaw('G', k)},${gPickRaw('H', k)}),0)`;
+    `IFERROR(IF(ISBLANK(${gPickRaw('H', k)}),N(${gPickRaw('G', k)}),N(${gPickRaw('H', k)})),0)`;
   const ngPickQty = (k) =>
     hasNonGrup
-      ? `IFERROR(IF(ISBLANK(${ngPickRaw('H', k)}),${ngPickRaw('G', k)},${ngPickRaw('H', k)}),0)`
+      ? `IFERROR(IF(ISBLANK(${ngPickRaw('H', k)}),N(${ngPickRaw('G', k)}),N(${ngPickRaw('H', k)})),0)`
       : `0`;
 
   for (let k = 1; k <= maxSlots; k++) {
@@ -1282,30 +1284,30 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
       result: '',
     };
     row.getCell(5).value = {
-      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPick('G', k)},${ngPick('G', k)}))`,
+      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPickNum('G', k)},${ngPickNum('G', k)}))`,
       result: '',
     };
     row.getCell(6).value = {
-      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPick('U', k)},${ngPick('U', k)}))`,
+      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPickNum('U', k)},${ngPickNum('U', k)}))`,
       result: 0,
     };
     row.getCell(7).value = {
       formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPickQty(k)},${ngPickQty(k)}))`,
       result: '',
     };
-    row.getCell(8).value = { formula: `IF(A${r}="",0,G${r}*F${r})`, result: 0 };
-    row.getCell(9).value = { formula: `IF(A${r}="",0,K${r}+N${r}+Q${r})`, result: 0 };
+    row.getCell(8).value = { formula: `IF(A${r}="",0,IFERROR(N(G${r})*N(F${r}),0))`, result: 0 };
+    row.getCell(9).value = { formula: `IF(A${r}="",0,SUM(K${r},N${r},Q${r}))`, result: 0 };
     row.getCell(10).value = ''; // Sup 1
     row.getCell(11).value = null; // Deal Sup 1
-    row.getCell(12).value = { formula: `IF(A${r}="","",MAX(0,G${r}-K${r}))`, result: '' };
+    row.getCell(12).value = { formula: `IF(A${r}="","",MAX(0,N(G${r})-N(K${r})))`, result: '' };
     row.getCell(13).value = ''; // Sup 2
     row.getCell(14).value = null; // Deal Sup 2
-    row.getCell(15).value = { formula: `IF(A${r}="","",MAX(0,L${r}-N${r}))`, result: '' };
+    row.getCell(15).value = { formula: `IF(A${r}="","",MAX(0,N(L${r})-N(N${r})))`, result: '' };
     row.getCell(16).value = ''; // Sup 3
     row.getCell(17).value = null; // Deal Sup 3
-    row.getCell(18).value = { formula: `IF(A${r}="","",MAX(0,O${r}-Q${r}))`, result: '' };
+    row.getCell(18).value = { formula: `IF(A${r}="","",MAX(0,N(O${r})-N(Q${r})))`, result: '' };
     row.getCell(19).value = {
-      formula: `IF(A${r}="","",IF(R${r}=0,"LENGKAP",IF(I${r}=0,"BELUM ORDER","MASIH KURANG")))`,
+      formula: `IF(A${r}="","",IF(N(R${r})=0,"LENGKAP",IF(N(I${r})=0,"BELUM ORDER","MASIH KURANG")))`,
       result: '',
     };
 
