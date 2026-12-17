@@ -79,7 +79,8 @@ Seluruh alur kerja harian wajib menggunakan struktur folder harian bersama (**Op
   - `Datasheet_Master.xlsx` (otomatis dibandingkan `mtime`-nya dengan `data/master/Datasheet_Master.xlsx`),
   - `Device_Master.xlsx` (Tahun Rilis & Fase HP),
   - `Barang_Langka.xlsx` (buku catatan pusat barang langka supplier — `ketoko langka`),
-  - `Lost_Sales_Backlog.xlsx` (buku induk backlog Lost Sales + Auto-Close per cabang ready — `ketoko lost-sales`).
+  - `Lost_Sales_Backlog.xlsx` (buku induk backlog Lost Sales + Auto-Close per cabang ready — `ketoko lost-sales`),
+  - `Katalog_Item_Baru.xlsx` (buku induk riset barang baru lintas-hari + Auto-Close + Re-Evaluasi FSN/Lost Sales — `ketoko supplier`).
 - **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/`** — 1 folder input bersama untuk semua file mentah hari itu (tanpa copas ulang).
 - **`~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/output/`** — hasil kerja terkelompok (`01_transfer/`, `02_po_rfq/`, `03_lost_sales/`, `04_supplier/`, `05_analisa/`, `_history/`).
 

@@ -176,6 +176,18 @@ export function resolveLostSalesBacklogPath(explicitPath = null) {
 }
 
 /**
+ * Resolve path buku induk Katalog Item Baru lintas-hari:
+ *   1. Explicit path (jika diberikan lewat --katalog-file)
+ *   2. Default: ~/Downloads/Ketoko_Ops/_master/Katalog_Item_Baru.xlsx
+ */
+export function resolveKatalogItemBaruPath(explicitPath = null) {
+  if (explicitPath) {
+    return path.resolve(expandHome(explicitPath));
+  }
+  return path.join(getOpsRoot(), '_master', 'Katalog_Item_Baru.xlsx');
+}
+
+/**
  * Resolve output directory for a specific purpose key ('transfer' | 'po' | 'rfq' | 'lostSales' | 'supplier' | 'analisa'),
  * ensuring the directory exists.
  */

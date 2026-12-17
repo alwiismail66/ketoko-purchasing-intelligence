@@ -321,10 +321,12 @@ export const COMMANDS = [
       { flag: '--name', value: '<Nama>', desc: 'Nama supplier (mis. GMT, BRADER)' },
       { flag: '--input', value: '<file.txt>', desc: 'Path manual file broadcast WA (default: auto-deteksi di input/)' },
       { flag: '--export', value: '', desc: 'Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus' },
+      { flag: '--from-master', value: '', desc: 'Dipakai bersama --export untuk tarik baris "Y" dari _master/Katalog_Item_Baru.xlsx' },
     ],
     examples: [
-      'ketoko supplier --name GMT              # analisa barang baru & cek barang langka READY',
-      'ketoko supplier --name GMT --export     # export item "Y" siap import Ketoko',
+      'ketoko supplier --name GMT              # analisa barang baru, auto-sync Katalog_Item_Baru & cek langka READY',
+      'ketoko supplier --name GMT --export     # export item "Y" dari 04_Supplier siap import Ketoko',
+      'ketoko supplier --export --from-master  # export item "Y" lintas-hari dari _master/Katalog_Item_Baru.xlsx',
     ],
   },
   {

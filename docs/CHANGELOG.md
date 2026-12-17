@@ -2,6 +2,17 @@
 
 Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi laporan, atau pembaruan arsitektur dicatat di sini agar AI agent (Antigravity, Codex, dll.) mengetahui apakah dokumentasi masih mutakhir.
 
+## [0.5.9] — 2026-12-17 (Research New Item Berbasis FSN, Sinyal Ready ke PO, Tes Stok Barang Baru & Buku Induk `_master/Katalog_Item_Baru.xlsx`)
+
+- **Research New Item Berbasis FSN Lintas-Kategori (`scripts/compare-supplier-list.mjs`):**
+  - Menggunakan langsung `classifyFsnPerCategory` dari `src/sales-reader.mjs` (*Single Source of Truth*) bersama `Lost_Sales_Backlog.xlsx` dan `Device_Master.xlsx` untuk memberi 4 label riset lugas pada Sheet 1 `Barang Baru`: **`WAJIB BELI`**, **`TES STOK`**, **`KATALOG SAJA`**, dan **`TUNDA`**, lengkap dengan kolom **`Bukti Internal`** (0% asumsi) dan **`Qty Coba Beli`**.
+- **Buku Induk Lintas-Hari (`src/new-item-catalog.mjs`, `_master/Katalog_Item_Baru.xlsx`):**
+  - *Auto-Sync* setiap `ketoko supplier` jalan, *Auto-Close* otomatis ke `Arsip_Selesai` (`SUDAH MASUK DB`) saat item sudah muncul di `Datasheet`, *Re-Evaluasi Otomatis* (alert **`NAIK KELAS`** saat item `TUNDA` lama menjadi `WAJIB BELI`/`TES STOK`), *Auto-Archive* >90 hari, plus dukungan **`ketoko supplier --export --from-master`**.
+- **Koneksi `04_Supplier` → `02_PO`, `02C_INTERNAL`, & `ketoko rfq` (`src/supplier-signals.mjs`, `src/generate-po.mjs`, `src/generate-rfq.mjs`):**
+  - Menambahkan sinyal **`Ready: <Supplier>`** pada `1_Hasil_PO_Grup` tanpa menggeser kolom rumus, serta menarik baris `Pilih (Y) = Y` + `Qty Coba Beli > 0` (baik dari `04_Supplier` hari ini maupun `_master/Katalog_Item_Baru.xlsx`) ke sheet terpisah **`7_Tes_Stok_Barang_Baru`** di `02_PO`, `02C_INTERNAL_Pengajuan_PO`, dan `ketoko rfq`.
+- **Unit Test & SOP (`src/test-engine.mjs`, `src/cli-meta.mjs`, `docs/06-supplier-list-comparison-sop.md`, `AGENTS.md`):**
+  - Menambahkan unit test `Katalog_Item_Baru` (**14/14** unit test engine lulus) dan mendokumentasikan aturan **Mode AI Review Berbasis Bukti (0% Asumsi)**.
+
 ## [0.5.8] — 2026-12-15 (Lost Sales Backlog Lintas-Hari + Auto-Close Per Cabang Ready & Perintah `ketoko alur` / `ketoko input`)
 
 - **Buku Induk Lost Sales Backlog (`src/lost-sales-backlog.mjs`, `_master/Lost_Sales_Backlog.xlsx`):**

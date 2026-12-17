@@ -24,6 +24,11 @@ import {
   checkZeroStockFilter,
 } from './input-guard.mjs';
 import { classifyFsnPerCategory, evaluatePeriodGuard, parseNum } from './sales-reader.mjs';
+import {
+  readKatalogItemBaruWorkbook,
+  syncKatalogItemBaru,
+  writeKatalogItemBaruWorkbook,
+} from './new-item-catalog.mjs';
 import { buildRows, computeBranchRebalance, computePriority, enrichRowsWithLangka } from './generate-po.mjs';
 import { allocateRow } from './generate-transfer-picking.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
@@ -581,6 +586,94 @@ async function run() {
     assert.equal(byKey.get('LCD SLOW').saranBeli, 1, 'SLOW (ceil(10/90 * 5) = 1) must get 5-day buffer');
     assert.equal(byKey.get('LCD ZERO').kelasGerak, 'NON-MOVING');
     assert.equal(byKey.get('LCD ZERO').saranBeli, 0, 'NON-MOVING must get 0 Saran Beli');
+  });
+
+  // 14. Katalog_Item_Baru: auto-sync, auto-close, re-evaluasi naik kelas, auto-archive >90H, & workbook round-trip
+  await test('Katalog_Item_Baru: auto-sync, auto-close, re-evaluate upgrade & auto-archive >90d', async () => {
+    const firstSync = syncKatalogItemBaru({
+      existing: { active: [], archived: [] },
+      incomingBaru: [
+        {
+          rawItem: 'lcd+ts vivo y28 bl ogs',
+          suggestedName: 'LCD TS VIVO Y28 BLACK OGS',
+          suggestedRak: 'LCD TS VIVO Y28 BLACK',
+          keterangan: 'VIVO Y28',
+          category: 'LCD OG SUPER',
+          saranRiset: 'TUNDA',
+          buktiInternal: 'belum ada demand',
+          ketokoJenis: 'LCD TOUCHSCREEN',
+          ketokoMerek: 'OGS',
+        },
+        {
+          rawItem: 'simtray opp a16 gold',
+          suggestedName: 'SIMTRAY OPPO A16 GOLD',
+          suggestedRak: 'SIMTRAY OPPO A16 GOLD',
+          keterangan: 'OPPO A16',
+          category: 'SIMTRAY',
+          saranRiset: 'TUNDA',
+          buktiInternal: 'HP LEGACY',
+          ketokoJenis: 'SIMTRAY',
+          ketokoMerek: 'OPPO',
+        },
+        {
+          rawItem: 'batt redmi 14c bn-5q ori 100a',
+          suggestedName: 'BATT XMI REDMI 14C BN-5Q ORI 100A',
+          suggestedRak: 'BATT XMI REDMI 14C BN-5Q',
+          keterangan: 'REDMI 14C / BN-5Q',
+          category: 'BATERAI 100A',
+          saranRiset: 'TES STOK',
+          buktiInternal: 'HP NEW + Part Inti',
+          ketokoJenis: 'BATTERY',
+          ketokoMerek: 'ORI 100A',
+        },
+      ],
+      supplierName: 'GMT',
+      dateStr: '2026-09-01',
+    });
+    assert.equal(firstSync.active.length, 3);
+    assert.equal(firstSync.summary.addedCount, 3);
+
+    // 100 hari kemudian:
+    // - batt redmi 14c sudah masuk Datasheet -> Auto-Close (SUDAH MASUK DB)
+    // - lcd vivo y28 sekarang dicari di Lost Sales -> Naik Kelas (TUNDA -> WAJIB BELI)
+    // - simtray opp a16 tetap TUNDA > 90 hari & tidak ditandai Y -> Auto-Archive
+    const secondSync = syncKatalogItemBaru({
+      existing: firstSync,
+      incomingBaru: [],
+      supplierName: 'GMT',
+      dateStr: '2026-12-17',
+      isInDatasheetFn: (rec) => rec.rawItem.includes('redmi 14c'),
+      reEvaluateFn: (rec) => {
+        if (rec.rawItem.includes('vivo y28')) {
+          return { saranRiset: 'WAJIB BELI', buktiInternal: 'Dicari di Lost Sales' };
+        }
+        return { saranRiset: rec.saranRiset, buktiInternal: rec.buktiInternal };
+      },
+      archiveAfterDays: 90,
+    });
+    assert.equal(secondSync.summary.autoClosedCount, 1, 'Item masuk DB harus auto-close');
+    assert.equal(secondSync.summary.autoArchivedCount, 1, 'Item TUNDA >90H harus auto-archive');
+    assert.equal(secondSync.summary.upgradedCount, 1, 'Item lama yang ramai harus naik kelas');
+    assert.equal(secondSync.active.length, 1);
+    assert.equal(secondSync.active[0].saranRiset, 'WAJIB BELI');
+    assert.ok(secondSync.active[0].statusKatalog.startsWith('NAIK KELAS'));
+
+    // Workbook round-trip test
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ketoko-katalog-test-'));
+    try {
+      const target = path.join(tmpDir, 'Katalog_Item_Baru.xlsx');
+      secondSync.active[0].pilih = 'Y';
+      secondSync.active[0].qtyCobaBeli = 2;
+      await writeKatalogItemBaruWorkbook(target, secondSync, { overwrite: true });
+      const reloaded = await readKatalogItemBaruWorkbook(target);
+      assert.equal(reloaded.exists, true);
+      assert.equal(reloaded.active.length, 1);
+      assert.equal(reloaded.active[0].pilih, 'Y');
+      assert.equal(reloaded.active[0].qtyCobaBeli, 2);
+      assert.equal(reloaded.archived.length, 2);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   console.log(`\nALL ${passed} ENGINE UNIT TESTS PASSED.`);

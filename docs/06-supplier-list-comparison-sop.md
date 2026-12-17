@@ -88,3 +88,18 @@ Ketika pengguna meminta AI mereview kandidat barang baru dari hasil `ketoko supp
 2. **Wajib Verifikasi Fakta Pasar Indonesia (Web Search):** Cek apakah tipe HP rilis resmi di Indonesia (hindari tipe China/India-only), segmen harga (entry/mid-range volume servis tinggi vs flagship/lipat mahal), dan luas kompatibilitas.
 3. **Wajib Sertakan Bukti di Setiap Rekomendasi:** Setiap item wajib mencantumkan bukti (`[Internal: FSN/Lost Sales]` + `[Pasar ID: Resmi/Segmen/Kompatibilitas]`) dalam 4 label lugas: **`WAJIB BELI`**, **`TES STOK (1–2 PCS)`**, **`KATALOG SAJA (PESAN KALAU ADA ORDER)`**, atau **`TUNDA / SKIP`**. Bila data pasar tidak ditemukan, wajib nyatakan *"Data pasar belum terverifikasi — keputusan manual"*.
 4. **Koneksi ke `02_PO` & `ketoko rfq`:** Baris yang ditandai `Y` + `Qty Coba Beli > 0` oleh pengguna di Sheet 1 otomatis masuk ke `7_Tes_Stok_Barang_Baru` di `02_PO`, tampil transparan di `02C_INTERNAL_Pengajuan_PO`, dan ikut tercetak di `ketoko rfq` untuk supplier terkait — tanpa mencampuri persentil FSN (`FAST/MEDIUM/SLOW`) pada `1_Hasil_PO_Grup`. Item eksisting yang *ready* di broadcast supplier hari itu otomatis memberi sinyal **`Ready: <Supplier>`** pada `02_PO`.
+
+---
+
+## 6. Buku Induk Lintas-Hari (`_master/Katalog_Item_Baru.xlsx`)
+
+Setiap kali `ketoko supplier --name <Supplier>` dijalankan, item status **`Baru`** otomatis disinkronkan ke **`~/Downloads/Ketoko_Ops/_master/Katalog_Item_Baru.xlsx`** (`src/new-item-catalog.mjs`) dengan 4 mekanisme otomatis:
+- **Auto-Sync:** Menggabungkan item baru lintas tanggal & lintas supplier (`Supplier`, `Muncul (x)`, `Pertama/Terakhir Muncul`) sambil mempertahankan tanda `Pilih (Y)`, `Qty Coba Beli`, dan editan nama/grup Anda.
+- **Auto-Close:** Item yang akhirnya masuk `Datasheet` terbaru otomatis dipindahkan ke sheet `Arsip_Selesai` (`SUDAH MASUK DB`).
+- **Re-Evaluasi Otomatis (*Naik Kelas*):** Item lama yang masih `BELUM MASUK DB` dievaluasi ulang terhadap `Lost_Sales_Backlog.xlsx`, FSN 90H (`sales-reader.mjs`), dan `Device_Master.xlsx` terbaru — bila dulu `TUNDA` lalu sekarang ramai, otomatis naik kelas ke **`WAJIB BELI`** / **`TES STOK`** dan muncul alert di terminal.
+- **Auto-Archive:** Item `TUNDA` yang `>90 hari` tidak pernah muncul lagi dan tidak ditandai `Y` otomatis dipindah ke `Arsip_Selesai` (`ARSIP (>90H)`).
+- **Export Langsung dari Buku Induk:** Bila lupa input barang baru dari hari sebelumnya, tandai `Y` di `_master/Katalog_Item_Baru.xlsx` lalu jalankan:
+  ```bash
+  ketoko supplier --export --from-master
+  ```
+  *(Bila `Qty Coba Beli > 0` juga diisi pada baris `Y` di buku induk, otomatis ikut terbawa ke `7_Tes_Stok_Barang_Baru` di `02_PO` & `ketoko rfq`.)*

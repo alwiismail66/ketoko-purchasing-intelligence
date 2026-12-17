@@ -25,10 +25,16 @@ import {
   getLocalDateStr,
   resolveBarangLangkaPath,
   resolveDatasheetMaster,
+  resolveKatalogItemBaruPath,
   resolveLostSalesBacklogPath,
   writeWorkbookAtomically,
 } from "../src/ops-paths.mjs";
 import { loadDeviceMaster } from "../src/device-master.mjs";
+import {
+  readKatalogItemBaruWorkbook,
+  syncKatalogItemBaru,
+  writeKatalogItemBaruWorkbook,
+} from "../src/new-item-catalog.mjs";
 import {
   matchSupplierItemsAgainstLangka,
   readBarangLangkaWorkbook,
@@ -1541,7 +1547,11 @@ async function writeOutputWorkbook({
 // 6B. Mode --export: Cetak File Murni Tanpa Rumus (04B_Import_Ketoko_*.xlsx)
 // ---------------------------------------------------------------------------
 async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir = null }) {
+  const fromMaster = Boolean(args["from-master"]);
   let sourceFile = args.file ? path.resolve(expandHome(args.file)) : null;
+  if (fromMaster && !sourceFile) {
+    sourceFile = resolveKatalogItemBaruPath(args["katalog-file"] || null);
+  }
   if (!sourceFile) {
     const safeSup = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
     const searchDirs = [outDir, legacyOutDir].filter((d, i, arr) => d && arr.indexOf(d) === i && fs.existsSync(d));
@@ -1560,15 +1570,19 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
   }
 
   if (!sourceFile || !fs.existsSync(sourceFile)) {
-    console.error(`File 04_Supplier_*.xlsx tidak ditemukan di ${outDir}. Jalankan 'ketoko supplier --name ${supplierName}' dulu.`);
+    console.error(
+      fromMaster
+        ? `Buku induk _master/Katalog_Item_Baru.xlsx belum ada. Jalankan 'ketoko supplier --name <Supplier>' dulu.`
+        : `File 04_Supplier_*.xlsx tidak ditemukan di ${outDir}. Jalankan 'ketoko supplier --name ${supplierName}' dulu.`
+    );
     process.exit(1);
   }
 
   const wbIn = new ExcelJS.Workbook();
   await wbIn.xlsx.readFile(sourceFile);
-  const wsBaru = wbIn.getWorksheet("Barang Baru");
+  const wsBaru = fromMaster ? wbIn.getWorksheet("Katalog_Aktif") : wbIn.getWorksheet("Barang Baru");
   if (!wsBaru) {
-    console.error(`Sheet 'Barang Baru' tidak ditemukan di ${sourceFile}`);
+    console.error(`Sheet '${fromMaster ? "Katalog_Aktif" : "Barang Baru"}' tidak ditemukan di ${sourceFile}`);
     process.exit(1);
   }
 
@@ -1585,11 +1599,11 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
     const row = wsBaru.getRow(r);
     const pilih = cellText(row.getCell(1)).toUpperCase();
     if (pilih !== "Y") continue;
-    const namaItem = cellText(row.getCell(4));
-    const rak = cellText(row.getCell(5));
-    const ket = cellText(row.getCell(6));
-    const jenis = cellText(row.getCell(7)) || "SPAREPART";
-    const merek = cellText(row.getCell(8));
+    const namaItem = cellText(row.getCell(fromMaster ? 7 : 4));
+    const rak = cellText(row.getCell(fromMaster ? 8 : 5));
+    const ket = cellText(row.getCell(fromMaster ? 9 : 6));
+    const jenis = cellText(row.getCell(fromMaster ? 17 : 7)) || "SPAREPART";
+    const merek = cellText(row.getCell(fromMaster ? 18 : 8));
     if (!namaItem) continue;
     pickedRows.push({
       KodeItem: "",
@@ -1636,7 +1650,7 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
     wsOut.addRow(item);
   }
 
-  const safeSup = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
+  const safeSup = fromMaster ? "KatalogMaster" : supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
   const rawOut = args.out
     ? path.resolve(expandHome(args.out))
     : path.join(outDir, `04B_Import_Ketoko_${safeSup}_${dateStr}.xlsx`);
@@ -1645,7 +1659,7 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
   console.log(
     JSON.stringify(
       {
-        mode: "export-ketoko",
+        mode: fromMaster ? "export-ketoko-from-master" : "export-ketoko",
         sourceFile,
         exportedItems: pickedRows.length,
         outputFile: finalOut,
@@ -1933,54 +1947,84 @@ async function main() {
     /\b(Z\s*FOLD|Z\s*FLIP|FIND\s*N\d|IPAD\s*PRO|TAB\s*S[789]|S2[2-5]\s*ULTRA|1[567]\s*PRO\s*MAX|ZERO\s*ULTRA)\b/i;
   const CORE_FAST_PARTS = new Set(["lcd", "lcd_frame", "batt", "ui_board", "flex_onoff", "flex_cc"]);
 
-  for (const r of results) {
+  const evaluateResearchForItem = ({ rawItem, partType, models, deviceLifecycle, releaseYear, isLostSales }) => {
     let crossFsn = null;
     const crossJenis = new Set();
-    for (const t of r.supRec.models) {
+    for (const t of models) {
       const hit = fsnModelIndex.get(t);
       if (hit) {
         if (!crossFsn || hit.bestFsn === "FAST") crossFsn = hit.bestFsn;
         for (const j of hit.jenisSet) crossJenis.add(j);
       }
     }
-    const isFlagshipNiche = FLAGSHIP_NICHE_RE.test(r.rawItem);
-    const isNewPrime = r.deviceLifecycle === "NEW" || r.deviceLifecycle === "PRIME";
-    const isCorePart = CORE_FAST_PARTS.has(r.partType);
+    const isFlagshipNiche = FLAGSHIP_NICHE_RE.test(rawItem || "");
+    const isNewPrime = deviceLifecycle === "NEW" || deviceLifecycle === "PRIME";
+    const isCorePart = CORE_FAST_PARTS.has(partType);
     const jenisShort = [...crossJenis].slice(0, 2).join("/");
 
-    if (r.isLostSales) {
-      r.saranRiset = "WAJIB BELI";
-      r.researchRank = 1;
-      r.buktiInternal = crossFsn
-        ? `Lost Sales + HP ${crossFsn} (${jenisShort})`
-        : "Dicari di Lost Sales";
-    } else if (!isFlagshipNiche && crossFsn === "FAST") {
-      r.saranRiset = "TES STOK";
-      r.researchRank = 2;
-      r.buktiInternal = `HP FAST di toko (${jenisShort})`;
-    } else if (!isFlagshipNiche && isNewPrime && isCorePart) {
-      r.saranRiset = "TES STOK";
-      r.researchRank = 2;
-      r.buktiInternal = crossFsn
-        ? `HP ${r.deviceLifecycle} + ${crossFsn} (${jenisShort})`
-        : `HP ${r.deviceLifecycle} (${r.releaseYear || "baru"}) + Part Inti`;
-    } else if (!isFlagshipNiche && crossFsn === "MEDIUM" && isCorePart) {
-      r.saranRiset = "TES STOK";
-      r.researchRank = 2;
-      r.buktiInternal = `HP MEDIUM di toko (${jenisShort})`;
-    } else if (isFlagshipNiche && (isNewPrime || crossFsn)) {
-      r.saranRiset = "KATALOG SAJA";
-      r.researchRank = 3;
-      r.buktiInternal = "Flagship/Mahal (beli jika ada order)";
-    } else if (isNewPrime) {
-      r.saranRiset = "KATALOG SAJA";
-      r.researchRank = 3;
-      r.buktiInternal = `HP ${r.deviceLifecycle} — part non-inti/warna`;
-    } else {
-      r.saranRiset = "TUNDA";
-      r.researchRank = 4;
-      r.buktiInternal = r.deviceLifecycle ? `HP ${r.deviceLifecycle}, belum ada demand` : "-";
+    if (isLostSales) {
+      return {
+        saranRiset: "WAJIB BELI",
+        researchRank: 1,
+        buktiInternal: crossFsn ? `Lost Sales + HP ${crossFsn} (${jenisShort})` : "Dicari di Lost Sales",
+      };
     }
+    if (!isFlagshipNiche && crossFsn === "FAST") {
+      return {
+        saranRiset: "TES STOK",
+        researchRank: 2,
+        buktiInternal: `HP FAST di toko (${jenisShort})`,
+      };
+    }
+    if (!isFlagshipNiche && isNewPrime && isCorePart) {
+      return {
+        saranRiset: "TES STOK",
+        researchRank: 2,
+        buktiInternal: crossFsn
+          ? `HP ${deviceLifecycle} + ${crossFsn} (${jenisShort})`
+          : `HP ${deviceLifecycle} (${releaseYear || "baru"}) + Part Inti`,
+      };
+    }
+    if (!isFlagshipNiche && crossFsn === "MEDIUM" && isCorePart) {
+      return {
+        saranRiset: "TES STOK",
+        researchRank: 2,
+        buktiInternal: `HP MEDIUM di toko (${jenisShort})`,
+      };
+    }
+    if (isFlagshipNiche && (isNewPrime || crossFsn)) {
+      return {
+        saranRiset: "KATALOG SAJA",
+        researchRank: 3,
+        buktiInternal: "Flagship/Mahal (beli jika ada order)",
+      };
+    }
+    if (isNewPrime) {
+      return {
+        saranRiset: "KATALOG SAJA",
+        researchRank: 3,
+        buktiInternal: `HP ${deviceLifecycle} — part non-inti/warna`,
+      };
+    }
+    return {
+      saranRiset: "TUNDA",
+      researchRank: 4,
+      buktiInternal: deviceLifecycle ? `HP ${deviceLifecycle}, belum ada demand` : "-",
+    };
+  };
+
+  for (const r of results) {
+    const ev = evaluateResearchForItem({
+      rawItem: r.rawItem,
+      partType: r.partType,
+      models: r.supRec.models,
+      deviceLifecycle: r.deviceLifecycle,
+      releaseYear: r.releaseYear,
+      isLostSales: r.isLostSales,
+    });
+    r.saranRiset = ev.saranRiset;
+    r.researchRank = ev.researchRank;
+    r.buktiInternal = ev.buktiInternal;
   }
 
   const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
@@ -2097,6 +2141,74 @@ async function main() {
       buktiInternal: r.buktiInternal,
     }));
 
+  // Sinkronisasi otomatis ke buku induk _master/Katalog_Item_Baru.xlsx (Auto-Sync + Auto-Close + Re-Evaluasi)
+  let katalogMasterInfo = null;
+  if (!args["no-katalog-sync"]) {
+    try {
+      const katalogPath = resolveKatalogItemBaruPath(args["katalog-file"] || null);
+      const existingKatalog = await readKatalogItemBaruWorkbook(katalogPath);
+      const activeLostSalesRecs = [];
+      try {
+        const blPath = resolveLostSalesBacklogPath(args["backlog-file"] || null);
+        const blData = await readLostSalesBacklogWorkbook(blPath);
+        if (blData.exists && blData.records.length > 0) {
+          for (const ls of getActiveLostSalesForSupplier(blData.records, dateStr)) {
+            activeLostSalesRecs.push(buildFeatureRecord(ls.item, ""));
+          }
+        }
+      } catch {
+        // Opsional
+      }
+
+      const synced = syncKatalogItemBaru({
+        existing: existingKatalog,
+        incomingBaru: baruList,
+        supplierName,
+        dateStr,
+        isInDatasheetFn: (rec) => {
+          const fRec = buildFeatureRecord(rec.rawItem || rec.suggestedName, "");
+          const m = findBestMatch(fRec, dbIndexByPart);
+          return m.status === "ADA";
+        },
+        reEvaluateFn: (rec) => {
+          const fRec = buildFeatureRecord(rec.rawItem || rec.suggestedName, "");
+          const dmRes = deviceMaster.matchText(`${rec.rawItem || ""} ${rec.suggestedName || ""}`, rec.keterangan || "");
+          const lifecycle = dmRes.lifecycle || rec.deviceLifecycle || "";
+          const releaseYear = dmRes.latestYear || rec.releaseYear || "";
+          let hitLostSales = false;
+          for (const ls of activeLostSalesRecs) {
+            const m = scoreMatch(fRec, ls);
+            if (m && m.strongModelMatch && m.score >= 65) {
+              hitLostSales = true;
+              break;
+            }
+          }
+          const ev = evaluateResearchForItem({
+            rawItem: rec.rawItem || rec.suggestedName,
+            partType: fRec.partType,
+            models: fRec.models,
+            deviceLifecycle: lifecycle,
+            releaseYear,
+            isLostSales: hitLostSales,
+          });
+          return { ...ev, releaseYear, deviceLifecycle: lifecycle };
+        },
+      });
+      await writeKatalogItemBaruWorkbook(katalogPath, synced, { overwrite: true });
+      katalogMasterInfo = { file: katalogPath, ...synced.summary };
+      if (synced.summary.upgradedCount > 0) {
+        console.error(
+          `\n[KATALOG ITEM BARU — NAIK KELAS!] ${synced.summary.upgradedCount} item lama sekarang naik menjadi WAJIB BELI / TES STOK:`
+        );
+        for (const u of synced.summary.upgradedItems.slice(0, 8)) {
+          console.error(`  - [${u.from} -> ${u.to}] ${u.rawItem} (${u.buktiInternal}) | Sup: ${u.suppliers}`);
+        }
+      }
+    } catch {
+      // Jangan blokir output harian bila _master/Katalog_Item_Baru.xlsx sedang terbuka
+    }
+  }
+
   console.log(
     JSON.stringify(
       {
@@ -2113,6 +2225,7 @@ async function main() {
         },
         researchSummary,
         topAiReviewCandidates,
+        katalogMaster: katalogMasterInfo,
         baruOrigin,
         baruByCategory,
         highlightNewType,

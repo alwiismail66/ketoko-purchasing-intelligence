@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { resolveKatalogItemBaruPath } from './ops-paths.mjs';
+import { readKatalogItemBaruWorkbook } from './new-item-catalog.mjs';
 
 function cellText(cell) {
   const v = cell?.value;
@@ -149,6 +151,40 @@ export async function readSupplierDaySignals(dayPaths, namaItemToGrupMap = new M
     } catch {
       // Abaikan file supplier yang sedang terbuka/rusak agar tidak memblokir PO
     }
+  }
+
+  // 3. Ikut baca baris Pilih (Y) = "Y" & Qty Coba Beli > 0 dari _master/Katalog_Item_Baru.xlsx (dedupe terhadap 04_Supplier hari ini)
+  try {
+    const katalogPath = resolveKatalogItemBaruPath();
+    const katalogData = await readKatalogItemBaruWorkbook(katalogPath);
+    if (katalogData.exists && katalogData.active.length > 0) {
+      const existingNames = new Set(cobaBeliItems.map((x) => x.namaItem.toUpperCase()));
+      for (const rec of katalogData.active) {
+        const qty = Number(rec.qtyCobaBeli || 0);
+        if (String(rec.pilih || '').toUpperCase() !== 'Y' || qty <= 0) continue;
+        const nama = String(rec.suggestedName || rec.rawItem || '').trim();
+        if (!nama || existingNames.has(nama.toUpperCase())) continue;
+        existingNames.add(nama.toUpperCase());
+        cobaBeliItems.push({
+          supplier: (rec.suppliers && rec.suppliers[0]) || 'SUPPLIER',
+          sourceFile: 'Katalog_Item_Baru.xlsx',
+          kategori: rec.category || 'UMUM',
+          itemSupplier: rec.rawItem || nama,
+          namaItem: nama,
+          grupRak: rec.suggestedRak || nama,
+          keterangan: rec.keterangan || '',
+          jenis: rec.ketokoJenis || 'SPAREPART',
+          merek: rec.ketokoMerek || '',
+          tahunRilis: rec.releaseYear || '',
+          faseHp: rec.deviceLifecycle || '',
+          saranRiset: rec.saranRiset || 'TES STOK',
+          buktiInternal: rec.buktiInternal || '-',
+          qtyCobaBeli: Math.round(qty),
+        });
+      }
+    }
+  } catch {
+    // Opsional: abaikan bila Katalog_Item_Baru belum ada
   }
 
   return {
