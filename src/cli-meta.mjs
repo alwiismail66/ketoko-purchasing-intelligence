@@ -263,7 +263,10 @@ export const COMMANDS = [
     ],
     options: [
       { flag: '--budget', value: '<Rp>', desc: 'Set pagu budget awal di Sheet 1 (default: 3000000)' },
-      { flag: '--sm', value: '<hari>', desc: 'Target hari Safety Stock / SM (default: 9)' },
+      { flag: '--sm-fast', value: '<hari>', desc: 'Target hari cover untuk Kelas Gerak FAST (default: 14)' },
+      { flag: '--sm-med', value: '<hari>', desc: 'Target hari cover untuk Kelas Gerak MEDIUM (default: 9)' },
+      { flag: '--sm-slow', value: '<hari>', desc: 'Target hari cover untuk Kelas Gerak SLOW (default: 5)' },
+      { flag: '--sm', value: '<hari>', desc: 'Shortcut ubah target hari MEDIUM (default: 9)' },
       { flag: '--periode', value: '<hari>', desc: 'Rentang hari data penjualan (default: 90)' },
       { flag: '--batas-laris', value: '<qty>', desc: 'Ambang minimal qty keluar untuk kategori LARIS (default: 10)' },
       { flag: '--lost-sales-days', value: '<hari>', desc: 'Window rolling hari untuk baca 03_Lost_Sales (default: 14)' },
@@ -271,7 +274,7 @@ export const COMMANDS = [
     ],
     examples: [
       'ketoko po --budget 10000000',
-      'ketoko po --budget 20000000 --sm 14 --batas-laris 15',
+      'ketoko po --budget 15000000 --sm-fast 21 --sm-med 9 --sm-slow 5',
       'ketoko po --date 2026-12-12 --overwrite',
     ],
   },

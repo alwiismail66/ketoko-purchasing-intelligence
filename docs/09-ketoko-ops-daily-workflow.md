@@ -116,7 +116,7 @@ Seluruh perintah utama (`ketoko po`, `ketoko transfer`, `ketoko top-sales`) dile
 | :--- | :--- | :--- |
 | **`ketoko init`** | Membuat `input/` + 5 subfolder `output/` | `ketoko init`<br>`ketoko init 2026-12-12` |
 | **`ketoko transfer`** | `output/01_transfer/` | `ketoko transfer`<br>`ketoko transfer --strategy cleanup` |
-| **`ketoko po`** | `output/02_po_rfq/` | `ketoko po --budget 10000000`<br>`ketoko po --sm 14 --batas-laris 15` |
+| **`ketoko po`** | `output/02_po_rfq/` | `ketoko po --budget 10000000`<br>`ketoko po --sm-fast 21 --sm-med 9 --sm-slow 5` *(FSN per-kategori: FAST/MEDIUM/SLOW)* |
 | **`ketoko rfq`** | `output/02_po_rfq/` | `ketoko rfq --wa`<br>`ketoko rfq --sisa --wa` |
 | **`ketoko lost-sales`** | `output/03_lost_sales/` | `ketoko lost-sales --input lost_sales.json` |
 | **`ketoko supplier`** | `output/04_supplier/` | `ketoko supplier --name GMT`<br>`ketoko supplier --name GMT --export` |
