@@ -38,6 +38,7 @@ import {
 import { loadDeviceMaster } from './device-master.mjs';
 import { buildLangkaLookupForPo, readBarangLangkaWorkbook } from './barang-langka.mjs';
 import { buildActiveLostSalesMapForPo, readLostSalesBacklogWorkbook } from './lost-sales-backlog.mjs';
+import { readSupplierDaySignals } from './supplier-signals.mjs';
 import {
   classifyFsnPerCategory,
   cleanGrupName,
@@ -2057,6 +2058,37 @@ async function main() {
     // Opsional: jangan blokir generate PO jika Barang_Langka belum ada
   }
 
+  // Enrich PO Grup dengan Sinyal 04_Supplier hari ini (Ready di Supplier + Tes Stok Barang Baru)
+  let supplierSignals = { filesUsed: [], readyByItem: new Map(), readyByGrup: new Map(), cobaBeliItems: [] };
+  try {
+    const namaToGrup = new Map();
+    for (const info of masterByKode.values()) {
+      const nm = String(info.namaItem || '').trim().toUpperCase();
+      const gr = String(info.grup || '').trim().toUpperCase();
+      if (nm && gr) namaToGrup.set(nm, gr);
+    }
+    supplierSignals = await readSupplierDaySignals(dayPaths, namaToGrup);
+    let readyTaggedCount = 0;
+    if (supplierSignals.readyByGrup.size > 0) {
+      for (const r of grupRows) {
+        const sups = supplierSignals.readyByGrup.get(String(r.key || '').trim().toUpperCase());
+        if (sups && sups.size > 0) {
+          const readyTag = `Ready: ${[...sups].join(', ')}`;
+          r.langkaStatus = r.langkaStatus ? `${r.langkaStatus} | ${readyTag}` : readyTag;
+          readyTaggedCount++;
+        }
+      }
+    }
+    if (supplierSignals.filesUsed.length > 0) {
+      console.log(
+        `  Sinyal Supplier: ${supplierSignals.filesUsed.map((f) => f.supplier).join(', ')} ` +
+          `(${readyTaggedCount} grup Ready hari ini, ${supplierSignals.cobaBeliItems.length} item Tes Stok Barang Baru)`
+      );
+    }
+  } catch {
+    // Opsional: jangan blokir generate PO jika 04_supplier belum ada
+  }
+
   const actionableRows = [
     ...grupRows.filter((r) => r.saranBeli > 0).map((r) => ({ ...r, tipe: 'GRUP' })),
     ...nonGrupRows.filter((r) => r.saranBeli > 0).map((r) => ({ ...r, tipe: 'NON-GRUP' })),
@@ -2118,6 +2150,77 @@ async function main() {
 
   const rebalSummary = writeRebalancingSheet(wb, grupRows, nonGrupRows);
   writeBranchDetailSheet(wb, grupRows);
+
+  // Sheet 7 (Opsional): Tes Stok Barang Baru dari baris Pilih (Y) + Qty Coba Beli > 0 di 04_Supplier
+  if (supplierSignals.cobaBeliItems.length > 0) {
+    const wsNew = wb.addWorksheet('7_Tes_Stok_Barang_Baru', {
+      views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }],
+    });
+    wsNew.getCell('A1').value =
+      'TES STOK BARANG BARU (Dari Pilih "Y" + Qty Coba Beli di 04_Supplier) — Terpisah dari FSN Reguler, otomatis ikut ketoko rfq!';
+    wsNew.getCell('A1').font = FONT_TITLE;
+    wsNew.mergeCells('A1:J1');
+    wsNew.getRow(1).height = 22;
+
+    wsNew.getCell('A2').value = `Total: ${supplierSignals.cobaBeliItems.length} item baru (${supplierSignals.cobaBeliItems.reduce((s, x) => s + x.qtyCobaBeli, 0)} pcs) — Ubah "Y" di Kolom A jika batal beli.`;
+    wsNew.getCell('A2').font = FONT_SUBTITLE;
+    wsNew.mergeCells('A2:J2');
+    wsNew.getRow(2).height = 19;
+
+    const hdrs = [
+      'Pilih (Y)',
+      'Supplier',
+      'Saran Riset',
+      'NamaItem',
+      'Grup (Rak)',
+      'Jenis',
+      'Fase HP',
+      'Qty Coba Beli',
+      'Bukti Internal',
+      'Keterangan',
+    ];
+    const widths = [11, 14, 15, 48, 42, 20, 12, 14, 34, 38];
+    hdrs.forEach((h, idx) => {
+      wsNew.getColumn(idx + 1).width = widths[idx];
+      const cell = wsNew.getRow(3).getCell(idx + 1);
+      cell.value = h;
+      cell.fill = FILL_HEADER;
+      cell.font = FONT_HEADER;
+      cell.border = BORDER_THIN;
+      cell.alignment = { vertical: 'middle', horizontal: idx === 0 || idx === 7 ? 'center' : 'left' };
+    });
+    wsNew.getRow(3).height = 24;
+
+    supplierSignals.cobaBeliItems.forEach((it, idx) => {
+      const rNum = idx + 4;
+      const row = wsNew.getRow(rNum);
+      const vals = [
+        'Y',
+        it.supplier,
+        it.saranRiset || 'TES STOK',
+        it.namaItem,
+        it.grupRak,
+        it.jenis,
+        it.faseHp || '-',
+        it.qtyCobaBeli,
+        it.buktiInternal || '-',
+        it.keterangan || '',
+      ];
+      vals.forEach((v, cIdx) => {
+        const cell = row.getCell(cIdx + 1);
+        cell.value = v;
+        cell.font = cIdx === 0 || cIdx === 7 ? FONT_BOLD : FONT_BODY;
+        cell.border = BORDER_THIN;
+        cell.alignment = { vertical: 'middle', horizontal: cIdx === 0 || cIdx === 2 || cIdx === 6 || cIdx === 7 ? 'center' : 'left' };
+        if (cIdx === 0 || cIdx === 7) cell.fill = FILL_INPUT;
+      });
+      row.height = 20;
+    });
+    const lastNewRow = Math.max(4, supplierSignals.cobaBeliItems.length + 3);
+    applyYesDropdownValidation(wsNew, 'A', 4, lastNewRow);
+    applyPickedRowHighlightCF(wsNew, 'A', 4, lastNewRow, 'J');
+    applyPrintSetup(wsNew, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:3' });
+  }
 
   const outPath = await writeWorkbookAtomically(wb, rawOutPath, { overwrite: args.overwrite });
 

@@ -45,6 +45,7 @@ import {
   applyPrintSetup,
   applyYesDropdownValidation,
 } from "../src/excel-theme.mjs";
+import { classifyFsnPerCategory, readSalesDetailed } from "../src/sales-reader.mjs";
 
 // ---------------------------------------------------------------------------
 // 1. CLI Argument Parsing
@@ -1328,6 +1329,9 @@ async function writeOutputWorkbook({
     { header: "_PickIdx", key: "pickIdx", width: 10, hidden: true },
     { header: "Tahun Rilis", key: "releaseYear", width: 13 },
     { header: "Fase Device", key: "deviceLifecycle", width: 15 },
+    { header: "Saran Riset", key: "saranRiset", width: 16 },
+    { header: "Bukti Internal", key: "buktiInternal", width: 34 },
+    { header: "Qty Coba Beli", key: "qtyCobaBeli", width: 14 },
   ];
 
   wsBaru.getRow(1).eachCell((cell) => {
@@ -1337,12 +1341,14 @@ async function writeOutputWorkbook({
     cell.border = borderThin;
   });
   wsBaru.getRow(1).getCell(1).alignment = { vertical: "middle", horizontal: "center" };
+  wsBaru.getRow(1).getCell(12).alignment = { vertical: "middle", horizontal: "center" };
+  wsBaru.getRow(1).getCell(14).alignment = { vertical: "middle", horizontal: "center" };
   wsBaru.getRow(1).height = 24;
 
-  // Sort Barang Baru: Lost Sales matches first, then original order
+  // Sort Barang Baru: WAJIB BELI -> TES STOK -> KATALOG SAJA -> TUNDA
   const onlyBaru = results
     .filter((r) => r.match.status === "BARU")
-    .sort((a, b) => (b.isLostSales ? 1 : 0) - (a.isLostSales ? 1 : 0));
+    .sort((a, b) => (a.researchRank || 9) - (b.researchRank || 9));
 
   for (let i = 0; i < onlyBaru.length; i++) {
     const r = onlyBaru[i];
@@ -1360,12 +1366,15 @@ async function writeOutputWorkbook({
       pickIdx: { formula: `IF(UPPER(TRIM(A${rowNum}))="Y",COUNTIF($A$2:A${rowNum},"Y"),"")` },
       releaseYear: r.releaseYear || "",
       deviceLifecycle: r.deviceLifecycle || "",
+      saranRiset: r.saranRiset || "TUNDA",
+      buktiInternal: r.buktiInternal || "-",
+      qtyCobaBeli: "",
     });
     row.eachCell((cell, colNumber) => {
       cell.font = bodyFont;
       cell.border = borderThin;
       cell.alignment = { vertical: "middle", wrapText: false };
-      if (colNumber === 1) {
+      if (colNumber === 1 || colNumber === 14) {
         cell.fill = fillPick;
         cell.alignment = { vertical: "middle", horizontal: "center" };
         cell.font = { size: 11, bold: true, color: { argb: "FF1E3A5F" } };
@@ -1386,16 +1395,30 @@ async function writeOutputWorkbook({
           cell.fill = fillLostSales;
           cell.font = { size: 10, bold: true, color: { argb: "FF991B1B" } };
         }
+      } else if (colNumber === 12) {
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        if (r.saranRiset === "WAJIB BELI") {
+          cell.fill = fillLostSales;
+          cell.font = { size: 10, bold: true, color: { argb: "FF9A3412" } };
+        } else if (r.saranRiset === "TES STOK") {
+          cell.fill = fillBaru;
+          cell.font = { size: 10, bold: true, color: { argb: "FF065F46" } };
+        } else if (r.saranRiset === "KATALOG SAJA") {
+          cell.fill = fillCek;
+          cell.font = { size: 10, bold: true, color: { argb: "FF92400E" } };
+        } else {
+          cell.font = { size: 10, color: { argb: "FF6B7280" } };
+        }
       }
     });
     row.height = 20;
   }
   wsBaru.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: Math.max(1, onlyBaru.length + 1), column: 11 },
+    to: { row: Math.max(1, onlyBaru.length + 1), column: 14 },
   };
   applyYesDropdownValidation(wsBaru, "A", 2, Math.max(2, onlyBaru.length + 1));
-  applyPickedRowHighlightCF(wsBaru, "A", 2, Math.max(2, onlyBaru.length + 1), "K");
+  applyPickedRowHighlightCF(wsBaru, "A", 2, Math.max(2, onlyBaru.length + 1), "N");
   applyPrintSetup(wsBaru, { orientation: "landscape", fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" });
 
   // --- Sheet 2: Full List <Supplier> (Tetap 3 Kolom Bersih) ---
@@ -1846,6 +1869,120 @@ async function main() {
     r.deviceLifecycle = dmRes.lifecycle || (dmRes.matched ? "" : "Unmapped");
   }
 
+  // Enrich dengan Cross-Category FSN (Single Source of Truth dari src/sales-reader.mjs)
+  const fsnModelIndex = new Map(); // modelToken -> { bestFsn: 'FAST'|'MEDIUM', jenisSet: Set }
+  let fsnSalesFilesUsed = 0;
+  if (fs.existsSync(inputDir)) {
+    const salesFiles = fs
+      .readdirSync(inputDir)
+      .filter((f) => {
+        const l = f.toLowerCase();
+        return (
+          l.endsWith(".xlsx") &&
+          !f.startsWith(".~lock.") &&
+          !f.startsWith("~$") &&
+          l.includes("po khusus grup")
+        );
+      })
+      .map((f) => path.join(inputDir, f));
+
+    if (salesFiles.length > 0) {
+      const grupAgg = new Map();
+      for (const sf of salesFiles) {
+        try {
+          const parsed = await readSalesDetailed(sf);
+          fsnSalesFilesUsed++;
+          for (const rec of parsed.rows || []) {
+            const gKey = String(rec.grup || rec.namaItem || "").trim().toUpperCase();
+            if (!gKey) continue;
+            const prev = grupAgg.get(gKey) || { grup: gKey, jenis: rec.jenis || "LAINNYA", qty: 0 };
+            prev.qty += Number(rec.qtyKeluar || 0);
+            if (!prev.jenis || prev.jenis === "LAINNYA") prev.jenis = rec.jenis || prev.jenis;
+            grupAgg.set(gKey, prev);
+          }
+        } catch {
+          // Abaikan file sales yg sedang terbuka
+        }
+      }
+      const aggArr = [...grupAgg.values()].filter((x) => x.qty > 0);
+      if (aggArr.length > 0) {
+        const { rowFsn } = classifyFsnPerCategory(
+          aggArr,
+          (x) => x.jenis,
+          (x) => x.qty
+        );
+        for (let i = 0; i < aggArr.length; i++) {
+          const fsn = rowFsn[i];
+          if (fsn !== "FAST" && fsn !== "MEDIUM") continue;
+          const item = aggArr[i];
+          const tokens = extractModelTokens(item.grup);
+          for (const t of tokens) {
+            if (/^(PRO|PLUS|MAX|MINI|LITE|ULTRA|NEO|PLAY|PRIME|SE|FE|PAD|TAB)$/.test(t)) continue;
+            const prev = fsnModelIndex.get(t) || { bestFsn: fsn, jenisSet: new Set() };
+            if (fsn === "FAST") prev.bestFsn = "FAST";
+            prev.jenisSet.add(item.jenis);
+            fsnModelIndex.set(t, prev);
+          }
+        }
+      }
+    }
+  }
+
+  // Klasifikasi Saran Riset (4 label lugas: WAJIB BELI / TES STOK / KATALOG SAJA / TUNDA)
+  const FLAGSHIP_NICHE_RE =
+    /\b(Z\s*FOLD|Z\s*FLIP|FIND\s*N\d|IPAD\s*PRO|TAB\s*S[789]|S2[2-5]\s*ULTRA|1[567]\s*PRO\s*MAX|ZERO\s*ULTRA)\b/i;
+  const CORE_FAST_PARTS = new Set(["lcd", "lcd_frame", "batt", "ui_board", "flex_onoff", "flex_cc"]);
+
+  for (const r of results) {
+    let crossFsn = null;
+    const crossJenis = new Set();
+    for (const t of r.supRec.models) {
+      const hit = fsnModelIndex.get(t);
+      if (hit) {
+        if (!crossFsn || hit.bestFsn === "FAST") crossFsn = hit.bestFsn;
+        for (const j of hit.jenisSet) crossJenis.add(j);
+      }
+    }
+    const isFlagshipNiche = FLAGSHIP_NICHE_RE.test(r.rawItem);
+    const isNewPrime = r.deviceLifecycle === "NEW" || r.deviceLifecycle === "PRIME";
+    const isCorePart = CORE_FAST_PARTS.has(r.partType);
+    const jenisShort = [...crossJenis].slice(0, 2).join("/");
+
+    if (r.isLostSales) {
+      r.saranRiset = "WAJIB BELI";
+      r.researchRank = 1;
+      r.buktiInternal = crossFsn
+        ? `Lost Sales + HP ${crossFsn} (${jenisShort})`
+        : "Dicari di Lost Sales";
+    } else if (!isFlagshipNiche && crossFsn === "FAST") {
+      r.saranRiset = "TES STOK";
+      r.researchRank = 2;
+      r.buktiInternal = `HP FAST di toko (${jenisShort})`;
+    } else if (!isFlagshipNiche && isNewPrime && isCorePart) {
+      r.saranRiset = "TES STOK";
+      r.researchRank = 2;
+      r.buktiInternal = crossFsn
+        ? `HP ${r.deviceLifecycle} + ${crossFsn} (${jenisShort})`
+        : `HP ${r.deviceLifecycle} (${r.releaseYear || "baru"}) + Part Inti`;
+    } else if (!isFlagshipNiche && crossFsn === "MEDIUM" && isCorePart) {
+      r.saranRiset = "TES STOK";
+      r.researchRank = 2;
+      r.buktiInternal = `HP MEDIUM di toko (${jenisShort})`;
+    } else if (isFlagshipNiche && (isNewPrime || crossFsn)) {
+      r.saranRiset = "KATALOG SAJA";
+      r.researchRank = 3;
+      r.buktiInternal = "Flagship/Mahal (beli jika ada order)";
+    } else if (isNewPrime) {
+      r.saranRiset = "KATALOG SAJA";
+      r.researchRank = 3;
+      r.buktiInternal = `HP ${r.deviceLifecycle} — part non-inti/warna`;
+    } else {
+      r.saranRiset = "TUNDA";
+      r.researchRank = 4;
+      r.buktiInternal = r.deviceLifecycle ? `HP ${r.deviceLifecycle}, belum ada demand` : "-";
+    }
+  }
+
   const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");
   const rawOutputFile = args.out
     ? path.resolve(expandHome(args.out))
@@ -1940,6 +2077,26 @@ async function main() {
     // Jangan blokir proses utama compare-supplier jika file Barang_Langka belum siap
   }
 
+  const researchSummary = {
+    fsnSalesFilesUsed,
+    wajibBeli: baruList.filter((r) => r.saranRiset === "WAJIB BELI").length,
+    tesStok: baruList.filter((r) => r.saranRiset === "TES STOK").length,
+    katalogSaja: baruList.filter((r) => r.saranRiset === "KATALOG SAJA").length,
+    tunda: baruList.filter((r) => r.saranRiset === "TUNDA").length,
+  };
+  const topAiReviewCandidates = baruList
+    .filter((r) => r.saranRiset === "WAJIB BELI" || r.saranRiset === "TES STOK")
+    .sort((a, b) => (a.researchRank || 9) - (b.researchRank || 9))
+    .slice(0, 20)
+    .map((r) => ({
+      saranRiset: r.saranRiset,
+      kategori: r.category,
+      itemSupplier: r.rawItem,
+      faseDevice: r.deviceLifecycle,
+      tahunRilis: r.releaseYear,
+      buktiInternal: r.buktiInternal,
+    }));
+
   console.log(
     JSON.stringify(
       {
@@ -1954,6 +2111,8 @@ async function main() {
           perluCek: countCek,
           barangBaru: countBaru,
         },
+        researchSummary,
+        topAiReviewCandidates,
         baruOrigin,
         baruByCategory,
         highlightNewType,

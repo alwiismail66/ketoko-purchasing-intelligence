@@ -36,6 +36,10 @@ Hanya berisi item yang berstatus **`Baru`** (belum ada padanannya di `Datasheet_
 | `Saran NamaItem` | Saran penamaan rapi mengikuti konvensi `Datasheet_Master.xlsx` (ALL CAPS, editable). |
 | `Saran Grup (Rak)` | Saran `Rak`/Grup mengikuti aturan tier harga & varian warna DB (tier standar LCD menyatu, `OLED`/`ORG`/`+ FRAME` dipisah; item bervarian warna seperti Backdoor/Simtray/Tombol Luar/Flex FP/Housing/Middle dipisah per warna; Baterai disatukan per model+kode tanpa merek). |
 | `Kompatibel (Keterangan)` | Daftar tipe kompatibel bersih, siap masuk kolom `Keterangan` Ketoko (editable). |
+| `Tahun Rilis` & `Fase Device` | Otomatis dari `_master/Device_Master.xlsx` (`NEW`, `PRIME`, `MATURE`, `LEGACY`). |
+| `Saran Riset` | 4 label lugas berbasis bukti: **`WAJIB BELI`** (Lost Sales / Barang Langka), **`TES STOK`** (HP punya komponen `FAST`/`MEDIUM` di kategori lain via `sales-reader.mjs` atau HP `NEW`/`PRIME` part inti), **`KATALOG SAJA`** (flagship/mahal/niche — beli jika ada order), **`TUNDA`** (HP lama tanpa demand). |
+| `Bukti Internal` | Alasan fakta internal toko (0% asumsi), mis. `Lost Sales`, `HP FAST di toko (BATTERY)`, `HP NEW + Part Inti`. |
+| `Qty Coba Beli` | Kolom kuning opsional: biarkan kosong bila hanya mau tambah katalog Ketoko; isi angka (`1`–`2`) bila ingin langsung ikut masuk **`7_Tes_Stok_Barang_Baru`** di `02_PO`, `02C_INTERNAL_Pengajuan_PO`, dan `ketoko rfq`! |
 
 ### Sheet 2: `Full List <Supplier>` (Perbandingan Lengkap — 3 Kolom Bersih)
 Berisi seluruh item unik dari broadcast supplier secara berurutan:
@@ -74,3 +78,13 @@ Setiap kali agent melaporkan hasil perbandingan list supplier kepada pengguna, w
 3. **Pecahan Barang Baru per Kategori:** Top kategori terbanyak + *(jika gabungan >1 file)* sebaran asal file (baru di file terbaru vs file sebelumnya vs muncul di keduanya).
 4. **Sorotan Utama + Cross-Check `03_Lost_Sales`:** Highlight item dari grup `NEW TYPE & QUALITY` dan kecocokan otomatis dengan `03_Lost_Sales_<Tanggal>.xlsx` hari itu (bila ada).
 5. **Ringkasan `Perlu Cek`:** Pecahan penyebab (`Beda Kualitas`, `Beda Warna`, `STOP ORDER`, `Lainnya`).
+
+---
+
+## 5. Mode AI Review Berbasis Bukti (Opsional — 0% Asumsi)
+
+Ketika pengguna meminta AI mereview kandidat barang baru dari hasil `ketoko supplier` (mis. *"review kandidat item baru GMT hari ini"*):
+1. **Fokus pada `topAiReviewCandidates`** (`WAJIB BELI` & `TES STOK`, maks. 20 kandidat) — jangan menilai ratusan baris `TUNDA` secara spekulatif.
+2. **Wajib Verifikasi Fakta Pasar Indonesia (Web Search):** Cek apakah tipe HP rilis resmi di Indonesia (hindari tipe China/India-only), segmen harga (entry/mid-range volume servis tinggi vs flagship/lipat mahal), dan luas kompatibilitas.
+3. **Wajib Sertakan Bukti di Setiap Rekomendasi:** Setiap item wajib mencantumkan bukti (`[Internal: FSN/Lost Sales]` + `[Pasar ID: Resmi/Segmen/Kompatibilitas]`) dalam 4 label lugas: **`WAJIB BELI`**, **`TES STOK (1–2 PCS)`**, **`KATALOG SAJA (PESAN KALAU ADA ORDER)`**, atau **`TUNDA / SKIP`**. Bila data pasar tidak ditemukan, wajib nyatakan *"Data pasar belum terverifikasi — keputusan manual"*.
+4. **Koneksi ke `02_PO` & `ketoko rfq`:** Baris yang ditandai `Y` + `Qty Coba Beli > 0` oleh pengguna di Sheet 1 otomatis masuk ke `7_Tes_Stok_Barang_Baru` di `02_PO`, tampil transparan di `02C_INTERNAL_Pengajuan_PO`, dan ikut tercetak di `ketoko rfq` untuk supplier terkait — tanpa mencampuri persentil FSN (`FAST/MEDIUM/SLOW`) pada `1_Hasil_PO_Grup`. Item eksisting yang *ready* di broadcast supplier hari itu otomatis memberi sinyal **`Ready: <Supplier>`** pada `02_PO`.

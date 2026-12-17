@@ -315,6 +315,46 @@ export async function readPickedItemsFromPo(poFilePath) {
   readSheet('1_Hasil_PO_Grup', false);
   readSheet('2_Hasil_PO_NonGrup', true);
 
+  // Baca Sheet 7_Tes_Stok_Barang_Baru (opsional, dari 04_Supplier baris Y + Qty Coba Beli > 0)
+  const wsNew = wb.getWorksheet('7_Tes_Stok_Barang_Baru');
+  if (wsNew && wsNew.rowCount >= 4) {
+    for (let r = 4; r <= wsNew.rowCount; r++) {
+      const row = wsNew.getRow(r);
+      const pilih = str(cellVal(row.getCell(1))).toUpperCase();
+      if (!pilih.includes('Y')) continue;
+      const supplier = str(cellVal(row.getCell(2)));
+      const saranRiset = str(cellVal(row.getCell(3))) || 'TES STOK';
+      const namaItem = str(cellVal(row.getCell(4)));
+      const jenis = str(cellVal(row.getCell(6))) || 'SPAREPART';
+      const faseHp = str(cellVal(row.getCell(7)));
+      const qtyOrder = Math.round(num(cellVal(row.getCell(8))));
+      const bukti = str(cellVal(row.getCell(9)));
+      if (!namaItem || qtyOrder <= 0) continue;
+      picked.push({
+        tipe: 'TES-STOK-BARU',
+        namaBarang: namaItem,
+        jenis,
+        note: '[TES STOK BARU]',
+        matchKey: normKey(namaItem),
+        altKey: normKey(namaItem),
+        rawKey: normKey(namaItem),
+        qtyOrder,
+        saranBeli: qtyOrder,
+        estHarga: 0,
+        estTotal: 0,
+        prioritas: 'P0-NEW',
+        kelasGerak: saranRiset,
+        faseHp,
+        stokPerCab: '-',
+        lostSales: saranRiset === 'WAJIB BELI' ? 1 : 0,
+        jual90: 0,
+        statusLangka: `[TES STOK BARU] ${bukti || saranRiset}`,
+        sup1: supplier,
+        dealSheet3: 0,
+      });
+    }
+  }
+
   // Baca Sup 1 & Deal Sup 1..3 dari Sheet 3_Kerja_PO_Estafet berbasis KEY Nama Barang (anti tertukar bila di-sort!)
   const ws3 = wb.getWorksheet('3_Kerja_PO_Estafet');
   if (ws3) {
@@ -679,7 +719,11 @@ export async function writeInternalApprovalWorkbook(targetPath, items, { dateStr
   ws.getCell('A1').font = FONT_TITLE;
   ws.mergeCells('A1:M1');
 
-  ws.getCell('A2').value = `Ringkasan: ${items.length} item | Total Qty: ${totalQty} pcs | Estimasi Dana: ${rpFmt(grandTotal)}${poFileName ? ` | Sumber: ${poFileName}` : ''}`;
+  const newItemsCount = items.filter((x) => x.tipe === 'TES-STOK-BARU').length;
+  const newItemsQty = items.filter((x) => x.tipe === 'TES-STOK-BARU').reduce((s, x) => s + (x.qtyOrder || 0), 0);
+  const newItemsTag = newItemsCount > 0 ? `  |  Tes Stok Barang Baru: ${newItemsCount} item (${newItemsQty} pcs)` : '';
+
+  ws.getCell('A2').value = `Ringkasan: ${items.length} item | Total Qty: ${totalQty} pcs | Estimasi Dana: ${rpFmt(grandTotal)}${newItemsTag}${poFileName ? ` | Sumber: ${poFileName}` : ''}`;
   ws.getCell('A2').font = FONT_BOLD;
   ws.mergeCells('A2:M2');
 
