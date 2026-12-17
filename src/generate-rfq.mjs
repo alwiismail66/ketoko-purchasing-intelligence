@@ -192,17 +192,18 @@ function detectPoSheetColumns(ws, isNonGrup) {
     prioritas: 2,
     key: isNonGrup ? 3 : 3,
     sub: 4,
-    faseHp: 5,
-    stokPerCab: 6,
-    saranBeli: 7,
-    qtyBeli: 8,
-    lostSales: 10,
-    jual90: 11,
-    stokGd: 14,
-    poJalan: 15,
-    totalKebutuhan: 20,
-    estHarga: 21,
-    statusLangka: 24,
+    kelasGerak: 0,
+    faseHp: 6,
+    stokPerCab: 7,
+    saranBeli: 8,
+    qtyBeli: 9,
+    lostSales: 11,
+    jual90: 12,
+    stokGd: 15,
+    poJalan: 16,
+    totalKebutuhan: 21,
+    estHarga: 22,
+    statusLangka: 25,
   };
   for (let r = 1; r <= Math.min(8, ws.rowCount); r++) {
     const row = ws.getRow(r);
@@ -221,6 +222,7 @@ function detectPoSheetColumns(ws, isNonGrup) {
         if (h === 'prioritas') cols.prioritas = c;
         else if (h === 'nama grup' || h === 'kode item') cols.key = c;
         else if (h === 'jenis' || h === 'nama item') cols.sub = c;
+        else if (h === 'kelas gerak') cols.kelasGerak = c;
         else if (h === 'fase hp') cols.faseHp = c;
         else if (h === 'stok per cab') cols.stokPerCab = c;
         else if (h === 'lost sales') cols.lostSales = c;
@@ -278,6 +280,7 @@ export async function readPickedItemsFromPo(poFilePath) {
 
       const estHarga = cols.estHarga ? num(cellVal(row.getCell(cols.estHarga))) : 0;
       const prioritas = cols.prioritas ? str(cellVal(row.getCell(cols.prioritas))) : '';
+      const kelasGerak = cols.kelasGerak ? str(cellVal(row.getCell(cols.kelasGerak))) : '';
       const faseHp = cols.faseHp ? str(cellVal(row.getCell(cols.faseHp))) : '';
       const stokPerCab = cols.stokPerCab ? str(cellVal(row.getCell(cols.stokPerCab))) : '';
       const lostSales = cols.lostSales ? num(cellVal(row.getCell(cols.lostSales))) : 0;
@@ -297,6 +300,7 @@ export async function readPickedItemsFromPo(poFilePath) {
         estHarga,
         estTotal: qtyOrder * estHarga,
         prioritas,
+        kelasGerak,
         faseHp,
         stokPerCab,
         lostSales,
@@ -729,7 +733,7 @@ export async function writeInternalApprovalWorkbook(targetPath, items, { dateStr
     const row = ws.getRow(r);
     row.height = 20;
     const zebra = idx % 2 === 1 ? FILL_ZEBRA : FILL_WHITE;
-    const catatan = [it.statusLangka, it.note].filter(Boolean).join(' | ');
+    const catatan = [it.kelasGerak ? `[${it.kelasGerak}]` : '', it.statusLangka, it.note].filter(Boolean).join(' | ');
 
     row.getCell(1).value = idx + 1;
     row.getCell(2).value = it.namaBarang;

@@ -32,6 +32,7 @@ import {
 import { applyPrintSetup } from './excel-theme.mjs';
 import {
   STORE_BRANCHES,
+  classifyFsnPerCategory,
   detectSalesAndReturFiles,
   evaluatePeriodGuard,
   loadDatasheetMeta,
@@ -245,6 +246,12 @@ function aggregateTopSales(salesRows, returData, deviceMaster) {
       releaseYear: dm?.latestYear || '',
       lifecycle: dm?.lifecycle || (dm?.matched ? '' : ''),
     });
+  }
+
+  // Klasifikasi FSN per-kategori (single source of truth bersama ketoko po)
+  const fsn = classifyFsnPerCategory(grupList.map((g) => ({ category: g.jenis, netQty: g.netQty })));
+  for (const g of grupList) {
+    g.kelasGerak = fsn.classify(g.jenis, g.netQty);
   }
 
   const skuList = [];
@@ -546,15 +553,15 @@ async function writeWorkbook(rawOutPath, { categories, grupList, skuList, device
     properties: { tabColor: { argb: 'FF2563EB' } },
   });
   usedNames.add('3_TOP_PER_KATEGORI');
-  s2.getCell('A1').value = `TOP GRUP PER KATEGORI (${periodInfo}) — Filter di kolom A (Kategori), M (Tahun Rilis), atau N (Fase)`;
-  s2.mergeCells('A1:N1');
+  s2.getCell('A1').value = `TOP GRUP PER KATEGORI (${periodInfo}) — Filter di kolom A (Kategori), M (Tahun Rilis), N (Fase), atau O (Kelas Gerak)`;
+  s2.mergeCells('A1:O1');
   s2.getCell('A1').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E3A5F' } };
   s2.getCell('A2').value = PHASE_LEGEND;
-  s2.mergeCells('A2:N2');
+  s2.mergeCells('A2:O2');
   s2.getCell('A2').font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF475569' } };
 
   styleHeaderRow(s2, 3, [
-    'Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'Avg/Bln', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase',
+    'Kategori', 'Rank', 'Nama Grup', 'Net Qty', 'Avg/Bln', 'TSBJ', 'TSBS', 'TSSR', 'UTM', 'Retur', '% Retur', 'Omzet Net (Rp)', 'Tahun Rilis', 'Fase', 'Kelas Gerak',
   ]);
 
   grupList.forEach((g, idx) => {
@@ -577,8 +584,9 @@ async function writeWorkbook(rawOutPath, { categories, grupList, skuList, device
     row.getCell(12).value = g.netOmzet;
     row.getCell(13).value = g.releaseYear || '';
     row.getCell(14).value = g.lifecycle || '';
+    row.getCell(15).value = g.kelasGerak || 'SLOW';
 
-    for (let col = 1; col <= 14; col++) {
+    for (let col = 1; col <= 15; col++) {
       const cell = row.getCell(col);
       if (idx % 2 === 1) cell.fill = FILL_ZEBRA;
       cell.font = { name: 'Calibri', size: 10, bold: col === 4 };
@@ -594,6 +602,16 @@ async function writeWorkbook(rawOutPath, { categories, grupList, skuList, device
     applyTop3RankStyle(row.getCell(2), g.rankInCat);
     applyHighReturStyle(row.getCell(11), pctRetur, g.returQty, 3);
     applyPhaseStyle(row.getCell(14), g.lifecycle);
+    if (g.kelasGerak === 'FAST') {
+      row.getCell(15).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+      row.getCell(15).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+    } else if (g.kelasGerak === 'MEDIUM') {
+      row.getCell(15).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+      row.getCell(15).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF075985' } };
+    } else if (g.kelasGerak === 'SLOW') {
+      row.getCell(15).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      row.getCell(15).font = { name: 'Calibri', size: 10, color: { argb: 'FF92400E' } };
+    }
   });
 
   const lastGrupRow = Math.max(4, grupList.length + 3);
@@ -608,7 +626,7 @@ async function writeWorkbook(rawOutPath, { categories, grupList, skuList, device
   gTot.getCell(9).value = { formula: `SUBTOTAL(9,I4:I${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.branches.UTM, 0) };
   gTot.getCell(10).value = { formula: `SUBTOTAL(9,J4:J${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.returQty, 0) };
   gTot.getCell(12).value = { formula: `SUBTOTAL(9,L4:L${lastGrupRow})`, result: grupList.reduce((s, x) => s + x.netOmzet, 0) };
-  for (let col = 1; col <= 14; col++) {
+  for (let col = 1; col <= 15; col++) {
     const cell = gTot.getCell(col);
     cell.fill = FILL_TOTAL;
     cell.font = { name: 'Calibri', size: 10, bold: true };
@@ -620,9 +638,9 @@ async function writeWorkbook(rawOutPath, { categories, grupList, skuList, device
 
   s2.columns = [
     { width: 22 }, { width: 7 }, { width: 40 }, { width: 10 }, { width: 10 },
-    { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 9 }, { width: 17 }, { width: 11 }, { width: 10 },
+    { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 9 }, { width: 17 }, { width: 11 }, { width: 10 }, { width: 13 },
   ];
-  s2.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastGrupRow, column: 14 } };
+  s2.autoFilter = { from: { row: 3, column: 1 }, to: { row: lastGrupRow, column: 15 } };
 
   // 4. Detail Per SKU
   const s3 = wb.addWorksheet('4_Top_Detail_SKU', {

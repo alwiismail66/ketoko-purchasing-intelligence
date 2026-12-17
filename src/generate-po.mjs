@@ -39,6 +39,7 @@ import { loadDeviceMaster } from './device-master.mjs';
 import { buildLangkaLookupForPo, readBarangLangkaWorkbook } from './barang-langka.mjs';
 import { buildActiveLostSalesMapForPo, readLostSalesBacklogWorkbook } from './lost-sales-backlog.mjs';
 import {
+  classifyFsnPerCategory,
   cleanGrupName,
   detectSalesAndReturFiles,
   evaluatePeriodGuard,
@@ -66,6 +67,7 @@ import {
   FILL_INPUT,
   FILL_NAVY,
   FILL_P1,
+  FILL_P2,
   FILL_PARAM,
   FILL_PURPLE,
   FILL_REBALANCE,
@@ -81,7 +83,9 @@ import {
   FONT_REBALANCE,
   FONT_SUBHDR,
   FONT_SUBTITLE,
+  FONT_SUCCESS,
   FONT_TITLE,
+  FONT_WARN,
   NUM_FMT_DEC1_DASH,
   NUM_FMT_DEC2_DASH,
   NUM_FMT_QTY,
@@ -111,6 +115,9 @@ function parseArgs(argv) {
     force: false,
     periode: 90,
     sm: 9,
+    smFast: 14,
+    smMed: 9,
+    smSlow: 5,
     batasLaris: 10,
     budget: 3000000,
   };
@@ -125,7 +132,13 @@ function parseArgs(argv) {
     else if (a === '--overwrite') args.overwrite = true;
     else if (a === '--force') args.force = true;
     else if (a === '--periode' && argv[i + 1]) args.periode = Number(argv[++i]) || 90;
-    else if (a === '--sm' && argv[i + 1]) args.sm = Number(argv[++i]) || 9;
+    else if (a === '--sm' && argv[i + 1]) {
+      const v = Number(argv[++i]) || 9;
+      args.sm = v;
+      args.smMed = v;
+    } else if (a === '--sm-fast' && argv[i + 1]) args.smFast = Number(argv[++i]) || 14;
+    else if (a === '--sm-med' && argv[i + 1]) args.smMed = Number(argv[++i]) || 9;
+    else if (a === '--sm-slow' && argv[i + 1]) args.smSlow = Number(argv[++i]) || 5;
     else if (a === '--batas-laris' && argv[i + 1]) args.batasLaris = Number(argv[++i]) || 10;
     else if (a === '--budget' && argv[i + 1]) args.budget = Number(argv[++i]) || 3000000;
   }
@@ -647,32 +660,59 @@ export function buildRows(
   poMap,
   lostSalesMap,
   { salesByBranchMap, salesMap, returMap, hppMap, useNetSales },
-  { periode, sm, batasLaris }
+  { periode, sm, smFast, smMed, smSlow, batasLaris }
 ) {
-  const rows = [];
+  const effSmMed = smMed ?? sm ?? 9;
+  const effSmFast = smFast ?? sm ?? 14;
+  const effSmSlow = smSlow ?? sm ?? 5;
+
+  // Pass 1: Hitung effectiveKeluar per item untuk klasifikasi FSN per-kategori (FAST / MEDIUM / SLOW / NON-MOVING)
+  const prelim = [];
   for (const rec of aggMap.values()) {
-    const stokGd = stokMap.get(rec.key) || 0;
-    const poBerjalan = poMap.get(rec.key) || 0;
     const rawRetur = returMap ? returMap.get(rec.key) : 0;
     const returQty = typeof rawRetur === 'object' && rawRetur !== null ? rawRetur.qty || 0 : rawRetur || 0;
-
+    let grossSales = 0;
     let effectiveKeluar = rec.totalKeluar;
-    let effectiveKebutuhan = rec.totalKebutuhan;
-    const branchDetails = [];
-
     if (useNetSales && salesMap) {
-      let grossSales = 0;
       if (salesByBranchMap && salesByBranchMap.size > 0) {
         for (const br of rec.branches) {
           grossSales += salesByBranchMap.get(`${br}::${rec.key}`) || 0;
         }
-        effectiveKeluar = Math.max(0, grossSales - returQty);
+      } else {
+        grossSales = salesMap.get(rec.key) || 0;
+      }
+      effectiveKeluar = Math.max(0, grossSales - returQty);
+    }
+    prelim.push({ rec, returQty, grossSales, effectiveKeluar, category: rec.subLabel || 'UMUM' });
+  }
+
+  const fsn = classifyFsnPerCategory(prelim.map((p) => ({ category: p.category, netQty: p.effectiveKeluar })));
+
+  const targetDaysForClass = (kelas) => {
+    if (kelas === 'FAST') return effSmFast;
+    if (kelas === 'MEDIUM') return effSmMed;
+    if (kelas === 'SLOW') return effSmSlow;
+    return 0;
+  };
+
+  const rows = [];
+  for (const { rec, returQty, grossSales, effectiveKeluar, category } of prelim) {
+    const stokGd = stokMap.get(rec.key) || 0;
+    const poBerjalan = poMap.get(rec.key) || 0;
+    const kelasGerak = fsn.classify(category, effectiveKeluar);
+    const targetDays = targetDaysForClass(kelasGerak);
+
+    let effectiveKebutuhan = rec.totalKebutuhan;
+    const branchDetails = [];
+
+    if (useNetSales && salesMap) {
+      if (salesByBranchMap && salesByBranchMap.size > 0) {
         // Hitung kebutuhan PER CABANG agar overstock Cabang A tidak menyembunyikan stockout Cabang B
         let perBranchNeed = 0;
         for (const br of rec.branches) {
           const brGross = salesByBranchMap.get(`${br}::${rec.key}`) || 0;
           const brNet = grossSales > 0 ? Math.max(0, brGross - returQty * (brGross / grossSales)) : 0;
-          const brSm = Math.ceil((periode > 0 ? brNet / periode : 0) * sm);
+          const brSm = Math.ceil((periode > 0 ? brNet / periode : 0) * targetDays);
           const brStock = rec.branchStocks ? rec.branchStocks[br] || 0 : 0;
           const brNeed = Math.max(0, brSm - brStock);
           perBranchNeed += brNeed;
@@ -680,19 +720,21 @@ export function buildRows(
         }
         effectiveKebutuhan = perBranchNeed;
       } else {
-        grossSales = salesMap.get(rec.key) || 0;
-        effectiveKeluar = Math.max(0, grossSales - returQty);
-        const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * sm);
+        const netSm = Math.ceil((periode > 0 ? effectiveKeluar / periode : 0) * targetDays);
         effectiveKebutuhan = Math.max(0, netSm - rec.totalStokCab);
       }
     } else if (rec.branchStocks) {
+      let perBranchNeed = 0;
+      const customFsnDays = effSmFast !== effSmMed || effSmSlow !== effSmMed;
       for (const br of rec.branches) {
         const brKeluar = rec.branchKeluar ? rec.branchKeluar[br] || 0 : 0;
-        const brSm = Math.ceil((periode > 0 ? brKeluar / periode : 0) * sm);
+        const brSm = Math.ceil((periode > 0 ? brKeluar / periode : 0) * targetDays);
         const brStock = rec.branchStocks[br] || 0;
-        const brNeed = rec.branchNeeds ? rec.branchNeeds[br] || 0 : Math.max(0, brSm - brStock);
+        const brNeed = !customFsnDays && rec.branchNeeds ? rec.branchNeeds[br] || 0 : Math.max(0, brSm - brStock);
+        perBranchNeed += brNeed;
         branchDetails.push({ branch: br, stock: brStock, sm: brSm, need: brNeed });
       }
+      if (customFsnDays) effectiveKebutuhan = perBranchNeed;
     }
 
     const saranBeli = Math.max(0, effectiveKebutuhan - stokGd - poBerjalan);
@@ -701,7 +743,7 @@ export function buildRows(
     const estHargaSatuan = estHargaFromPo > 0 ? estHargaFromPo : hppMap ? hppMap.get(rec.key) || 0 : 0;
     const estTotal = saranBeli * estHargaSatuan;
     const keluarPerHari = periode > 0 ? effectiveKeluar / periode : 0;
-    const smQty = Math.ceil(keluarPerHari * sm);
+    const smQty = Math.ceil(keluarPerHari * targetDays);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
     const rebalance = computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan);
     const fmtBr = (br, short) => {
@@ -729,6 +771,8 @@ export function buildRows(
     rows.push({
       key: rec.key,
       subLabel: rec.subLabel,
+      kelasGerak,
+      targetDays,
       cabangCount: rec.branches.size,
       cabangList: [...rec.branches].sort().join(', '),
       totalKeluar: effectiveKeluar,
@@ -843,22 +887,52 @@ export function enrichRowsWithLangka(rows, langkaLookup, { hppMap = null, device
   return { matchedCount, exLarisPulled };
 }
 
-function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batasLaris, budget }) {
+function kelasGerakBadgeStyle(kelas) {
+  if (kelas === 'FAST') {
+    return {
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } },
+      font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } },
+    };
+  }
+  if (kelas === 'MEDIUM') {
+    return {
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } },
+      font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF075985' } },
+    };
+  }
+  if (kelas === 'SLOW') {
+    return {
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } },
+      font: { name: 'Calibri', size: 10, bold: false, color: { argb: 'FF92400E' } },
+    };
+  }
+  return { fill: null, font: FONT_MUTED };
+}
+
+function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, smFast, smMed, smSlow, batasLaris, budget }) {
+  const effSmFast = smFast ?? sm ?? 14;
+  const effSmMed = smMed ?? sm ?? 9;
+  const effSmSlow = smSlow ?? sm ?? 5;
+
   const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', xSplit: 3, ySplit: 4 }] });
   const dataStartRow = 5;
   const lastRow = Math.max(dataStartRow, rows.length + dataStartRow - 1);
 
-  // Row 1: Parameters (editable — mengubah C1/F1 otomatis hitung ulang Saran Beli!)
+  // Row 1: Parameters (editable — mengubah C1 / E1 / G1 / I1 otomatis hitung ulang SM & Saran Beli!)
   ws.getCell('A1').value = 'Periode (H):';
   ws.mergeCells('A1:B1');
   ws.getCell('C1').value = periode;
-  ws.getCell('D1').value = 'SM (Hari):';
-  ws.getCell('E1').value = sm;
-  ws.getCell('F1').value = 'Batas Laris:';
-  ws.getCell('G1').value = batasLaris;
-  ws.getCell('H1').value =
-    'Pilih "Y" di kol A & ubah Qty Beli di kol H. Saran Beli UNGU = ada surplus aman cabang lain (cek kol Q / Sheet 5 sebelum PO!).';
-  ws.mergeCells('H1:Q1');
+  ws.getCell('D1').value = 'Hari FAST:';
+  ws.getCell('E1').value = effSmFast;
+  ws.getCell('F1').value = 'Hari MED:';
+  ws.getCell('G1').value = effSmMed;
+  ws.getCell('H1').value = 'Hari SLOW:';
+  ws.getCell('I1').value = effSmSlow;
+  ws.getCell('J1').value = 'Batas Laris:';
+  ws.getCell('K1').value = batasLaris;
+  ws.getCell('L1').value =
+    'Pilih "Y" (kol A) & ubah Qty Beli (kol I). Ubah Hari FAST/MED/SLOW (E1/G1/I1) -> SM & Saran Beli otomatis ikut berubah!';
+  ws.mergeCells('L1:R1');
 
   // Row 2: Budget & KPI bar
   ws.getCell('A2').value = 'Budget (Rp):';
@@ -866,7 +940,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   ws.getCell('C2').value = budget;
   ws.getCell('C2').numFmt = NUM_FMT_QTY;
   ws.getCell('D2').value = 'Terpilih (Y) Rp:';
-  ws.getCell('E2').value = { formula: `SUMIF(A${dataStartRow}:A${lastRow},"*Y*",I${dataStartRow}:I${lastRow})`, result: 0 };
+  ws.getCell('E2').value = { formula: `SUMIF(A${dataStartRow}:A${lastRow},"*Y*",J${dataStartRow}:J${lastRow})`, result: 0 };
   ws.mergeCells('E2:F2');
   ws.getCell('E2').numFmt = NUM_FMT_QTY;
   ws.getCell('G2').value = 'Sisa Budget:';
@@ -878,13 +952,13 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
   ws.getCell('L2').value = 'Dipilih:';
   ws.getCell('M2').value = { formula: `COUNTIF(A${dataStartRow}:A${lastRow},"*Y*")`, result: 0 };
   ws.getCell('N2').value = `/ ${rows.length} item`;
-  ws.mergeCells('O2:Q2');
+  ws.mergeCells('O2:R2');
   ws.getCell('O2').value = 'BJ=Banjaran BS=Bojong SR=Soreang UT=Utama | ✓=Aman';
 
   for (const rNum of [1, 2]) {
     const row = ws.getRow(rNum);
     row.height = 21;
-    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 24, 25]) {
+    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 25, 26]) {
       const cell = row.getCell(c);
       cell.fill = FILL_PARAM;
       cell.font = FONT_BOLD;
@@ -892,21 +966,21 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
       cell.border = BORDER_THIN;
     }
   }
-  ws.mergeCells('X1:Y1');
-  ws.getCell('X1').value = 'Kolom X-Y: Advisory Barang Langka';
-  ws.getCell('X1').font = FONT_SUBTITLE;
-  ws.getCell('X1').alignment = { horizontal: 'center', vertical: 'middle' };
-  ws.mergeCells('X2:Y2');
-  ws.getCell('X2').value = 'Sumber: _master/Barang_Langka.xlsx';
-  ws.getCell('X2').font = FONT_SUBTITLE;
-  ws.getCell('X2').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.mergeCells('Y1:Z1');
+  ws.getCell('Y1').value = 'Kolom Y-Z: Advisory Barang Langka';
+  ws.getCell('Y1').font = FONT_SUBTITLE;
+  ws.getCell('Y1').alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.mergeCells('Y2:Z2');
+  ws.getCell('Y2').value = 'Sumber: _master/Barang_Langka.xlsx';
+  ws.getCell('Y2').font = FONT_SUBTITLE;
+  ws.getCell('Y2').alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getCell('O2').font = FONT_SUBTITLE;
   ws.getCell('O2').alignment = { horizontal: 'center', vertical: 'middle' };
-  for (const addr of ['C1', 'E1', 'G1', 'C2']) {
+  for (const addr of ['C1', 'E1', 'G1', 'I1', 'K1', 'C2']) {
     ws.getCell(addr).fill = FILL_INPUT;
     ws.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
   }
-  ws.getCell('H1').font = FONT_SUBTITLE;
+  ws.getCell('L1').font = FONT_SUBTITLE;
   ws.getCell('J2').alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getCell('M2').alignment = { horizontal: 'right', vertical: 'middle' };
   ws.getCell('N2').alignment = { horizontal: 'left', vertical: 'middle' };
@@ -914,11 +988,11 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
 
   // Row 3: 2-Row Grouped Section Header (Decision Flow Left-to-Right)
   const groupDefs = [
-    { from: 1, to: 6, label: 'AKSI, IDENTITAS & SEBARAN CABANG', fill: FILL_NAVY },
-    { from: 7, to: 10, label: 'KEPUTUSAN ORDER', fill: FILL_EMERALD },
-    { from: 11, to: 17, label: 'PENJUALAN, SM, STOK & OPSI TF CABANG', fill: FILL_SLATE },
-    { from: 18, to: 23, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
-    { from: 24, to: 25, label: 'BARANG LANGKA (ADVISORY)', fill: FILL_AMBER_DARK },
+    { from: 1, to: 7, label: 'AKSI, IDENTITAS, KELAS GERAK & SEBARAN CABANG', fill: FILL_NAVY },
+    { from: 8, to: 11, label: 'KEPUTUSAN ORDER', fill: FILL_EMERALD },
+    { from: 12, to: 18, label: 'PENJUALAN, SM, STOK & OPSI TF CABANG', fill: FILL_SLATE },
+    { from: 19, to: 24, label: 'DETAIL TEKNIS (HIDDEN)', fill: FILL_SLATE },
+    { from: 25, to: 26, label: 'BARANG LANGKA (ADVISORY)', fill: FILL_AMBER_DARK },
   ];
   const gRow = ws.getRow(3);
   gRow.height = 19;
@@ -934,12 +1008,13 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     gRow.getCell(g.from).value = g.label;
   }
 
-  // Row 4: Table column headers (17 visible A..Q + 6 hidden technical R..W + 2 visible advisory X..Y)
+  // Row 4: Table column headers (18 visible A..R + 6 hidden technical S..X + 2 visible advisory Y..Z)
   const headers = [
     'Pilih (Y)',
     'Prioritas',
     isNonGrup ? 'Kode Item' : 'Nama Grup',
     isNonGrup ? 'Nama Item' : 'Jenis',
+    'Kelas Gerak',
     'Fase HP',
     'Stok Per Cab',
     'Saran Beli',
@@ -947,7 +1022,7 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     'Est. Total (Rp)',
     'Lost Sales',
     { formula: '"Jual ("&C1&"H)"', result: `Jual (${periode}H)` },
-    { formula: '"SM ("&E1&"H)"', result: `SM (${sm}H)` },
+    'SM (Target)',
     'Stok Cab',
     'Stok GD',
     'PO Jalan',
@@ -969,18 +1044,18 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     const cell = hRow.getCell(c);
     cell.value = h;
     cell.fill =
-      c <= 6
+      c <= 7
         ? FILL_NAVY
-        : c <= 10
+        : c <= 11
           ? FILL_EMERALD
-          : c === 17
+          : c === 18
             ? FILL_PURPLE
-            : c >= 24
+            : c >= 25
               ? FILL_AMBER_DARK
               : FILL_SLATE;
     cell.font = FONT_HDR;
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = makeBorder({ leftDivider: c === 7 || c === 11 || c === 18 || c === 24 });
+    cell.border = makeBorder({ leftDivider: c === 8 || c === 12 || c === 19 || c === 25 });
   });
 
   // Data rows (Row 5+)
@@ -997,56 +1072,61 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     row.getCell(1).value = ''; // A: Pilih (Y)
     row.getCell(2).value = {
       formula:
-        `IF(G${r}>0,IF(M${r}<=0,IF(K${r}>=$G$1,"P1 - KOSONG & LARIS","P3 - KOSONG (LAMBAT)"),` +
-        `IF(K${r}>=$G$1,"P2 - MENIPIS & LARIS","P4 - MENIPIS (LAMBAT)")),` +
-        `IF(O${r}>0,"P5 - SUDAH ADA PO","P6 - AMAN / CUKUP GD"))`,
+        `IF(H${r}>0,IF(N${r}<=0,IF(L${r}>=$K$1,"P1 - KOSONG & LARIS","P3 - KOSONG (LAMBAT)"),` +
+        `IF(L${r}>=$K$1,"P2 - MENIPIS & LARIS","P4 - MENIPIS (LAMBAT)")),` +
+        `IF(P${r}>0,"P5 - SUDAH ADA PO","P6 - AMAN / CUKUP GD"))`,
       result: rec.prioritas,
     };
     row.getCell(3).value = rec.key;
     row.getCell(4).value = rec.subLabel;
-    row.getCell(5).value = faseLabel;
-    row.getCell(6).value = rec.stokPerCab || '-';
-    row.getCell(7).value = { formula: `MAX(0,T${r}-N${r}-O${r})`, result: rec.saranBeli };
-    row.getCell(8).value = null; // H: Qty Beli override (kosong = pakai Saran Beli)
-    row.getCell(9).value = { formula: `IF(H${r}="",G${r},H${r})*U${r}`, result: rec.estTotal };
-    row.getCell(10).value = rec.lostSales;
-    row.getCell(11).value = rec.totalKeluar;
-    row.getCell(12).value = { formula: `ROUNDUP((K${r}/$C$1)*$E$1,0)`, result: rec.smQty };
-    row.getCell(13).value = rec.totalStokCab;
-    row.getCell(14).value = rec.stokGd;
-    row.getCell(15).value = rec.poBerjalan;
+    row.getCell(5).value = rec.kelasGerak || 'SLOW'; // E: Kelas Gerak (FAST / MEDIUM / SLOW / NON-MOVING)
+    row.getCell(6).value = faseLabel;
+    row.getCell(7).value = rec.stokPerCab || '-';
+    row.getCell(8).value = { formula: `MAX(0,U${r}-O${r}-P${r})`, result: rec.saranBeli };
+    row.getCell(9).value = null; // I: Qty Beli override (kosong = pakai Saran Beli)
+    row.getCell(10).value = { formula: `IF(I${r}="",H${r},I${r})*V${r}`, result: rec.estTotal };
+    row.getCell(11).value = rec.lostSales;
+    row.getCell(12).value = rec.totalKeluar;
+    // M: SM (Target) — otomatis menyesuaikan Hari FAST (E1) / MED (G1) / SLOW (I1)!
+    row.getCell(13).value = {
+      formula: `ROUNDUP((L${r}/$C$1)*IF(E${r}="FAST",$E$1,IF(E${r}="MEDIUM",$G$1,IF(E${r}="SLOW",$I$1,0))),0)`,
+      result: rec.smQty,
+    };
+    row.getCell(14).value = rec.totalStokCab;
+    row.getCell(15).value = rec.stokGd;
+    row.getCell(16).value = rec.poBerjalan;
     const coverResult = rec.keluarPerHari > 0 ? Number((rec.saranBeli / rec.keluarPerHari).toFixed(1)) : 0;
-    row.getCell(16).value = { formula: `IF(S${r}>0,IF(H${r}="",G${r},H${r})/S${r},0)`, result: coverResult };
-    row.getCell(17).value = rec.rebalance ? rec.rebalance.label : '-';
-    // Hidden technical columns R..W
-    row.getCell(18).value = rec.cabangCount;
-    row.getCell(19).value = { formula: `K${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
-    // T: Total Kebutuhan — pakai kebutuhan per-cabang presisi saat parameter default, dan otomatis recalc saat C1/E1 diubah!
-    row.getCell(20).value = {
-      formula: `IF(AND($C$1=${periode},$E$1=${sm}),${rec.totalKebutuhan},MAX(0,L${r}-M${r}))`,
+    row.getCell(17).value = { formula: `IF(T${r}>0,IF(I${r}="",H${r},I${r})/T${r},0)`, result: coverResult };
+    row.getCell(18).value = rec.rebalance ? rec.rebalance.label : '-';
+    // Hidden technical columns S..X
+    row.getCell(19).value = rec.cabangCount;
+    row.getCell(20).value = { formula: `L${r}/$C$1`, result: Number(rec.keluarPerHari.toFixed(2)) };
+    // U: Total Kebutuhan — pakai kebutuhan per-cabang presisi saat parameter default, dan otomatis recalc saat C1/E1/G1/I1 diubah!
+    row.getCell(21).value = {
+      formula: `IF(AND($C$1=${periode},$E$1=${effSmFast},$G$1=${effSmMed},$I$1=${effSmSlow}),${rec.totalKebutuhan},MAX(0,M${r}-N${r}))`,
       result: rec.totalKebutuhan,
     };
-    row.getCell(21).value = rec.estHargaSatuan;
-    row.getCell(22).value = rec.releaseYear || '';
-    row.getCell(23).value = {
-      formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `W${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
+    row.getCell(22).value = rec.estHargaSatuan;
+    row.getCell(23).value = rec.releaseYear || '';
+    row.getCell(24).value = {
+      formula: r === dataStartRow ? `IF(UPPER(TRIM(A${r}))="Y",1,0)` : `X${r - 1}+IF(UPPER(TRIM(A${r}))="Y",1,0)`,
       result: 0,
     };
-    // Visible Advisory Columns X..Y
-    row.getCell(24).value = rec.statusLangka || '-';
-    row.getCell(25).value = rec.saranBufferLangka || 0;
+    // Visible Advisory Columns Y..Z
+    row.getCell(25).value = rec.statusLangka || '-';
+    row.getCell(26).value = rec.saranBufferLangka || 0;
 
-    for (let c = 1; c <= 25; c++) {
+    for (let c = 1; c <= 26; c++) {
       const cell = row.getCell(c);
-      cell.font = (c >= 11 && c <= 17) || c === 6 ? FONT_MUTED : FONT_BASE;
+      cell.font = (c >= 12 && c <= 18) || c === 7 ? FONT_MUTED : FONT_BASE;
       cell.fill = zebraFill;
-      cell.border = makeBorder({ leftDivider: c === 7 || c === 11 || c === 18 || c === 24 });
+      cell.border = makeBorder({ leftDivider: c === 8 || c === 12 || c === 19 || c === 25 });
       cell.alignment = {
         vertical: 'middle',
         horizontal:
-          c === 1 || c === 5 || c === 6 || c === 10 || c === 17 || c === 18 || c === 22 || c === 24
+          c === 1 || c === 5 || c === 6 || c === 7 || c === 11 || c === 18 || c === 19 || c === 23 || c === 25
             ? 'center'
-            : [7, 8, 9, 11, 12, 13, 14, 15, 16, 19, 20, 21, 25].includes(c)
+            : [8, 9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 26].includes(c)
               ? 'right'
               : 'left',
       };
@@ -1054,32 +1134,32 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
 
     // Highlight input columns
     row.getCell(1).fill = FILL_INPUT;
-    row.getCell(8).fill = FILL_INPUT;
-    row.getCell(8).font = FONT_BOLD;
-    if (rec.saranBeli > 0) row.getCell(7).font = FONT_BOLD;
+    row.getCell(9).fill = FILL_INPUT;
+    row.getCell(9).font = FONT_BOLD;
+    if (rec.saranBeli > 0) row.getCell(8).font = FONT_BOLD;
 
     // Highlight UNGU khusus bila ada surplus aman di cabang lain (opsi tarik antar-cabang sebelum PO!)
     if (rec.rebalance) {
-      row.getCell(7).fill = FILL_REBALANCE;
-      row.getCell(7).font = FONT_REBALANCE;
-      row.getCell(17).fill = FILL_REBALANCE;
-      row.getCell(17).font = FONT_REBALANCE;
+      row.getCell(8).fill = FILL_REBALANCE;
+      row.getCell(8).font = FONT_REBALANCE;
+      row.getCell(18).fill = FILL_REBALANCE;
+      row.getCell(18).font = FONT_REBALANCE;
     }
 
     // Number formatting (0 tampil "-" agar bersih di-scanning)
-    for (const c of [7, 8, 10, 11, 12, 13, 14, 15, 20, 25]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
-    for (const c of [9, 21]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
-    row.getCell(16).numFmt = NUM_FMT_DEC1_DASH;
-    row.getCell(19).numFmt = NUM_FMT_DEC2_DASH;
+    for (const c of [8, 9, 11, 12, 13, 14, 15, 16, 21, 26]) row.getCell(c).numFmt = NUM_FMT_QTY_DASH;
+    for (const c of [10, 22]) row.getCell(c).numFmt = NUM_FMT_RP_DASH;
+    row.getCell(17).numFmt = NUM_FMT_DEC1_DASH;
+    row.getCell(20).numFmt = NUM_FMT_DEC2_DASH;
 
     // Highlight Status Langka & Saran Buffer (advisory)
     if (rec.statusLangka) {
-      row.getCell(24).fill = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FILL_P1 : FILL_P2;
-      row.getCell(24).font = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FONT_DANGER : FONT_WARN;
+      row.getCell(25).fill = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FILL_P1 : FILL_P2;
+      row.getCell(25).font = /KRITIS|EX-LARIS/i.test(rec.statusLangka) ? FONT_DANGER : FONT_WARN;
     }
     if ((rec.saranBufferLangka || 0) > 0) {
-      row.getCell(25).fill = FILL_P2;
-      row.getCell(25).font = FONT_WARN;
+      row.getCell(26).fill = FILL_P2;
+      row.getCell(26).font = FONT_WARN;
     }
 
     // Semantic highlights
@@ -1087,16 +1167,20 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     if (ps.fill) row.getCell(2).fill = ps.fill;
     row.getCell(2).font = ps.font;
 
+    const kgStyle = kelasGerakBadgeStyle(rec.kelasGerak);
+    if (kgStyle.fill) row.getCell(5).fill = kgStyle.fill;
+    row.getCell(5).font = kgStyle.font;
+
     const lcStyle = lifecycleBadgeStyle(rec.deviceLifecycle);
-    if (lcStyle.fill) row.getCell(5).fill = lcStyle.fill;
-    row.getCell(5).font = lcStyle.font;
+    if (lcStyle.fill) row.getCell(6).fill = lcStyle.fill;
+    row.getCell(6).font = lcStyle.font;
 
     if (rec.lostSales > 0) {
-      row.getCell(10).fill = FILL_P1;
-      row.getCell(10).font = FONT_DANGER;
+      row.getCell(11).fill = FILL_P1;
+      row.getCell(11).font = FONT_DANGER;
     }
     if (rec.totalStokCab <= 0 && rec.totalKeluar >= batasLaris) {
-      row.getCell(13).font = FONT_DANGER;
+      row.getCell(14).font = FONT_DANGER;
     }
   });
 
@@ -1105,32 +1189,33 @@ function writePoResultSheet(wb, sheetName, rows, { isNonGrup, periode, sm, batas
     { width: 22 }, // B: Prioritas
     { width: isNonGrup ? 14 : 34 }, // C: Nama Grup / Kode Item
     { width: isNonGrup ? 36 : 18 }, // D: Jenis / Nama Item
-    { width: 15 }, // E: Fase HP
-    { width: 22 }, // F: Stok Per Cab (BJ/BS/SR/UT)
-    { width: 11 }, // G: Saran Beli
-    { width: 10 }, // H: Qty Beli
-    { width: 15 }, // I: Est. Total (Rp)
-    { width: 10 }, // J: Lost Sales
-    { width: 11 }, // K: Jual (90H)
-    { width: 9 }, // L: SM (9H)
-    { width: 10 }, // M: Stok Cab
-    { width: 9 }, // N: Stok GD
-    { width: 9 }, // O: PO Jalan
-    { width: 10 }, // P: Cover (H)
-    { width: 18 }, // Q: Opsi TF Cabang
-    { width: 10, hidden: true }, // R: Cab. Butuh
-    { width: 10, hidden: true }, // S: Jual/Hari
-    { width: 12, hidden: true }, // T: Total Kebutuhan
-    { width: 13, hidden: true }, // U: Est. Harga
-    { width: 10, hidden: true }, // V: Tahun Rilis
-    { width: 8, hidden: true }, // W: _PickIdx
-    { width: 22 }, // X: Status Langka (advisory)
-    { width: 12 }, // Y: Saran Buffer (advisory)
+    { width: 12 }, // E: Kelas Gerak (FAST / MEDIUM / SLOW)
+    { width: 15 }, // F: Fase HP
+    { width: 22 }, // G: Stok Per Cab (BJ/BS/SR/UT)
+    { width: 11 }, // H: Saran Beli
+    { width: 10 }, // I: Qty Beli
+    { width: 15 }, // J: Est. Total (Rp)
+    { width: 10 }, // K: Lost Sales
+    { width: 11 }, // L: Jual (90H)
+    { width: 11 }, // M: SM (Target)
+    { width: 10 }, // N: Stok Cab
+    { width: 9 }, // O: Stok GD
+    { width: 9 }, // P: PO Jalan
+    { width: 10 }, // Q: Cover (H)
+    { width: 18 }, // R: Opsi TF Cabang
+    { width: 10, hidden: true }, // S: Cab. Butuh
+    { width: 10, hidden: true }, // T: Jual/Hari
+    { width: 12, hidden: true }, // U: Total Kebutuhan
+    { width: 13, hidden: true }, // V: Est. Harga
+    { width: 10, hidden: true }, // W: Tahun Rilis
+    { width: 8, hidden: true }, // X: _PickIdx
+    { width: 22 }, // Y: Status Langka (advisory)
+    { width: 12 }, // Z: Saran Buffer (advisory)
   ];
 
-  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 25 } };
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastRow, column: 26 } };
   applyYesDropdownValidation(ws, 'A', dataStartRow, lastRow);
-  applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'Q');
+  applyPickedRowHighlightCF(ws, 'A', dataStartRow, lastRow, 'R');
   applyPrintSetup(ws, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:4' });
   return lastRow;
 }
@@ -1241,11 +1326,11 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
     cell.border = makeBorder({ leftDivider: [5, 10, 13, 16].includes(c) });
   });
 
-  // Referensi ke kolom baru Sheet 1 (data mulai Row 5, _PickIdx di kolom W, Est Harga di kolom U, Saran Beli di G, Qty Beli di H)
+  // Referensi ke kolom Sheet 1 (data mulai Row 5, _PickIdx di kolom X, Est Harga di kolom V, Saran Beli di H, Qty Beli di I)
   const gPickRaw = (col, k) =>
-    `INDEX(${gRef}!$${col}$5:$${col}$${grupLastRow},MATCH(${k},${gRef}!$W$5:$W$${grupLastRow},0))`;
+    `INDEX(${gRef}!$${col}$5:$${col}$${grupLastRow},MATCH(${k},${gRef}!$X$5:$X$${grupLastRow},0))`;
   const ngPickRaw = (col, k) =>
-    `INDEX(${ngRef}!$${col}$5:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$W$5:$W$${nonGrupLastRow},0))`;
+    `INDEX(${ngRef}!$${col}$5:$${col}$${nonGrupLastRow},MATCH(${k}-$O$2,${ngRef}!$X$5:$X$${nonGrupLastRow},0))`;
 
   const gPick = (col, k) => `IFERROR(${gPickRaw(col, k)},"")`;
   const ngPick = (col, k) => (hasNonGrup ? `IFERROR(${ngPickRaw(col, k)},"")` : `""`);
@@ -1253,10 +1338,10 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
   const ngPickNum = (col, k) => (hasNonGrup ? `IFERROR(N(${ngPickRaw(col, k)}),0)` : `0`);
 
   const gPickQty = (k) =>
-    `IFERROR(IF(ISBLANK(${gPickRaw('H', k)}),N(${gPickRaw('G', k)}),N(${gPickRaw('H', k)})),0)`;
+    `IFERROR(IF(ISBLANK(${gPickRaw('I', k)}),N(${gPickRaw('H', k)}),N(${gPickRaw('I', k)})),0)`;
   const ngPickQty = (k) =>
     hasNonGrup
-      ? `IFERROR(IF(ISBLANK(${ngPickRaw('H', k)}),N(${ngPickRaw('G', k)}),N(${ngPickRaw('H', k)})),0)`
+      ? `IFERROR(IF(ISBLANK(${ngPickRaw('I', k)}),N(${ngPickRaw('H', k)}),N(${ngPickRaw('I', k)})),0)`
       : `0`;
 
   for (let k = 1; k <= maxSlots; k++) {
@@ -1284,11 +1369,11 @@ function writeKerjaEstafetSheet(wb, { grupLastRow, nonGrupLastRow, hasNonGrup, b
       result: '',
     };
     row.getCell(5).value = {
-      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPickNum('G', k)},${ngPickNum('G', k)}))`,
+      formula: `IF(A${r}="","",IF(A${r}="GRUP",${gPickNum('H', k)},${ngPickNum('H', k)}))`,
       result: '',
     };
     row.getCell(6).value = {
-      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPickNum('U', k)},${ngPickNum('U', k)}))`,
+      formula: `IF(A${r}="",0,IF(A${r}="GRUP",${gPickNum('V', k)},${ngPickNum('V', k)}))`,
       result: 0,
     };
     row.getCell(7).value = {
@@ -1902,7 +1987,14 @@ async function main() {
 
   enforceGuards({ errors: guardErrors, warnings: guardWarnings, force: args.force });
 
-  const params = { periode: args.periode, sm: args.sm, batasLaris: args.batasLaris };
+  const params = {
+    periode: args.periode,
+    sm: args.sm,
+    smFast: args.smFast,
+    smMed: args.smMed,
+    smSlow: args.smSlow,
+    batasLaris: args.batasLaris,
+  };
   const grupRows = buildRows(
     grupAgg,
     tsgdData.byGrup,

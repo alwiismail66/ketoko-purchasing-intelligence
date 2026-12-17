@@ -327,3 +327,49 @@ export async function readReturDetailed(filePath, masterByKode = new Map()) {
 
   return { byKode, byGrup, rowCount, unmappedCount };
 }
+
+/**
+ * Shared Per-Category FSN Classifier (Single Source of Truth untuk ketoko po & ketoko top-sales).
+ *
+ * Di dalam setiap kategori (Jenis) secara terpisah:
+ *   - netQty <= 0                         -> 'NON-MOVING'
+ *   - Top 20% terlaris (min. >= 6 pcs/90H) -> 'FAST'
+ *   - 30% berikutnya (min. >= 3 pcs/90H)   -> 'MEDIUM'
+ *   - Sisanya (> 0)                        -> 'SLOW'
+ */
+export function classifyFsnPerCategory(
+  items,
+  { fastPercentile = 0.2, medPercentile = 0.5, minFastQty = 6, minMedQty = 3 } = {}
+) {
+  const byCat = new Map();
+  for (const it of items) {
+    const qty = Number(it.netQty) || 0;
+    if (qty <= 0) continue;
+    const cat = str(it.category).toUpperCase() || 'UMUM';
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(qty);
+  }
+
+  const cutoffsByCategory = new Map();
+  for (const [cat, qtys] of byCat.entries()) {
+    qtys.sort((a, b) => b - a);
+    const n = qtys.length;
+    const fastIdx = Math.max(0, Math.floor(n * fastPercentile) - 1);
+    const medIdx = Math.max(fastIdx, Math.floor(n * medPercentile) - 1);
+    const fastCut = Math.max(minFastQty, qtys[fastIdx] || minFastQty);
+    const medCut = Math.max(minMedQty, Math.min(fastCut - 1, qtys[medIdx] || minMedQty));
+    cutoffsByCategory.set(cat, { fastCut, medCut, activeCount: n });
+  }
+
+  function classify(category, netQty) {
+    const qty = Number(netQty) || 0;
+    if (qty <= 0) return 'NON-MOVING';
+    const cat = str(category).toUpperCase() || 'UMUM';
+    const cut = cutoffsByCategory.get(cat) || { fastCut: minFastQty, medCut: minMedQty };
+    if (qty >= cut.fastCut) return 'FAST';
+    if (qty >= cut.medCut) return 'MEDIUM';
+    return 'SLOW';
+  }
+
+  return { classify, cutoffsByCategory };
+}

@@ -23,7 +23,7 @@ import {
   checkSalesPerGudangFormat,
   checkZeroStockFilter,
 } from './input-guard.mjs';
-import { evaluatePeriodGuard, parseNum } from './sales-reader.mjs';
+import { classifyFsnPerCategory, evaluatePeriodGuard, parseNum } from './sales-reader.mjs';
 import { buildRows, computeBranchRebalance, computePriority, enrichRowsWithLangka } from './generate-po.mjs';
 import { allocateRow } from './generate-transfer-picking.mjs';
 import { loadDeviceMaster } from './device-master.mjs';
@@ -528,6 +528,59 @@ async function run() {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  await test('FSN Per-Category: independent cutoffs, tiny-category guard, 0-sales NON-MOVING & dynamic smFast/smMed/smSlow in buildRows', async () => {
+    const fsn = classifyFsnPerCategory([
+      { category: 'LCD TOUCHSCREEN', netQty: 100 },
+      { category: 'LCD TOUCHSCREEN', netQty: 60 },
+      { category: 'LCD TOUCHSCREEN', netQty: 40 },
+      { category: 'LCD TOUCHSCREEN', netQty: 20 },
+      { category: 'LCD TOUCHSCREEN', netQty: 10 },
+      { category: 'BACKDOOR', netQty: 10 },
+      { category: 'BACKDOOR', netQty: 6 },
+      { category: 'BACKDOOR', netQty: 4 },
+      { category: 'BACKDOOR', netQty: 2 },
+      { category: 'BACKDOOR', netQty: 1 },
+      { category: 'TINY_LOW', netQty: 2 },
+      { category: 'TINY_HIGH', netQty: 12 },
+    ]);
+
+    assert.equal(fsn.classify('LCD TOUCHSCREEN', 100), 'FAST');
+    assert.equal(fsn.classify('LCD TOUCHSCREEN', 10), 'SLOW');
+    assert.equal(fsn.classify('BACKDOOR', 10), 'FAST', '10 pcs in BACKDOOR must be FAST while 10 pcs in LCD is SLOW');
+    assert.equal(fsn.classify('TINY_LOW', 2), 'SLOW', '1-item category with 2 pcs must not be promoted to FAST');
+    assert.equal(fsn.classify('TINY_HIGH', 12), 'FAST');
+    assert.equal(fsn.classify('LCD TOUCHSCREEN', 0), 'NON-MOVING');
+    assert.equal(fsn.classify('LCD TOUCHSCREEN', -5), 'NON-MOVING');
+    assert.equal(fsn.classify('', 1), 'SLOW');
+
+    const aggMap = new Map([
+      ['LCD FAST', { key: 'LCD FAST', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 90 }, totalKeluar: 90, totalStokCab: 0, totalKebutuhan: 9, totalEstPo: 900000 }],
+      ['LCD MED', { key: 'LCD MED', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 30 }, totalKeluar: 30, totalStokCab: 0, totalKebutuhan: 3, totalEstPo: 300000 }],
+      ['LCD SLOW', { key: 'LCD SLOW', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 10 }, totalKeluar: 10, totalStokCab: 0, totalKebutuhan: 1, totalEstPo: 100000 }],
+      ['LCD SLOW2', { key: 'LCD SLOW2', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 5 }, totalKeluar: 5, totalStokCab: 0, totalKebutuhan: 1, totalEstPo: 100000 }],
+      ['LCD SLOW3', { key: 'LCD SLOW3', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 2 }, totalKeluar: 2, totalStokCab: 0, totalKebutuhan: 1, totalEstPo: 100000 }],
+      ['LCD ZERO', { key: 'LCD ZERO', subLabel: 'LCD', branches: new Set(['UTM']), branchStocks: { UTM: 0 }, branchKeluar: { UTM: 0 }, totalKeluar: 0, totalStokCab: 0, totalKebutuhan: 0, totalEstPo: 0 }],
+    ]);
+
+    const rows = buildRows(
+      aggMap,
+      new Map(),
+      new Map(),
+      new Map(),
+      { useNetSales: false },
+      { periode: 90, sm: 9, smFast: 14, smMed: 9, smSlow: 5, batasLaris: 10 }
+    );
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    assert.equal(byKey.get('LCD FAST').kelasGerak, 'FAST');
+    assert.equal(byKey.get('LCD FAST').saranBeli, 14, 'FAST (90/90 * 14 = 14) must get 14-day buffer');
+    assert.equal(byKey.get('LCD MED').kelasGerak, 'MEDIUM');
+    assert.equal(byKey.get('LCD MED').saranBeli, 3, 'MEDIUM (30/90 * 9 = 3) must get 9-day buffer');
+    assert.equal(byKey.get('LCD SLOW').kelasGerak, 'SLOW');
+    assert.equal(byKey.get('LCD SLOW').saranBeli, 1, 'SLOW (ceil(10/90 * 5) = 1) must get 5-day buffer');
+    assert.equal(byKey.get('LCD ZERO').kelasGerak, 'NON-MOVING');
+    assert.equal(byKey.get('LCD ZERO').saranBeli, 0, 'NON-MOVING must get 0 Saran Beli');
   });
 
   console.log(`\nALL ${passed} ENGINE UNIT TESTS PASSED.`);
