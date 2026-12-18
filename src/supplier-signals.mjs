@@ -119,7 +119,7 @@ export async function readSupplierDaySignals(dayPaths, namaItemToGrupMap = new M
               namaItem,
               grupRak: cellText(row.getCell(colIdx.grupRak)) || namaItem,
               keterangan: cellText(row.getCell(colIdx.keterangan)),
-              jenis: cellText(row.getCell(colIdx.jenis)) || 'SPAREPART',
+              jenis: cellText(row.getCell(colIdx.kategori)) || cellText(row.getCell(colIdx.jenis)) || 'SPAREPART',
               merek: cellText(row.getCell(colIdx.merek)),
               tahunRilis: cellText(row.getCell(colIdx.tahunRilis)),
               faseHp: cellText(row.getCell(colIdx.faseHp)),

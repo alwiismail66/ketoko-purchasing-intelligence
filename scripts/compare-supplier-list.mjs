@@ -134,7 +134,7 @@ function isLikelyCategoryHeader(rawLine, cleanLine) {
   const knownHeaders = [
     /^NEWW?\s+TYPE/i,
     /^LCD\b/i,
-    /^FLEX\b/i,
+    /^FLEXI?\b/i,
     /^KEYPAD\b/i,
     /^TOOLS?\b/i,
     /^ALAT\s+ALAT\s+TOOLS?/i,
@@ -148,18 +148,26 @@ function isLikelyCategoryHeader(rawLine, cleanLine) {
     /^BEZZEL\b/i,
     /^CASING\b/i,
     /^HOUSING\b/i,
-    /^CAMERA\b/i,
+    /^CAM(?:ERA)?\b/i,
+    /^CON\s+T\/C\b/i,
     /^BUZZER\b/i,
   ];
 
-  // If line has model numbers or slash-separated phone models, it's an item, not a header
-  if (/\//.test(cleanLine) && !/^UI\s+BOARD\s*\+\s*C\/C$/i.test(cleanLine)) {
+  // Slash diperbolehkan untuk header kategori standar (UI BOARD + C/C, CON T/C, FLEXI O/F, FLEXI CON T/C)
+  const isSlashHeader = /^(UI\s+BOARD\s*\+\s*C\/C|CON\s+T\/C|FLEXI?\s+(?:ORI\s+)?(?:CON\s+T\/C|O\/F(?:\+VOL)?|C\/C))$/i.test(
+    cleanLine
+  );
+  if (/\//.test(cleanLine) && !isSlashHeader) {
     return false;
   }
-  if (cleanLine.length <= 40 && (isWrappedInWaMarkers || upper === cleanLine)) {
+  if (cleanLine.length <= 40 && (isWrappedInWaMarkers || upper === cleanLine || isSlashHeader)) {
     if (knownHeaders.some((re) => re.test(cleanLine))) {
       return true;
     }
+  }
+  // Support plain short LCD brand headers like "LCD Meetoo" without asterisks
+  if (/^LCD\s+(MEETOO|MOSHI|NEW\s+SUNSHINE|OG\s+SUPER|OG\s+PLUS|OG\s+OLED|TICTOC|SHINESTAR|OLED|IPHONE)$/i.test(cleanLine)) {
+    return true;
   }
   return false;
 }
@@ -171,6 +179,53 @@ function normalizeCategoryLabel(label) {
   if (/^UI\s+BOARD/.test(u)) return "UI BOARD + C/C";
   if (/^BATERAI/.test(u)) return u;
   return u;
+}
+
+const HAS_EXPLICIT_PART_RE =
+  /^\s*(LCD|CAM(?:ERA)?|KACA\s+KAMERA|FLEXI?|FLX|CON\s+|BATT|BATERAI|SIMTRAY|KEYPAD|TOMBOL|MIDDLE|BEZZEL|BEZEL|FRAME|B\s*COVER|BACK\s*COVER|BACKDOOR|CASING|HOUSING|UI\s+|PCB\s+|BUZZER|SPEAKER|LEM\s+|OBENG|SCREWDRIVER|TANG\s+|OPENING|TWEEZERS?|THERMAL|STORAGE|SOLDER(?:ING)?)\b/i;
+
+/**
+ * Pewarisan konteks header (Context Inheritance):
+ * Jika baris item belum mencantumkan jenis part (mis. gaya WA SURYA: "*Lcd Meetoo*" -> "Opp F17 Pro B"),
+ * gabungkan jenis + kualitas dari header kategori agar matching, dedupe, & Saran NamaItem tetap akurat.
+ */
+function applyHeaderContext(category, itemText) {
+  if (!category || category === "UMUM" || category === "NEW TYPE & QUALITY" || category === "TOOLS") {
+    return itemText;
+  }
+  if (HAS_EXPLICIT_PART_RE.test(itemText)) {
+    return itemText;
+  }
+  const cat = category.toUpperCase();
+  if (cat.startsWith("LCD")) {
+    const qual = cat
+      .replace(/^LCD\s+FRAME\s+/i, "")
+      .replace(/^LCD\s+/i, "")
+      .replace(/\bIPHONE\b/i, "")
+      .trim();
+    const prefix = /^LCD\s+FRAME\b/i.test(cat) ? "lcd+ts+frame" : "lcd+ts";
+    const hasQual = qual && itemText.toUpperCase().includes(qual);
+    return `${prefix} ${itemText}${qual && !hasQual ? ` ${qual.toLowerCase()}` : ""}`.trim();
+  }
+  if (/^CAM(?:ERA)?\b/.test(cat)) return `camera ${itemText}`;
+  if (/^CON\s+T\/C\b/.test(cat)) return `con t/c ${itemText}`;
+  if (/^FLEXI?\s+ORI\s+CON\s+T\/C\b/.test(cat)) return `flex c/c ${itemText} ori`;
+  if (/^FLEXI?\s+CON\s+T\/C\b/.test(cat)) return `flex c/c ${itemText}`;
+  if (/^FLEXI?\s+O\/F\+VOL\b/.test(cat)) return `flex on/off+vol ${itemText}`;
+  if (/^FLEXI?\s+O\/F\b/.test(cat)) return `flex on/off ${itemText}`;
+  if (/^FLEXI?\s+VOL\b/.test(cat)) return `flex vol ${itemText}`;
+  if (/^FLEXI?\s+HOME\s+FINGER\b/.test(cat)) return `flex home finger ${itemText}`;
+  if (/^FLEXI?\b/.test(cat)) return `flex ${itemText}`;
+  if (/^BATERAI\b|^BATTERY\b/.test(cat)) return `batt ${itemText}`;
+  if (/^SIMTRAY\b/.test(cat)) return `simtray ${itemText}`;
+  if (/^BACK\s*COVER\b/.test(cat)) return `b cover ${itemText}`;
+  if (/^CASING\b|^HOUSING\b/.test(cat)) return `casing/housing ${itemText}`;
+  if (/^MIDDLE\b/.test(cat)) return `middle ${itemText}`;
+  if (/^BEZZEL\b/.test(cat)) return `bezzel ${itemText}`;
+  if (/^KEYPAD\s+VOL\b/.test(cat)) return `keypad vol ${itemText}`;
+  if (/^KEYPAD\b/.test(cat)) return `keypad on/off+vol ${itemText}`;
+  if (/^BUZZER\b/.test(cat)) return `buzzer ${itemText}`;
+  return itemText;
 }
 
 function parseSupplierFiles(fileEntries) {
@@ -195,10 +250,12 @@ function parseSupplierFiles(fileEntries) {
         continue;
       }
 
-      const itemText = clean.replace(/^[-•]\s*/, "").replace(/\s+/g, " ").trim();
-      if (!itemText || itemText.length < 4) continue;
+      const rawCleanItem = clean.replace(/^[-•]\s*/, "").replace(/\s+/g, " ").trim();
+      if (!rawCleanItem || rawCleanItem.length < 3) continue;
 
-      const dedupeKey = itemText.toLowerCase().replace(/\s+/g, " ");
+      // Apply header context inheritance BEFORE deduplication & matching!
+      const effectiveItem = applyHeaderContext(currentCategory, rawCleanItem);
+      const dedupeKey = `${currentCategory.toLowerCase()}::${effectiveItem.toLowerCase().replace(/\s+/g, " ")}`;
       if (seenMap.has(dedupeKey)) {
         duplicateCount++;
         const existing = items[seenMap.get(dedupeKey)];
@@ -211,13 +268,64 @@ function parseSupplierFiles(fileEntries) {
       seenMap.set(dedupeKey, items.length);
       items.push({
         category: currentCategory,
-        rawItem: itemText,
+        rawItem: effectiveItem,
+        originalText: rawCleanItem,
         sources: [entry.label],
       });
     }
   }
 
   return { items, duplicateCount };
+}
+
+/**
+ * Validasi fail-closed untuk jalur [AI -> CLI] (--input-json <supplier.json>)
+ */
+function parseSupplierJsonFile(jsonPath) {
+  const raw = fs.readFileSync(jsonPath, "utf8");
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`File JSON supplier tidak valid (${jsonPath}): ${err.message}`);
+  }
+  const list = Array.isArray(data) ? data : data.records || data.items;
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error(`Schema JSON supplier wajib memiliki array 'records' (atau 'items') yang tidak kosong.`);
+  }
+  const items = [];
+  const seen = new Set();
+  let duplicateCount = 0;
+  const label = path.basename(jsonPath);
+  for (let i = 0; i < list.length; i++) {
+    const rec = list[i];
+    if (!rec || typeof rec !== "object") {
+      throw new Error(`Record JSON #${i + 1} bukan object.`);
+    }
+    const cat = normalizeCategoryLabel(String(rec.category || rec.kategori || "UMUM"));
+    const itemRaw = String(rec.item || rec.rawItem || rec.nama || "").replace(/\s+/g, " ").trim();
+    if (!itemRaw || itemRaw.length < 4) {
+      throw new Error(`Record JSON #${i + 1} memiliki 'item' kosong atau terlalu pendek (<4 karakter).`);
+    }
+    const effective = applyHeaderContext(cat, itemRaw);
+    const key = `${cat.toLowerCase()}::${effective.toLowerCase()}`;
+    if (seen.has(key)) {
+      duplicateCount++;
+      continue;
+    }
+    seen.add(key);
+    items.push({
+      category: cat,
+      rawItem: effective,
+      originalText: itemRaw,
+      sources: [label],
+    });
+  }
+  return {
+    items,
+    duplicateCount,
+    supplierFromJson: typeof data.supplier === "string" ? data.supplier.trim() : "",
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -230,11 +338,21 @@ function detectPartType(text, dbJenis = "") {
   // Tools first
   if (
     j === "TOOL" ||
-    /\b(LEM\s+TOUCH|LEM\s+LCD|ZHANLIDA|OBENG|SCREWDRIVER|TANG\s+POTONG|OPENING\s+TOOLS|KAISI|RELIFE|PLAT\s+CETAKAN|BOARD\s+LCD\s+JC|MICROSCOPE|BLOWER|POWER\s+SUPPLY)\b/.test(
+    /\b(LEM\s+TOUCH|LEM\s+LCD|ZHANLIDA|OBENG|SCREWDRIVER|TANG\s+POTONG|OPENING\s+TOOLS|KAISI|RELIFE|PLAT\s+CETAKAN|BOARD\s+LCD\s+JC|MICROSCOPE|BLOWER|POWER\s+SUPPLY|TWEEZERS?|THERMAL\s+PASTE|STORAGE\s+BOX|SOLDER(?:ING)?|SUNSHINE\s+SL|FLUX\b|MULTITESTER|DINAMO\s+PENGGERAK)\b/.test(
       u
     )
   ) {
     return "tool";
+  }
+
+  // Antenna (KABEL ANTENA)
+  if (j === "ANTENNA" || /\bKABEL\s+ANTENA?\b/.test(u)) {
+    return "antenna";
+  }
+
+  // Connector (CON T/C, CON PCB, CON BATT, CON SIM)
+  if (j === "CONNECTOR" || /^\s*CON\s+(T\/C|PCB|BATT|SIM|LCD|FPC)\b/.test(u)) {
+    return "connector";
   }
 
   // LCD + Frame
@@ -352,8 +470,8 @@ function detectPartType(text, dbJenis = "") {
     return "flex_other";
   }
 
-  // Buzzer / Speaker mesh
-  if (j === "BUZZER" || /\b(BUZZER|SPEAKER\s+MESH|JARING\s+PENUTUP)\b/.test(u)) {
+  // Buzzer / Speaker
+  if (j === "BUZZER" || /\b(BUZZER|BUZZ\s+SET|SPEAKER\s+MESH|JARING\s+PENUTUP)\b/.test(u) || /^\s*SPEAKER\b/.test(u)) {
     return "buzzer";
   }
 
@@ -369,11 +487,11 @@ function detectBrands(text) {
   const u = ` ${text.toUpperCase()} `;
   const brands = new Set();
 
-  if (/\b(IPH|IPHONE|IPAD|APPLE)\b/.test(u)) brands.add("iphone");
-  if (/\b(SAM|SMS|SAMSUNG)\b/.test(u)) brands.add("samsung");
-  if (/\b(OPP|OPPO|REALME|NARZO|RENO)\b/.test(u)) brands.add("oppo");
+  if (/\b(IPH|IP|IPHONE|IPAD|APPLE)\b/.test(u)) brands.add("iphone");
+  if (/\b(SAM|SMS|SM|SAMSUNG)\b/.test(u)) brands.add("samsung");
+  if (/\b(OPP|OPPO|REALME|RL|NARZO|RENO)\b/.test(u)) brands.add("oppo");
   if (/\b(INF|INFINIX)\b/.test(u)) brands.add("infinix");
-  if (/\b(XMI|XIAOMI|REDMI|POCO|POCOPHONE|MI\d+|MIA\d+|MI\s+\d+)\b/.test(u))
+  if (/\b(XMI|XM|XIAOMI|REDMI|RDM|POCO|POCOPHONE|MI\d+|MIA\d+|MI\s+\d+)\b/.test(u))
     brands.add("xiaomi");
   if (/\b(VIVO|VIV|IQOO)\b/.test(u)) brands.add("vivo");
   if (/\b(HUAWEI|HONOR)\b/.test(u)) brands.add("huawei");
@@ -381,7 +499,7 @@ function detectBrands(text) {
   if (/\b(AZUS|ASUS|ZFN|ZF|ZENFONE)\b/.test(u)) brands.add("asus");
   if (/\b(SNY|SONY|XPERIA)\b/.test(u)) brands.add("sony");
   if (/\b(ITEL)\b/.test(u)) brands.add("itel");
-  if (/\b(TECNO)\b/.test(u)) brands.add("tecno");
+  if (/\b(TECNO|TEC)\b/.test(u)) brands.add("tecno");
   if (/\b(ZTE|NUBIA)\b/.test(u)) brands.add("zte");
 
   return brands;
@@ -391,6 +509,9 @@ function detectQuality(text, partType) {
   const u = ` ${text.toUpperCase()} `;
 
   if (partType === "lcd" || partType === "lcd_frame") {
+    if (/\bMEETOO\b/.test(u)) return "meetoo";
+    if (/\bMOSHI\b/.test(u)) return "moshi";
+    if (/\bNEW\s+SUNSHINE\b/.test(u)) return "new_sunshine";
     if (/\bAAX\b/.test(u)) return "aax";
     if (/\bJH\b/.test(u)) return "jh";
     if (/\bJK\b/.test(u)) {
@@ -1088,12 +1209,17 @@ function suggestDatabaseName(rawItem, partType) {
 
   // Brand standardization
   s = s
-    .replace(/\bIPH\b/g, "IPHONE")
-    .replace(/\bSMS\b/g, "SAM")
+    .replace(/\b(IPH|IP)\b/g, "IPHONE")
+    .replace(/\b(SMS|SM)\b/g, "SAM")
     .replace(/\bOPP\b/g, "OPPO")
+    .replace(/\bVIV\b/g, "VIVO")
+    .replace(/\bRL\b/g, "REALME")
+    .replace(/\bTEC\b/g, "TECNO")
     .replace(/\bAZUS\b/g, "ASUS")
     .replace(/\bSNY\b/g, "SONY")
     .replace(/\bNOK\b/g, "NOKIA")
+    .replace(/\bXM\s+RDM\b/g, "XMI REDMI")
+    .replace(/(?<!XMI\s)\bRDM\b/g, "XMI REDMI")
     .replace(/(?<!XMI\s)\bREDMI\b/g, "XMI REDMI")
     .replace(/(?<!XMI\s)\bPOCOPHONE\b/g, "XMI POCO")
     .replace(/(?<!XMI\s)\bPOCO\b/g, "XMI POCO");
@@ -1101,6 +1227,7 @@ function suggestDatabaseName(rawItem, partType) {
   // Color & quality standardization
   s = s
     .replace(/\bBL\b(?!-|\d)/g, "BLACK")
+    .replace(/\bB\b(?=\s+(?:MEETOO|MOSHI|NEW\s+SUNSHINE|OGS|OG\s+SUPER|TICTOC|SHINESTAR|OLED|$))/g, "BLACK")
     .replace(/\bS\.STAR\b/g, "SHINESTAR")
     .replace(/\bOG\s+SUPER\b/g, "OGS")
     .replace(/\bORI\s+SIZE\s+OG\s+OLED\b/g, "OLED OG")
@@ -1144,6 +1271,10 @@ function suggestKetokoJenis(partType, rawItem) {
       return /\bSMALL\b/.test(u) ? "KAMERA DEPAN (SMALL)" : "KAMERA BELAKANG (BIG)";
     case "buzzer":
       return "BUZZER";
+    case "antenna":
+      return "ANTENNA";
+    case "connector":
+      return "CONNECTOR";
     case "tool":
       return "TOOL";
     default:
@@ -1177,6 +1308,9 @@ function suggestKetokoMerek(supRec, rawItem) {
   const u = rawItem.toUpperCase();
   if (supRec.partType === "lcd" || supRec.partType === "lcd_frame") {
     const qMap = {
+      meetoo: "MEETOO",
+      moshi: "MOSHI",
+      new_sunshine: "NEW SUNSHINE",
       aax: "AAX",
       jh: "JH",
       jk_oled: "JK",
@@ -1220,7 +1354,7 @@ function suggestKetokoGrupRak(suggestedName, supRec) {
 
     r = r
       .replace(/\(JK\)|\(JH\)|\(GX\)/g, " ")
-      .replace(/\b(OGS|OG\s+SUPER|OG\s+PLUS|OGP|TICTOC|SHINESTAR|S\.STAR|AAX|JH|JK|GX|FHD|INC|INCELL|SOFT|OLED\s+OG|OG\s+OLED|OLED|ORG|ORI|ORIGINAL|MOVE\s+IC|UNIV|UNIVERSAL)\b/g, " ")
+      .replace(/\b(OGS|OG\s+SUPER|OG\s+PLUS|OGP|TICTOC|SHINESTAR|S\.STAR|MEETOO|MOSHI|NEW\s+SUNSHINE|AAX|JH|JK|GX|FHD|INC|INCELL|SOFT|OLED\s+OG|OG\s+OLED|OLED|ORG|ORI|ORIGINAL|MOVE\s+IC|UNIV|UNIVERSAL)\b/g, " ")
       .replace(/\s+/g, " ")
       .trim();
 
@@ -1325,7 +1459,7 @@ async function writeOutputWorkbook({
   });
   wsBaru.columns = [
     { header: "Pilih (Y)", key: "pilih", width: 11 },
-    { header: "Kategori", key: "category", width: 26 },
+    { header: "Jenis (Ketoko)", key: "jenisKetoko", width: 24 },
     { header: "Item Supplier", key: "rawItem", width: 52 },
     { header: "Saran NamaItem", key: "suggestedName", width: 52 },
     { header: "Saran Grup (Rak)", key: "suggestedRak", width: 46 },
@@ -1359,10 +1493,9 @@ async function writeOutputWorkbook({
   for (let i = 0; i < onlyBaru.length; i++) {
     const r = onlyBaru[i];
     const rowNum = i + 2;
-    const catLabel = r.isLostSales ? `[LOST SALES] ${r.category}` : r.category;
     const row = wsBaru.addRow({
       pilih: "",
-      category: catLabel,
+      jenisKetoko: r.ketokoJenis || "SPAREPART",
       rawItem: r.rawItem,
       suggestedName: r.suggestedName,
       suggestedRak: r.suggestedRak,
@@ -1520,7 +1653,7 @@ async function writeOutputWorkbook({
       Barcode: "",
       SKU: "",
       NamaItem: { formula: `IFERROR(INDEX('Barang Baru'!$D$2:$D$${lastBaruRow},${matchExpr}),"")` },
-      Jenis: { formula: `IFERROR(INDEX('Barang Baru'!$G$2:$G$${lastBaruRow},${matchExpr}),"")` },
+      Jenis: { formula: `IFERROR(INDEX('Barang Baru'!$B$2:$B$${lastBaruRow},${matchExpr}),"")` },
       Merek: { formula: `IFERROR(INDEX('Barang Baru'!$H$2:$H$${lastBaruRow},${matchExpr}),"")` },
       Rak: { formula: `IFERROR(INDEX('Barang Baru'!$E$2:$E$${lastBaruRow},${matchExpr}),"")` },
       TipeItem: { formula: `IF(D${rNum}="","","INV")` },
@@ -1602,7 +1735,8 @@ async function runExportMode({ args, supplierName, dateStr, outDir, legacyOutDir
     const namaItem = cellText(row.getCell(fromMaster ? 7 : 4));
     const rak = cellText(row.getCell(fromMaster ? 8 : 5));
     const ket = cellText(row.getCell(fromMaster ? 9 : 6));
-    const jenis = cellText(row.getCell(fromMaster ? 17 : 7)) || "SPAREPART";
+    // Ambil Jenis langsung dari kolom visible (E di Katalog_Aktif, B di Barang Baru) agar editan user ikut ter-export!
+    const jenis = cellText(row.getCell(fromMaster ? 5 : 2)) || cellText(row.getCell(fromMaster ? 17 : 7)) || "SPAREPART";
     const merek = cellText(row.getCell(fromMaster ? 18 : 8));
     if (!namaItem) continue;
     pickedRows.push({
@@ -1693,52 +1827,87 @@ async function main() {
     process.exit(1);
   }
 
+  let items = [];
+  let duplicateCount = 0;
+  let effectiveSupplierName = supplierName;
   const fileEntries = [];
-  if (args.input) {
-    const p = path.resolve(expandHome(args.input));
-    fileEntries.push({ label: path.basename(p), path: p, content: fs.readFileSync(p, "utf8") });
-  } else if (!process.stdin.isTTY) {
-    fileEntries.push({ label: "(stdin)", path: "(stdin)", content: fs.readFileSync(0, "utf8") });
-  } else if (fs.existsSync(inputDir)) {
-    const txtFiles = fs
-      .readdirSync(inputDir)
-      .filter((f) => f.toLowerCase().endsWith(".txt") && !/lost[\s_-]*sales/i.test(f))
-      .map((f) => {
-        const full = path.join(inputDir, f);
-        return { name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs };
-      })
-      // Sort oldest -> newest so latest file is last
-      .sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
-    const supRegex = new RegExp(supplierName.replace(/[^A-Za-z0-9]+/g, ".*"), "i");
-    const matchedFiles = txtFiles.filter((f) => supRegex.test(f.name));
-    const selectedFiles = matchedFiles.length > 0 ? matchedFiles : txtFiles;
-    for (const f of selectedFiles) {
-      fileEntries.push({
-        label: f.name,
-        path: f.path,
-        content: fs.readFileSync(f.path, "utf8"),
-      });
+
+  if (args["input-json"]) {
+    const jp = path.resolve(expandHome(args["input-json"]));
+    if (!fs.existsSync(jp)) {
+      console.error(`File --input-json tidak ditemukan: ${jp}`);
+      process.exit(1);
     }
+    const parsed = parseSupplierJsonFile(jp);
+    items = parsed.items;
+    duplicateCount = parsed.duplicateCount;
+    if (effectiveSupplierName === "Supplier" && parsed.supplierFromJson) {
+      effectiveSupplierName = parsed.supplierFromJson;
+    }
+    fileEntries.push({ label: path.basename(jp), path: jp, content: "json" });
+  } else {
+    if (args.input) {
+      const p = path.resolve(expandHome(args.input));
+      fileEntries.push({ label: path.basename(p), path: p, content: fs.readFileSync(p, "utf8") });
+    } else if (!process.stdin.isTTY) {
+      fileEntries.push({ label: "(stdin)", path: "(stdin)", content: fs.readFileSync(0, "utf8") });
+    } else if (fs.existsSync(inputDir)) {
+      const txtFiles = fs
+        .readdirSync(inputDir)
+        .filter((f) => f.toLowerCase().endsWith(".txt") && !/lost[\s_-]*sales/i.test(f) && !/barang[\s_-]*langka/i.test(f))
+        .map((f) => {
+          const full = path.join(inputDir, f);
+          return { name: f, path: full, mtimeMs: fs.statSync(full).mtimeMs };
+        })
+        // Sort oldest -> newest so latest file is last
+        .sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
+      const supRegex = new RegExp(supplierName.replace(/[^A-Za-z0-9]+/g, ".*"), "i");
+      const matchedFiles = txtFiles.filter((f) => supRegex.test(f.name));
+      const selectedFiles = matchedFiles.length > 0 ? matchedFiles : txtFiles;
+      for (const f of selectedFiles) {
+        fileEntries.push({
+          label: f.name,
+          path: f.path,
+          content: fs.readFileSync(f.path, "utf8"),
+        });
+      }
+    }
+
+    if (fileEntries.length === 0 || fileEntries.every((e) => !e.content.trim())) {
+      console.error(
+        `Input teks supplier kosong. Taruh file .txt di ${inputDir} atau kirim via --input <file.txt> / --input-json <file.json> / stdin.`
+      );
+      process.exit(1);
+    }
+
+    const parsed = parseSupplierFiles(fileEntries);
+    items = parsed.items;
+    duplicateCount = parsed.duplicateCount;
   }
 
-  if (fileEntries.length === 0 || fileEntries.every((e) => !e.content.trim())) {
-    console.error(
-      `Input teks supplier kosong. Taruh file .txt di ${inputDir} atau kirim via --input <file.txt> / stdin.`
-    );
-    process.exit(1);
-  }
-
-  // Load Master Datasheet
+  // Load Master Datasheet (deteksi dinamis kolom NamaItem / Nama Item & Jenis agar support semua format export Ketoko)
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(masterPath);
   const ws = wb.worksheets[0];
+
+  let namaCol = 4;
+  let jenisCol = 5;
+  const hdrRow = ws.getRow(1);
+  for (let c = 1; c <= hdrRow.cellCount; c++) {
+    const h = String(hdrRow.getCell(c).value || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "");
+    if (h === "namaitem") namaCol = c;
+    else if (h === "jenis") jenisCol = c;
+  }
 
   const dbIndexByPart = new Map();
   let totalDbItems = 0;
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
-    const nama = String(row.getCell(4).value || "").trim();
-    const jenis = String(row.getCell(5).value || "").trim();
+    const nama = String(row.getCell(namaCol).value || "").trim();
+    const jenis = String(row.getCell(jenisCol).value || "").trim();
     if (!nama) continue;
     totalDbItems++;
     const rec = buildFeatureRecord(nama, jenis);
@@ -1748,10 +1917,7 @@ async function main() {
     dbIndexByPart.get(rec.partType).push(rec);
   }
 
-  // Parse & Merge Supplier Broadcast(s)
-  const { items, duplicateCount } = parseSupplierFiles(fileEntries);
-
-  // Match each item
+  // Match each item (items sudah di-parse dari TXT atau --input-json)
   const results = items.map((item) => {
     const supRec = buildFeatureRecord(item.rawItem, "");
     const match = findBestMatch(supRec, dbIndexByPart);
@@ -2024,7 +2190,10 @@ async function main() {
     });
     r.saranRiset = ev.saranRiset;
     r.researchRank = ev.researchRank;
-    r.buktiInternal = ev.buktiInternal;
+    r.buktiInternal =
+      r.partType === "other"
+        ? `[CEK JENIS!] ${ev.buktiInternal || "Jenis part belum terdeteksi"}`
+        : ev.buktiInternal;
   }
 
   const safeSupplier = supplierName.replace(/[^A-Za-z0-9_-]+/g, "_");

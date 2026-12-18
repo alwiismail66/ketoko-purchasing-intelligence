@@ -320,13 +320,14 @@ export const COMMANDS = [
     options: [
       { flag: '--name', value: '<Nama>', desc: 'Nama supplier (mis. GMT, BRADER)' },
       { flag: '--input', value: '<file.txt>', desc: 'Path manual file broadcast WA (default: auto-deteksi di input/)' },
+      { flag: '--input-json', value: '<file.json>', desc: 'Jalur [AI -> CLI] fail-closed untuk gambar/PDF/teks acak' },
       { flag: '--export', value: '', desc: 'Export baris "Y" jadi 04B_Import_Ketoko_*.xlsx murni tanpa rumus' },
-      { flag: '--from-master', value: '', desc: 'Dipakai bersama --export untuk tarik baris "Y" dari _master/Katalog_Item_Baru.xlsx' },
+      { flag: '--from-master', value: '', desc: 'Dipakai bersama --export untuk cetak file import murni dari _master/Katalog_Item_Baru.xlsx (sesuai Preview_Import_Ketoko)' },
     ],
     examples: [
       'ketoko supplier --name GMT              # analisa barang baru, auto-sync Katalog_Item_Baru & cek langka READY',
       'ketoko supplier --name GMT --export     # export item "Y" dari 04_Supplier siap import Ketoko',
-      'ketoko supplier --export --from-master  # export item "Y" lintas-hari dari _master/Katalog_Item_Baru.xlsx',
+      'ketoko supplier --export --from-master  # setelah cek Preview_Import_Ketoko di _master/Katalog_Item_Baru.xlsx -> cetak 04B_Import_Ketoko',
     ],
   },
   {
@@ -733,7 +734,7 @@ export function buildPromptBlocks({ dateStr = getLocalDateStr(), supplierName = 
       key: 'supplier',
       title: '2. REVIEW BARANG BARU SUPPLIER UNTUK DATABASE  [CLI | AI Opsional]',
       when: `Taruh file Supplier_${supLabel}.txt di ${inputRel}, lalu copas ke chat baru Antigravity bila ingin dibantu pilih mana yang layak masuk DB:`,
-      prompt: `Jalankan \`ketoko supplier --name ${supLabel} --date ${paths.dateStr}\` sesuai AGENTS.md §7 & docs/06-supplier-list-comparison-sop.md. Sajikan ringkasan 5 blok eksekutif + rekomendasi item Baru mana yang paling layak saya tandai "Y" (prioritaskan [LOST SALES] & HP fase NEW/PRIME, tunda HP LEGACY/tua kecuali ada pesanan).`,
+      prompt: `Proses list supplier ${supLabel} tanggal ${paths.dateStr} dari ${inputRel} sesuai AGENTS.md §7 & docs/06-supplier-list-comparison-sop.md. Bila input berupa gambar/PDF/format acak, ekstrak dulu ke supplier_${supLabel.toLowerCase()}.json (schema: {supplier, records:[{category, item}]} lengkap dengan jenis part & kualitas) lalu WAJIB jalankan \`ketoko supplier --name ${supLabel} --date ${paths.dateStr}\` (atau \`--input-json <json>\`). Sajikan Laporan 5 Blok Eksekutif + Review Pasar Indonesia (0% asumsi, wajib bukti nyata) untuk kandidat WAJIB BELI & TES STOK agar saya tinggal isi "Y" & Qty Coba Beli.`,
     },
     {
       key: 'langka',

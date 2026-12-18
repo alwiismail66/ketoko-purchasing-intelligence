@@ -96,7 +96,7 @@ export async function readKatalogItemBaruWorkbook(filePath) {
         qtyCobaBeli: cellNum(row.getCell(2)) || '',
         saranRiset: cellText(row.getCell(3)) || 'TUNDA',
         buktiInternal: cellText(row.getCell(4)) || '-',
-        category: cellText(row.getCell(5)) || 'UMUM',
+        category: cellText(row.getCell(5)) || 'SPAREPART',
         rawItem,
         suggestedName,
         suggestedRak: cellText(row.getCell(8)),
@@ -111,7 +111,7 @@ export async function readKatalogItemBaruWorkbook(filePath) {
         firstSeen: cellText(row.getCell(14)),
         lastSeen: cellText(row.getCell(15)),
         statusKatalog: cellText(row.getCell(16)) || 'BELUM MASUK DB',
-        ketokoJenis: cellText(row.getCell(17)) || 'SPAREPART',
+        ketokoJenis: cellText(row.getCell(5)) || cellText(row.getCell(17)) || 'SPAREPART',
         ketokoMerek: cellText(row.getCell(18)),
       });
     }
@@ -341,7 +341,7 @@ export async function writeKatalogItemBaruWorkbook(filePath, catalogData, { over
     { header: 'Qty Coba Beli', key: 'qtyCobaBeli', width: 14 },
     { header: 'Saran Riset', key: 'saranRiset', width: 15 },
     { header: 'Bukti Internal', key: 'buktiInternal', width: 34 },
-    { header: 'Kategori', key: 'category', width: 24 },
+    { header: 'Jenis (Ketoko)', key: 'ketokoJenisDisplay', width: 24 },
     { header: 'Item Supplier', key: 'rawItem', width: 50 },
     { header: 'Saran NamaItem', key: 'suggestedName', width: 50 },
     { header: 'Saran Grup (Rak)', key: 'suggestedRak', width: 44 },
@@ -356,6 +356,7 @@ export async function writeKatalogItemBaruWorkbook(filePath, catalogData, { over
     { header: '_Jenis', key: 'ketokoJenis', width: 18, hidden: true },
     { header: '_Merek', key: 'ketokoMerek', width: 14, hidden: true },
     { header: '_Key', key: 'key', width: 20, hidden: true },
+    { header: '_PickIdx', key: 'pickIdx', width: 10, hidden: true },
   ];
 
   wsActive.getRow(1).eachCell((cell) => {
@@ -370,13 +371,15 @@ export async function writeKatalogItemBaruWorkbook(filePath, catalogData, { over
   wsActive.getRow(1).height = 24;
 
   const activeRows = catalogData.active || [];
-  for (const r of activeRows) {
+  for (let i = 0; i < activeRows.length; i++) {
+    const r = activeRows[i];
+    const rowNum = i + 2;
     const row = wsActive.addRow({
       pilih: r.pilih || '',
       qtyCobaBeli: r.qtyCobaBeli || '',
       saranRiset: r.saranRiset || 'TUNDA',
       buktiInternal: r.buktiInternal || '-',
-      category: r.category || 'UMUM',
+      ketokoJenisDisplay: r.ketokoJenis || r.category || 'SPAREPART',
       rawItem: r.rawItem || '',
       suggestedName: r.suggestedName || '',
       suggestedRak: r.suggestedRak || '',
@@ -391,6 +394,7 @@ export async function writeKatalogItemBaruWorkbook(filePath, catalogData, { over
       ketokoJenis: r.ketokoJenis || 'SPAREPART',
       ketokoMerek: r.ketokoMerek || '',
       key: r.key || '',
+      pickIdx: { formula: `IF(UPPER(TRIM(A${rowNum}))="Y",COUNTIF($A$2:A${rowNum},"Y"),"")` },
     });
     row.eachCell((cell, colNumber) => {
       cell.font = FONT_BODY;
@@ -428,7 +432,65 @@ export async function writeKatalogItemBaruWorkbook(filePath, catalogData, { over
   applyPickedRowHighlightCF(wsActive, 'A', 2, lastActRow, 'P');
   applyPrintSetup(wsActive, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' });
 
-  // Sheet 2: Arsip_Selesai
+  // Sheet 2: Preview_Import_Ketoko (Live 14-kolom template Ketoko, otomatis tarik baris "Y" dari Katalog_Aktif)
+  const wsPrev = wb.addWorksheet('Preview_Import_Ketoko', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+  wsPrev.columns = [
+    { header: 'KodeItem', key: 'KodeItem', width: 14 },
+    { header: 'Barcode', key: 'Barcode', width: 14 },
+    { header: 'SKU', key: 'SKU', width: 14 },
+    { header: 'NamaItem', key: 'NamaItem', width: 52 },
+    { header: 'Jenis', key: 'Jenis', width: 22 },
+    { header: 'Merek', key: 'Merek', width: 14 },
+    { header: 'Rak', key: 'Rak', width: 46 },
+    { header: 'TipeItem', key: 'TipeItem', width: 10 },
+    { header: 'Satuan', key: 'Satuan', width: 10 },
+    { header: 'HargaPokok', key: 'HargaPokok', width: 13 },
+    { header: 'HargaJual', key: 'HargaJual', width: 13 },
+    { header: 'Keterangan', key: 'Keterangan', width: 42 },
+    { header: 'Poin', key: 'Poin', width: 8 },
+    { header: 'KomisiSales', key: 'KomisiSales', width: 12 },
+  ];
+  wsPrev.getRow(1).eachCell((cell) => {
+    cell.fill = FILL_HEADER;
+    cell.font = FONT_HEADER;
+    cell.border = BORDER_THIN;
+    cell.alignment = { vertical: 'middle', horizontal: 'left' };
+  });
+  wsPrev.getRow(1).height = 24;
+
+  const slotCount = Math.max(100, activeRows.length);
+  const idxRange = `Katalog_Aktif!$T$2:$T$${lastActRow}`;
+  for (let i = 0; i < slotCount; i++) {
+    const rNum = i + 2;
+    const matchExpr = `MATCH(ROW()-1,${idxRange},0)`;
+    const row = wsPrev.addRow({
+      KodeItem: '',
+      Barcode: '',
+      SKU: '',
+      NamaItem: { formula: `IFERROR(INDEX(Katalog_Aktif!$G$2:$G$${lastActRow},${matchExpr}),"")` },
+      Jenis: { formula: `IFERROR(INDEX(Katalog_Aktif!$E$2:$E$${lastActRow},${matchExpr}),"")` },
+      Merek: { formula: `IFERROR(INDEX(Katalog_Aktif!$R$2:$R$${lastActRow},${matchExpr}),"")` },
+      Rak: { formula: `IFERROR(INDEX(Katalog_Aktif!$H$2:$H$${lastActRow},${matchExpr}),"")` },
+      TipeItem: { formula: `IF(D${rNum}="","","INV")` },
+      Satuan: { formula: `IF(D${rNum}="","","PCS")` },
+      HargaPokok: { formula: `IF(D${rNum}="","",0)` },
+      HargaJual: { formula: `IF(D${rNum}="","",0)` },
+      Keterangan: { formula: `IFERROR(INDEX(Katalog_Aktif!$I$2:$I$${lastActRow},${matchExpr}),"")` },
+      Poin: { formula: `IF(D${rNum}="","",0)` },
+      KomisiSales: { formula: `IF(D${rNum}="","",0)` },
+    });
+    row.eachCell((cell) => {
+      cell.font = FONT_BODY;
+      cell.border = BORDER_THIN;
+      cell.alignment = { vertical: 'middle', wrapText: false };
+    });
+    row.height = 20;
+  }
+  applyPrintSetup(wsPrev, { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' });
+
+  // Sheet 3: Arsip_Selesai
   const wsArch = wb.addWorksheet('Arsip_Selesai', {
     views: [{ state: 'frozen', ySplit: 1 }],
   });

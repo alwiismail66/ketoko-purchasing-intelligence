@@ -64,6 +64,8 @@ Otomatis menarik **hanya baris yang ditandai `Y`** di Sheet 1 (menggunakan `INDE
 ## 3. Aturan Auto-Merge & Kebersihan Input
 
 - **Auto-Merge per Supplier di `input/`:** Jika di `~/Downloads/Ketoko_Ops/<YYYY-MM-DD>/input/` terdapat lebih dari 1 file `.txt` milik supplier yang sama (mis. rapel dari hari sebelumnya yang belum diinput ke Ketoko, atau kiriman pagi + sore), script **otomatis menggabungkan semuanya** (urutan terlama → terbaru), membuang duplikat dalam-file & antar-file, lalu membandingkan hasil gabungannya terhadap `Datasheet` terbaru hari itu.
+- **Pewarisan Konteks Header (*Context Inheritance*) & Guardrail `[CEK JENIS!]`:** Untuk supplier yang hanya menulis jenis/kualitas di header grup (mis. SURYA: `*Lcd Meetoo*` → `Opp F17 Pro B`, `*Cam*` → `Ip 11 Small Ori New`), script otomatis melengkapi jenis part & kualitas sebelum deduplikasi, matching, dan saran nama. Jika jenis part tetap tidak terdeteksi (`SPAREPART`), kolom `Bukti Internal` otomatis diberi tanda **`[CEK JENIS!]`** agar tidak salah import.
+- **Jalur `[AI -> CLI]` (`--input-json <file.json>` — *Fail-Closed*):** Untuk input berupa gambar/screenshot/PDF atau teks acak, gunakan `ketoko prompt supplier` agar AI mengekstrak ke JSON `{ "supplier": "...", "records": [{ "category": "...", "item": "..." }] }` lalu jalankan `ketoko supplier --name <Sup> --input-json <file.json>`.
 - Begitu barang baru sudah diinput ke Ketoko dan `Datasheet` baru sudah diunduh, cukup taruh file `.txt` terbaru saja di `input/` hari berikutnya.
 - Baris salam pembuka, garis pemisah, emoji, dan sub-header merek tunggal otomatis diabaikan.
 - File mentah teks supplier maupun file output `.xlsx` **tidak boleh di-commit ke Git** (sesuai aturan Git Hygiene di `AGENTS.md`).
