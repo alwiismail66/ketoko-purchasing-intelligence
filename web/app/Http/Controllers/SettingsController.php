@@ -72,7 +72,9 @@ class SettingsController extends Controller
         if ($tab === 'movement') {
             $activeBranchCodes = Branch::query()->where('is_active', true)->pluck('code')->all();
             $branchCount = max(1, count($activeBranchCodes));
-            $analysis = $this->calculator->calculate($activeBranchCodes, 30);
+            $analysis = $this->calculator->calculate($activeBranchCodes, 30, [
+                'include_non_group_breakdown' => false,
+            ]);
 
             $groupDist = ['Cepat' => 0, 'Sedang' => 0, 'Lambat' => 0, 'Tanpa Penjualan' => 0];
             $skuDist = ['Cepat' => 0, 'Sedang' => 0, 'Lambat' => 0, 'Tanpa Penjualan' => 0];

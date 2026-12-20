@@ -5,6 +5,9 @@ namespace App\Services\Purchasing;
 use App\Models\AppPlanningSetting;
 use App\Models\Branch;
 use App\Models\Category;
+use App\Models\ItemBranchConfig;
+use App\Models\ItemEnrichment;
+use App\Models\ItemSupplier;
 use App\Models\KetokoImportBatch;
 use App\Models\KetokoItem;
 use App\Models\KetokoPriceReference;
@@ -15,6 +18,7 @@ use App\Models\PlanningCartItem;
 use App\Models\ProductGroup;
 use App\Models\ProductGroupSubstitution;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class PlanningCalculatorService
 {
@@ -86,9 +90,14 @@ class PlanningCalculatorService
      * Calculate complete Group + Non-Group planning worklist for given branch codes & period (v0.8 / v1.4).
      *
      * @param  array<int, string>  $branchCodes
+     * @param  array<string, mixed>  $options
      */
-    public function calculate(array $branchCodes, int $periodDays = 30): array
+    public function calculate(array $branchCodes, int $periodDays = 30, array $options = []): array
     {
+        $includeNonGroupBreakdown = (bool) ($options['include_non_group_breakdown'] ?? true);
+        $skipNonGroup = (bool) ($options['skip_non_group'] ?? false);
+        $onlyNonGroupItemId = isset($options['only_non_group_item_id']) ? (int) $options['only_non_group_item_id'] : null;
+
         $periodDays = max(1, $periodDays);
         $settings = $this->getSettings();
         $freshness = $this->getFreshnessMetadata();
@@ -138,28 +147,69 @@ class PlanningCalculatorService
             ->get()
             ->keyBy('id');
 
-        $allItems = KetokoItem::query()
-            ->where('sync_status', 'active')
-            ->with([
-                'enrichment.category.parent',
-                'enrichment.brand',
-                'enrichment.gradeRef',
-                'compatibilities.deviceModel.brand',
-                'branchConfigs',
-                'itemSuppliers.supplier',
-            ])
-            ->orderBy('ketoko_code')
-            ->get();
+        $enrichmentsByItemId = ItemEnrichment::query()
+            ->with(['category.parent', 'brand', 'gradeRef'])
+            ->get()
+            ->keyBy('item_id');
+
+        $groupItemIds = [];
+        foreach ($enrichmentsByItemId as $itemId => $enrichment) {
+            $gid = $enrichment->product_group_id;
+            if ($gid && $groups->has($gid)) {
+                $groupItemIds[] = $itemId;
+            }
+        }
 
         $itemsByGroup = [];
-        $nonGroupItems = [];
-        foreach ($allItems as $item) {
-            $gid = $item->enrichment?->product_group_id;
-            if ($gid && $groups->has($gid)) {
-                $itemsByGroup[$gid][] = $item;
-            } else {
-                $nonGroupItems[] = $item;
+        if (count($groupItemIds) > 0) {
+            $groupItems = KetokoItem::query()
+                ->where('sync_status', 'active')
+                ->whereIn('id', $groupItemIds)
+                ->with([
+                    'enrichment.category.parent',
+                    'enrichment.brand',
+                    'enrichment.gradeRef',
+                    'compatibilities.deviceModel.brand',
+                    'branchConfigs',
+                    'itemSuppliers.supplier',
+                ])
+                ->orderBy('ketoko_code')
+                ->get();
+
+            foreach ($groupItems as $item) {
+                $gid = $item->enrichment?->product_group_id;
+                if ($gid && $groups->has($gid)) {
+                    $itemsByGroup[$gid][] = $item;
+                }
             }
+        }
+
+        $nonGroupItems = [];
+        $branchConfigsByItemId = [];
+        $refSupplierByItemId = collect();
+        if (! $skipNonGroup) {
+            $branchConfigs = ItemBranchConfig::query()
+                ->whereIn('branch_id', $branchIds)
+                ->when($onlyNonGroupItemId !== null, fn ($q) => $q->where('item_id', $onlyNonGroupItemId))
+                ->get();
+            foreach ($branchConfigs as $cfg) {
+                $branchConfigsByItemId[$cfg->item_id][$cfg->branch_id] = $cfg;
+            }
+
+            $refSupplierByItemId = ItemSupplier::query()
+                ->where('is_reference', true)
+                ->when($onlyNonGroupItemId !== null, fn ($q) => $q->where('item_id', $onlyNonGroupItemId))
+                ->with('supplier')
+                ->get()
+                ->keyBy('item_id');
+
+            $nonGroupItems = DB::table('ketoko_items')
+                ->where('sync_status', 'active')
+                ->when($onlyNonGroupItemId !== null, fn ($q) => $q->where('id', $onlyNonGroupItemId))
+                ->when(count($groupItemIds) > 0, fn ($q) => $q->whereNotIn('id', $groupItemIds))
+                ->orderBy('ketoko_code')
+                ->get(['id', 'ketoko_code', 'name', 'unit', 'ketoko_brand', 'ketoko_category'])
+                ->all();
         }
 
         $substitutions = ProductGroupSubstitution::query()
@@ -565,8 +615,11 @@ class PlanningCalculatorService
         }
 
         // --- STEP 5: Non-Group SKUs (NGR-01..04: Manual & Auto per branch + LT-03) ---
-        $nonGroupRows = $this->calculateNonGroupItems(
+        $nonGroupRows = $skipNonGroup ? [] : $this->calculateNonGroupItems(
             $nonGroupItems,
+            $enrichmentsByItemId,
+            $branchConfigsByItemId,
+            $refSupplierByItemId,
             $branches,
             $stockByItemBranch,
             $salesByItemBranch,
@@ -575,7 +628,8 @@ class PlanningCalculatorService
             $periodDays,
             $settings,
             $globalThreshold,
-            $thresholdsByCategory
+            $thresholdsByCategory,
+            $includeNonGroupBreakdown
         );
 
         foreach ($nonGroupRows as $ng) {
@@ -751,6 +805,47 @@ class PlanningCalculatorService
             if ($item->enrichment?->planning_lead_time_days !== null && $item->enrichment->planning_lead_time_days > 0) {
                 return ['days' => (int) $item->enrichment->planning_lead_time_days, 'source' => 'Planning Lead Time SKU'];
             }
+        }
+
+        $globalLt = (int) ($settings['default_lead_time_days'] ?? 0);
+        if ($globalLt > 0) {
+            return ['days' => $globalLt, 'source' => 'Default Global'];
+        }
+
+        return ['days' => null, 'source' => 'UNKNOWN'];
+    }
+
+    /**
+     * Resolve 5-tier Lead Time fallback for lightweight Non-Group rows (LT-01..03).
+     *
+     * @return array{days: int|null, source: string}
+     */
+    protected function resolveNonGroupLeadTime(
+        ?ItemEnrichment $enrichment,
+        ?ItemSupplier $refSup,
+        ?ItemBranchConfig $itemBranchConfig,
+        array $settings
+    ): array {
+        if ($refSup) {
+            if ($refSup->lead_time_days !== null && $refSup->lead_time_days > 0) {
+                return [
+                    'days' => (int) $refSup->lead_time_days,
+                    'source' => 'Produk–Supplier ('.($refSup->supplier?->name ?? 'Ref').')',
+                ];
+            }
+            if ($refSup->supplier?->default_lead_time_days !== null && $refSup->supplier->default_lead_time_days > 0) {
+                return [
+                    'days' => (int) $refSup->supplier->default_lead_time_days,
+                    'source' => 'Default Supplier ('.$refSup->supplier->name.')',
+                ];
+            }
+        }
+
+        if ($itemBranchConfig?->lead_time_days_override !== null && $itemBranchConfig->lead_time_days_override > 0) {
+            return ['days' => (int) $itemBranchConfig->lead_time_days_override, 'source' => 'SKU (Override Cabang)'];
+        }
+        if ($enrichment?->planning_lead_time_days !== null && $enrichment->planning_lead_time_days > 0) {
+            return ['days' => (int) $enrichment->planning_lead_time_days, 'source' => 'Planning Lead Time SKU'];
         }
 
         $globalLt = (int) ($settings['default_lead_time_days'] ?? 0);
@@ -972,7 +1067,7 @@ class PlanningCalculatorService
             return [];
         }
 
-        $rows = KetokoStockSnapshot::query()
+        $rows = DB::table('ketoko_stock_snapshots')
             ->where('batch_id', $latestBatchId)
             ->whereIn('branch_id', $branchIds)
             ->get(['item_id', 'branch_id', 'stock_qty']);
@@ -1018,7 +1113,7 @@ class PlanningCalculatorService
 
         $map = [];
         foreach ($latestBatchByBranch as $bId => $batchId) {
-            $rows = KetokoSalesRecord::query()
+            $rows = DB::table('ketoko_sales_records')
                 ->where('batch_id', $batchId)
                 ->where('branch_id', $bId)
                 ->get(['item_id', 'branch_id', 'sold_qty', 'calendar_days']);
@@ -1046,7 +1141,7 @@ class PlanningCalculatorService
             'hpp_avg' => 3,
         ];
 
-        $rows = KetokoPriceReference::query()
+        $rows = DB::table('ketoko_price_references')
             ->orderByDesc('effective_date')
             ->orderByDesc('id')
             ->get(['item_id', 'source_type', 'unit_price']);
@@ -1116,10 +1211,14 @@ class PlanningCalculatorService
     }
 
     /**
-     * @param  array<int, KetokoItem>  $nonGroupItems
+     * @param  array<int, object>  $nonGroupItems
+     * @param  array<int, array<int, ItemBranchConfig>>  $branchConfigsByItemId
      */
     protected function calculateNonGroupItems(
         array $nonGroupItems,
+        Collection $enrichmentsByItemId,
+        array $branchConfigsByItemId,
+        Collection $refSupplierByItemId,
         Collection $branches,
         array $stockByItemBranch,
         array $salesByItemBranch,
@@ -1128,15 +1227,20 @@ class PlanningCalculatorService
         int $periodDays,
         array $settings,
         ?MovementThreshold $globalThreshold,
-        array $thresholdsByCategory
+        array $thresholdsByCategory,
+        bool $includeBranchBreakdown = true
     ): array {
         $branchCount = max(1, $branches->count());
         $rows = [];
 
         foreach ($nonGroupItems as $item) {
-            $category = $item->enrichment?->category;
+            /** @var ItemEnrichment|null $enrichment */
+            $enrichment = $enrichmentsByItemId->get($item->id);
+            $category = $enrichment?->category;
             $thresholdRule = MovementThreshold::resolveForCategory($category, $globalThreshold, $thresholdsByCategory);
-            $configsByBranch = $item->branchConfigs->keyBy('branch_id');
+            $configsByBranch = $branchConfigsByItemId[$item->id] ?? [];
+            /** @var ItemSupplier|null $refSup */
+            $refSup = $refSupplierByItemId->get($item->id);
 
             $soldSum = 0;
             $stockSum = 0;
@@ -1155,13 +1259,13 @@ class PlanningCalculatorService
             foreach ($branches as $branch) {
                 $bId = $branch->id;
                 $bCode = $branch->code;
-                $bCfg = $configsByBranch->get($bId);
+                $bCfg = $configsByBranch[$bId] ?? null;
                 $mode = $bCfg?->min_stock_mode ?? 'auto';
                 $modesSeen[$mode] = true;
 
                 $sold = $salesByItemBranch[$item->id][$bId] ?? 0;
                 $stock = $stockByItemBranch[$item->id][$bId] ?? 0;
-                $ltInfo = $this->resolveItemLeadTime($item, null, null, $bCfg, $settings);
+                $ltInfo = $this->resolveNonGroupLeadTime($enrichment, $refSup, $bCfg, $settings);
                 $effLt = $ltInfo['days'];
                 $effectiveLtDays ??= $effLt;
                 $effectiveLtSource = $ltInfo['source'];
@@ -1210,21 +1314,23 @@ class PlanningCalculatorService
                 $cartSum += $cart;
                 $masihKurangSum += $mk;
 
-                $branchContribs[$bCode] = [
-                    'branch_id' => $bId,
-                    'branch_code' => $bCode,
-                    'mode' => $mode,
-                    'stock_qty' => $stock,
-                    'sold_qty' => $sold,
-                    'min_stock' => $minSku,
-                    'cart_qty' => $cart,
-                    'auto_qty' => $mk,
-                    'masih_kurang' => $mk,
-                    'priority' => $localPriority,
-                    'movement' => $localMovement,
-                    'lead_time_days' => $effLt,
-                    'lead_time_source' => $ltInfo['source'],
-                ];
+                if ($includeBranchBreakdown) {
+                    $branchContribs[$bCode] = [
+                        'branch_id' => $bId,
+                        'branch_code' => $bCode,
+                        'mode' => $mode,
+                        'stock_qty' => $stock,
+                        'sold_qty' => $sold,
+                        'min_stock' => $minSku,
+                        'cart_qty' => $cart,
+                        'auto_qty' => $mk,
+                        'masih_kurang' => $mk,
+                        'priority' => $localPriority,
+                        'movement' => $localMovement,
+                        'lead_time_days' => $effLt,
+                        'lead_time_source' => $ltInfo['source'],
+                    ];
+                }
             }
 
             $eq30Combined = ($soldSum * 30.0) / ($periodDays * $branchCount);
@@ -1241,19 +1347,23 @@ class PlanningCalculatorService
                 ? $masihKurangSum * $priceInfo['unit_price']
                 : ($masihKurangSum > 0 ? null : 0.0);
 
+            $effectiveDisplayName = $enrichment?->display_name
+                ?: ($enrichment?->full_name ?: $item->name);
+            $effectiveFullName = $enrichment?->full_name
+                ?: ($enrichment?->display_name ?: $item->name);
+
             $rows[] = [
                 'row_type' => 'non_group',
                 'row_id' => 'item-'.$item->id,
                 'group_id' => null,
                 'item_id' => $item->id,
-                'item' => $item,
                 'ketoko_code' => $item->ketoko_code,
-                'name' => $item->effective_display_name,
-                'full_name' => $item->effective_full_name,
-                'product_brand' => $item->enrichment?->brand_label ?: ($item->ketoko_brand ?: 'Belum Diketahui'),
-                'grade' => $item->enrichment?->grade,
-                'variant' => $item->enrichment?->variant,
-                'category_id' => $item->enrichment?->category_id,
+                'name' => $effectiveDisplayName,
+                'full_name' => $effectiveFullName,
+                'product_brand' => $enrichment?->brand_label ?: ($item->ketoko_brand ?: 'Belum Diketahui'),
+                'grade' => $enrichment?->grade,
+                'variant' => $enrichment?->variant,
+                'category_id' => $enrichment?->category_id,
                 'parent_category_id' => $category?->parent_id,
                 'category_name' => $category?->full_path ?? ($item->ketoko_category ?: '—'),
                 'min_stock_mode' => $modeLabel,

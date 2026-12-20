@@ -130,7 +130,13 @@ class CartController extends Controller
         $fulfillingItem = KetokoItem::query()->with('enrichment')->findOrFail($validated['fulfilling_item_id']);
 
         // Revalidate against current authoritative facts (LC-PUR-PLN-30)
-        $analysis = $this->calculator->calculate($branches, $periodDays);
+        $analysis = $this->calculator->calculate(
+            $branches,
+            $periodDays,
+            $needGroupId !== null
+                ? ['skip_non_group' => true]
+                : ['only_non_group_item_id' => $fulfillingItem->id]
+        );
         $currentBatchId = $analysis['freshness']['stock_batch_id'];
         $currentAutoQty = 0;
         $currentStockAtAdd = 0;

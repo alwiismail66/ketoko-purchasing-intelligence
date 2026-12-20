@@ -61,7 +61,9 @@ class PlanningController extends Controller
         $showEstStock = $request->boolean('show_est_stock');
         $showEstSpend = $request->boolean('show_est_spend');
 
-        $analysis = $this->calculator->calculate($selectedBranches, $periodDays);
+        $analysis = $this->calculator->calculate($selectedBranches, $periodDays, [
+            'include_non_group_breakdown' => false,
+        ]);
 
         // Resolve Category 2-level filter IDs (CAT-01: parent includes children)
         $categoryFilterIds = null;
@@ -231,7 +233,9 @@ class PlanningController extends Controller
         }
         $periodDays = max(1, min(365, (int) $request->input('period', 30)));
 
-        $analysis = $this->calculator->calculate($selectedBranches, $periodDays);
+        $analysis = $this->calculator->calculate($selectedBranches, $periodDays, [
+            'skip_non_group' => true,
+        ]);
         $groupData = $analysis['groups_by_id'][$group->id] ?? null;
         abort_if($groupData === null, 404);
 
@@ -280,7 +284,9 @@ class PlanningController extends Controller
         }
         $periodDays = max(1, min(365, (int) $request->input('period', 30)));
 
-        $analysis = $this->calculator->calculate($selectedBranches, $periodDays);
+        $analysis = $this->calculator->calculate($selectedBranches, $periodDays, [
+            'only_non_group_item_id' => $item->id,
+        ]);
         $itemData = $analysis['non_group_by_id'][$item->id] ?? null;
 
         // If item was recently moved into a Group, redirect cleanly to its Group detail
