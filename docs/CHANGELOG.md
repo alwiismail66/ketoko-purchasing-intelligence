@@ -48,6 +48,25 @@ Semua perubahan versi aplikasi Ketoko, perubahan UI/UX, penambahan verifikasi la
 - **Dokumentasi & Mitigasi Risiko:**
   - Menambahkan **`docs/templates/SOP_Analisa_Lost_Sales_Excel.md`** (format 7 sheet, aturan anti-duplikat update kumulatif WA, struktur folder `data/snapshots/<tanggal>/`, panduan pakai, serta daftar **7 kelemahan saat ini & solusi mitigasinya**) dan memperbarui **`README.md`**.
 
+## [0.5.6] — 2026-12-19 (Transfer 2-Pass Group-Level + `Stok_Dan_Mutasi_Grup_90H.mrt` + Fallback Grup TSGD)
+
+- **Template MRT Baru (`docs/templates/01-paket-inti/Stok_Dan_Mutasi_Grup_90H.mrt`):**
+  - Dibangun dari `PO_Khusus_Grup_90H_SM9H.mrt` dengan struktur kolom A–H identik (kompatibel penuh dengan `ketoko transfer` & `ketoko po`, tetap **4 file/hari** tanpa klik export tambahan).
+  - Mengganti kondisi sembunyi `SM <= Stok` menjadi `keluar <= 0 && akhir <= 0`, sehingga **seluruh grup aktif (termasuk stok aman `Qty Order = 0`)** ikut ter-export untuk perhitungan *Days-of-Supply* dan *branch rebalance* yang 100% akurat.
+- **Upgrade `ketoko transfer` (`src/generate-transfer-picking.mjs`):**
+  - **2-Pass Group-Level Allocation:**
+    - **Pass 1 (`WAJIB`):** menggabungkan seluruh SKU dalam 1 `Nama Grup` di TSGD untuk memenuhi kekurangan `SM Hari − Stok Cabang` (rebutan: `Stok 0` → `Butuh` terbesar → `UT > SR > BS > BJ`).
+    - **Pass 2 (`SWEEP SISA GD`):** default **`--sweep-all`** (kosongkan sisa GD 1 pcs demi 1 pcs ke cabang aktif dengan *Days-of-Supply* terendah; barang baru tanpa histori jual disebar rata sebagai `TES SEBAR (BARU)`). Tersedia opsi `--push-max-days <N>` (pagar overstock) dan `--no-sweep` (Pass 1 saja).
+  - **Format Excel 3 Sheet Ringkas (2-Row Grouped Header, kode cabang 2 huruf `BJ/BS/SR/UT`, zebra striping, `0` jadi `-`, Landscape Fit-1-Page):**
+    1. `1_Alokasi_Per_Grup` (dashboard keputusan per `Nama Grup` — Stok Cabang, Jual 90H, P1 Wajib, P2 Sweep, Total Kirim, Sisa GD, Status).
+    2. `2_Picking_Item_Ketoko` (pecahan *waterfall* per `Kode Item`, urut default **Nama Produk A–Z**, blok `KIRIM` kuning editable, `Rak` & `Nama Grup` di-hide default, alert merah stok `0`).
+    3. `3_Rekap_Cabang_&_Audit` (ringkasan Wajib vs Sweep per cabang + audit file & fallback).
+  - **Fallback `Nama Grup` Otomatis dari `Datasheet_Master.xlsx`:** memperbaiki kasus export `Stok Ready Gudang TSGD` tgl `2026-12-15` & `2026-12-18` yang kolom `Nama Grup`-nya kosong 100% (otomatis pulih + peringatan audit guardrail).
+  - **Auto-detect `Stok Dan Mutasi Grup*.xlsx`** dengan fallback mulus ke `PO Khusus Grup*.xlsx`.
+- **Kompatibilitas `src/generate-po.mjs`:**
+  - Auto-detect `Stok Dan Mutasi Grup*.xlsx` (fallback ke `PO Khusus Grup*.xlsx`), menggunakan seluruh stok cabang untuk *branch rebalance*, serta melewati grup surplus-only (`totalKebutuhan <= 0 && effectiveKebutuhan <= 0 && lostSales <= 0`) agar Sheet 1 `02_PO` tetap ringkas.
+- **Dokumentasi:** memperbarui **`docs/09-ketoko-ops-daily-workflow.md`**.
+
 ## [0.5.5] — 2026-12-10 (Transfer Picking TSGD: Upgrade Opsi A Excel/Calc & Generator 1-Klik Opsi B)
 
 - **Upgrade Template Opsi A (`docs/templates/Transfer_Picking_Workbook.xlsx` via `src/build-transfer-template.mjs`):**

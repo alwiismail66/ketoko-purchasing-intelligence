@@ -213,7 +213,10 @@ async function detectSourceFiles(dir) {
 
   const poGrupByBranch = {};
   const poGrupDupCount = {};
-  const poGrupCandidates = entries.filter((e) => /po\s+khusus\s+grup/i.test(e.name));
+  const fullGrupCandidates = entries.filter((e) => /stok\s+(dan|&)\s+mutasi\s+grup/i.test(e.name));
+  const legacyGrupCandidates = entries.filter((e) => /po\s+khusus\s+grup/i.test(e.name));
+  const poGrupLabel = fullGrupCandidates.length > 0 ? 'Stok Dan Mutasi Grup' : 'PO Khusus Grup';
+  const poGrupCandidates = fullGrupCandidates.length > 0 ? fullGrupCandidates : legacyGrupCandidates;
   for (const cand of poGrupCandidates) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(cand.path);
@@ -229,7 +232,7 @@ async function detectSourceFiles(dir) {
   for (const [br, cnt] of Object.entries(poGrupDupCount)) {
     if (cnt > 1) {
       duplicateWarnings.push(
-        `Ditemukan ${cnt} file duplikat PO Khusus Grup cabang ${br} — otomatis pakai yang terbaru: ${poGrupByBranch[br].name}`
+        `Ditemukan ${cnt} file duplikat ${poGrupLabel} cabang ${br} — otomatis pakai yang terbaru: ${poGrupByBranch[br].name}`
       );
     }
   }
@@ -249,7 +252,7 @@ async function detectSourceFiles(dir) {
   }
 
   if (Object.keys(poGrupByBranch).length === 0 && Object.keys(poNonGrupByBranch).length === 0) {
-    throw new Error(`Tidak ditemukan file "PO Khusus Grup*.xlsx" (atau NonGrup) di ${dir}`);
+    throw new Error(`Tidak ditemukan file "Stok Dan Mutasi Grup*.xlsx" atau "PO Khusus Grup*.xlsx" (maupun NonGrup) di ${dir}`);
   }
 
   return {
@@ -454,7 +457,7 @@ async function readPoGrupBranches(poGrupByBranch) {
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
-      rec.totalEstPo += estPo;
+      rec.totalEstPo += qtyOrder > 0 ? estPo : 0;
     }
     branchStats.push({ branch, fileName: fileInfo.name, totalRows, zeroStockRows, totalKeluar });
   }
@@ -503,7 +506,7 @@ async function readPoNonGrupBranches(poNonGrupByBranch) {
       rec.totalKeluar += keluar;
       rec.totalStokCab += sisaStok;
       rec.totalKebutuhan += qtyOrder;
-      rec.totalEstPo += estPo;
+      rec.totalEstPo += qtyOrder > 0 ? estPo : 0;
     }
   }
   return map;
@@ -746,6 +749,8 @@ export function buildRows(
     const keluarPerHari = periode > 0 ? effectiveKeluar / periode : 0;
     const smQty = Math.ceil(keluarPerHari * targetDays);
     const lostSales = lostSalesMap.get(normKey(rec.key)) || lostSalesMap.get(normKey(rec.subLabel)) || 0;
+    // Skip grup surplus-only dari full snapshot ("Stok Dan Mutasi Grup") agar Sheet 1 PO tetap ringkas
+    if (rec.totalKebutuhan <= 0 && effectiveKebutuhan <= 0 && lostSales <= 0) continue;
     const rebalance = computeBranchRebalance(branchDetails, saranBeli, estHargaSatuan);
     const fmtBr = (br, short) => {
       if (!rec.branches || !rec.branches.has(br)) return `${short}:✓`;

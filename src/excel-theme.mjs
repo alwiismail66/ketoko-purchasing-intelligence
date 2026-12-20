@@ -15,6 +15,7 @@ export const FONT_SUBTITLE = { name: 'Calibri', size: 9.5, italic: true, color: 
 export const FONT_DANGER = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
 export const FONT_SUCCESS = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
 export const FONT_WARN = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF9A3412' } };
+export const FONT_REBALANCE = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF5B21B6' } };
 
 export const FILL_NAVY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
 export const FILL_SLATE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF475569' } };
@@ -37,6 +38,8 @@ export const FILL_P3 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF
 export const FILL_P5 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
 export const FILL_P6 = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
 export const FILL_PICKED = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+export const FILL_REBALANCE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
+export const FILL_PURPLE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6D28D9' } };
 
 export const NUM_FMT_QTY_DASH = '#,##0;-#,##0;"-"';
 export const NUM_FMT_QTY = '#,##0';

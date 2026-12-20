@@ -37,7 +37,7 @@ Panduan ringkas & lengkap operasional harian **Ketoko Purchasing Intelligence** 
 
 | No | Menu Laporan di Ketoko POS | Pilihan di Kotak `Pilih Laporan` (Nama Template Persis) | Filter Wajib di Ketoko | Dipakai Oleh | Status |
 | :---: | :--- | :--- | :--- | :--- | :---: |
-| 1 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`PO Khusus Grup (90 Hari -> SM 9 Hari)`** *(4 file)* | Periode **Rolling 90H**, Gudang **1 per 1** (`TSBJ`, `TSBS`, `TSSR`, `UTM`), **WAJIB centang `Tampil stok Nol`** | `transfer`, `po` | **Wajib** |
+| 1 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`Stok_Dan_Mutasi_Grup_90H.mrt`** *(prioritas baru, 4 file)* **atau** **`PO Khusus Grup (90 Hari -> SM 9 Hari)`** *(legacy)* | Periode **Rolling 90H**, Gudang **1 per 1** (`TSBJ`, `TSBS`, `TSSR`, `UTM`), **WAJIB centang `Tampil stok Nol`**. Template baru memuat **seluruh grup aktif (`akhir > 0 \|\| keluar > 0`)** tanpa klik tambahan sehingga stok 4 cabang akurat 100% untuk *Sweep Sisa GD* & *Rebalance PO* | `transfer`, `po` | **Wajib** |
 | 2 | **`Laporan Mutasi Item`** (`/menulapmutasiitem`) | **`Stok Ready Gudang TSGD (Flat Picking Transfer)`** *(1 file)* | Periode **1 hari (hari ini)**, Gudang **`TSGD`**, **jangan** centang `Tampil stok Nol` | `transfer`, `po`, `lost-sales` | **Wajib** |
 | 3 | **`Laporan Pesanan Pembelian`** (`/menulappesananpembelian`) | **`Outstanding PO Flat Excel (Pesanan Pembelian)`** *(1 file)* | Status PO belum diterima penuh (`Diterima: Belum / Sebagian`) | `po`, `lost-sales` | **Sangat Disarankan** |
 | 4 | **`Laporan Penjualan Per Item`** (`/menulapjualperitem`) | **`Laporan Jual Per Item Per Gudang`** *(scroll ke bawah — bukan yang biasa! Keluar sbg `Invoice*.xlsx`)* | Tanggal **Rolling 90H**, Gudang **`-- Semua Gudang --`**, lainnya default | `transfer`, `po`, `top-sales` | **Sangat Disarankan** *(Mode Net Sales)* |
@@ -116,7 +116,7 @@ Seluruh perintah utama (`ketoko po`, `ketoko transfer`, `ketoko top-sales`) dile
 | Perintah | Output Subfolder | Contoh Pemakaian & Opsi Populer |
 | :--- | :--- | :--- |
 | **`ketoko init`** | Membuat `input/` + 5 subfolder `output/` | `ketoko init`<br>`ketoko init 2026-12-12` |
-| **`ketoko transfer`** | `output/01_transfer/` | `ketoko transfer`<br>`ketoko transfer --strategy cleanup` |
+| **`ketoko transfer`** | `output/01_transfer/` | `ketoko transfer` *(default `--sweep-all` / kosongkan GD)*<br>`ketoko transfer --push-max-days 30` *(batas stok maks)*<br>`ketoko transfer --no-sweep` *(wajib saja)*<br>`ketoko transfer --strategy cleanup` |
 | **`ketoko po`** | `output/02_po_rfq/` | `ketoko po --budget 10000000`<br>`ketoko po --sm-fast 21 --sm-med 9 --sm-slow 5` *(FSN per-kategori: FAST/MEDIUM/SLOW)* |
 | **`ketoko rfq`** | `output/02_po_rfq/` | `ketoko rfq --wa`<br>`ketoko rfq --sisa --wa` |
 | **`ketoko lost-sales`** | `output/03_lost_sales/` | `ketoko lost-sales --input lost_sales.json` |

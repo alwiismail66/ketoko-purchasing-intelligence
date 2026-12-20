@@ -152,31 +152,31 @@ async function buildTemplate() {
   );
 
   const s3Headers = [
-    'Rak TSGD',
-    'Kode Item',
+    'Rak GD',
+    'Kode',
     'Nama Item',
     'Nama Grup',
-    'Ready TSGD',
-    'Sisa Butuh TSBJ',
-    'Sisa Butuh TSBS',
-    'Sisa Butuh TSSR',
-    'Sisa Butuh UTM',
-    'Total Sisa Butuh',
-    'Saran TSBJ',
-    'Saran TSBS',
-    'Saran TSSR',
-    'Saran UTM',
-    'Rev TSBJ',
-    'Rev TSBS',
-    'Rev TSSR',
-    'Rev UTM',
-    'Final TSBJ',
-    'Final TSBS',
-    'Final TSSR',
-    'Final UTM',
-    'Total Kirim',
-    'Sisa TSGD',
-    'Status Alokasi',
+    'Stok GD',
+    'Butuh BJ',
+    'Butuh BS',
+    'Butuh SR',
+    'Butuh UT',
+    'Tot Butuh',
+    'Saran BJ',
+    'Saran BS',
+    'Saran SR',
+    'Saran UT',
+    'Rev BJ',
+    'Rev BS',
+    'Rev SR',
+    'Rev UT',
+    'Final BJ',
+    'Final BS',
+    'Final SR',
+    'Final UT',
+    'Tot Kirim',
+    'Sisa GD',
+    'Status',
   ];
   const s3HeaderFills = [
     FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK,
@@ -189,14 +189,16 @@ async function buildTemplate() {
   styleHeaderRow(s3, 3, s3Headers, s3HeaderFills);
 
   const s3Widths = [
-    14, 13, 36, 36, 10,
-    10, 10, 10, 10, 11,
-    10, 10, 10, 10,
-    9, 9, 9, 9,
-    10, 10, 10, 10, 11,
-    10, 24,
+    12, 13, 40, 34, 8,
+    7, 7, 7, 7, 8,
+    7, 7, 7, 7,
+    7, 7, 7, 7,
+    7, 7, 7, 7, 8,
+    8, 22,
   ];
   s3Widths.forEach((w, i) => (s3.getColumn(i + 1).width = w));
+  s3.getColumn(1).hidden = true; // Rak GD hidden by default (unhide if needed)
+  s3.getColumn(4).hidden = true; // Nama Grup hidden by default (used by SUMIFS)
 
   // Populate formulas for rows 4..2503
   for (let r = START_ROW; r <= END_ROW; r++) {
@@ -297,8 +299,13 @@ async function buildTemplate() {
 
     // Lightweight formatting for first 500 rows (keeps file fast & small while covering normal usage)
     if (r <= 503) {
+      row.height = 20;
+      const isOdd = (r - START_ROW) % 2 === 1;
       for (let c = 5; c <= 24; c++) {
-        row.getCell(c).numFmt = '#,##0';
+        row.getCell(c).numFmt = c === 5 || c === 23 ? '#,##0' : '#,##0;-#,##0;"-"';
+      }
+      if (isOdd) {
+        for (let c = 1; c <= 10; c++) row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
       }
       for (let c = 11; c <= 14; c++) row.getCell(c).fill = FILL_SARAN_CELL;
       for (let c = 15; c <= 18; c++) row.getCell(c).fill = FILL_REV_CELL;
@@ -358,30 +365,33 @@ async function buildTemplate() {
   });
   addBanner(
     s3b,
-    12,
-    'TAMPILAN BERSIH SIAP KIRIM (OTOMATIS BEBAS BARIS 0, TANPA PERLU FILTER): Hanya menarik baris dengan Total Kirim > 0 dari Sheet 3. Untuk revisi jatah, edit di kolom KUNING pada Sheet "3_Picking_List_MultiCabang".'
+    11,
+    'TAMPILAN BERSIH SIAP KIRIM (OTOMATIS BEBAS BARIS 0, TANPA PERLU FILTER): Hanya menarik baris dengan Total Kirim > 0 dari Sheet 3. Kolom Rak disembunyikan (unhide kapan saja). Untuk revisi jatah, edit di kolom KUNING pada Sheet "3_Picking_List_MultiCabang".'
   );
   styleHeaderRow(
     s3b,
     3,
     [
-      'Rak TSGD', 'Kode Item', 'Nama Item', 'Nama Grup', 'Ready TSGD',
-      'Kirim TSBJ', 'Kirim TSBS', 'Kirim TSSR', 'Kirim UTM',
-      'Total Kirim', 'Sisa TSGD', 'Status Alokasi',
+      'Rak GD', 'Kode', 'Nama Item', 'Stok GD',
+      'Kirim BJ', 'Kirim BS', 'Kirim SR', 'Kirim UT',
+      'Tot Kirim', 'Sisa GD', 'Status',
     ],
     [
-      FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK,
+      FILL_DARK, FILL_DARK, FILL_DARK, FILL_DARK,
       FILL_GREEN_HDR, FILL_GREEN_HDR, FILL_GREEN_HDR, FILL_GREEN_HDR,
       FILL_GREEN_HDR, FILL_DARK, FILL_DARK,
     ]
   );
-  [14, 13, 36, 36, 10, 10, 10, 10, 10, 11, 10, 24].forEach((w, i) => (s3b.getColumn(i + 1).width = w));
+  [12, 13, 44, 8, 8, 8, 8, 8, 9, 8, 22].forEach((w, i) => (s3b.getColumn(i + 1).width = w));
+  s3b.getColumn(1).hidden = true; // Hide Rak GD by default
 
   const s3bMaxRows = 500;
-  const colMap = ['A', 'B', 'C', 'D', 'E', 'S', 'T', 'U', 'V', 'W', 'X', 'Y'];
+  const colMap = ['A', 'B', 'C', 'E', 'S', 'T', 'U', 'V', 'W', 'X', 'Y'];
   for (let i = 0; i < s3bMaxRows; i++) {
     const r = START_ROW + i;
     const row = s3b.getRow(r);
+    row.height = 20;
+    const isOdd = i % 2 === 1;
     const seq = i + 1;
     const matchExpr = `MATCH(${seq},'3_Picking_List_MultiCabang'!$Z$${START_ROW}:$Z$${END_ROW},0)`;
     colMap.forEach((srcCol, cIdx) => {
@@ -389,12 +399,14 @@ async function buildTemplate() {
       cell.value = {
         formula: `IFERROR(INDEX('3_Picking_List_MultiCabang'!$${srcCol}$${START_ROW}:$${srcCol}$${END_ROW},${matchExpr}),"")`,
       };
-      if (cIdx >= 4 && cIdx <= 10) cell.numFmt = '#,##0';
-      if (cIdx >= 5 && cIdx <= 9) cell.fill = FILL_FINAL_CELL;
+      if (cIdx === 3 || cIdx === 8) cell.numFmt = '#,##0';
+      else if (cIdx >= 4 && cIdx <= 9) cell.numFmt = '#,##0;-#,##0;"-"';
+      if (cIdx >= 4 && cIdx <= 8) cell.fill = FILL_FINAL_CELL;
+      else if (isOdd) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
     });
   }
   s3b.addConditionalFormatting({
-    ref: `L${START_ROW}:L${START_ROW + s3bMaxRows - 1}`,
+    ref: `K${START_ROW}:K${START_ROW + s3bMaxRows - 1}`,
     rules: [
       {
         type: 'containsText',
